@@ -4,6 +4,7 @@ import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.webkit.JavascriptInterface;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -16,9 +17,15 @@ import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -32,6 +39,8 @@ import static cn.huinengkj.monitor.StationPolicy.*;
 public final class StationBridge {
     private static final int MAX_RESPONSE = 2 * 1024 * 1024;
     private static final int DEADLINE_MS = 15000;
+    private static final int MAX_FAVORITES = 8;
+    private static final String TELEMETRY = "/api/telemetry";
     private final boolean debug;
     private final Consumer<String> deliver;
     private final SharedPreferences preferences;
@@ -49,6 +58,8 @@ public final class StationBridge {
         final long expires;
         boolean changing;
         boolean verified;
+        String favoritesKey;
+        Set<String> visiblePoints;
 
         Session(String origin) {
             this(origin, null, null, Long.MAX_VALUE);
@@ -121,7 +132,82 @@ public final class StationBridge {
     @JavascriptInterface
     public synchronized boolean forgetStation() {
         active = null;
-        return !closed && preferences.edit().remove("station").commit();
+        // site_binding contains only the station record and its local favorites.
+        return !closed && preferences.edit().clear().commit();
+    }
+
+    // The server supplies the account ID. Neither the account nor credentials go into preferences.
+    private static String favoritesKey(String origin, JSONObject session) {
+        String owner = "demo";
+        if (!"demo".equals(session.optString("mode"))) {
+            JSONObject user = session.optJSONObject("user");
+            if (!"authenticated".equals(session.optString("mode")) || user == null
+                    || !user.optBoolean("enabled", true) || user.optBoolean("mustChangePassword", false)
+                    || !(user.opt("username") instanceof String) || user.optString("username").trim().isEmpty()
+                    || !(user.opt("id") instanceof String) || user.optString("id").trim().isEmpty()) return null;
+            owner = "user:" + user.optString("id");
+        }
+        try {
+            byte[] key = (origin + "\n" + owner).getBytes(StandardCharsets.UTF_8);
+            return "favorites." + Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(key));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    private static Set<String> visiblePoints(JSONArray points) {
+        Set<String> ids = new HashSet<>();
+        if (points == null) return null;
+        for (int i = 0; i < points.length(); i++) {
+            JSONObject point = points.optJSONObject(i);
+            if (point != null && point.opt("id") instanceof String) ids.add(point.optString("id"));
+        }
+        return ids;
+    }
+
+    private boolean canUseFavorites() {
+        return !closed && active != null && active.verified && !active.changing
+                && active.expires > SystemClock.elapsedRealtime()
+                && active.favoritesKey != null && active.visiblePoints != null;
+    }
+
+    // Keep saved order. Suppress points no longer visible, but reject invalid writes atomically.
+    private JSONArray favoriteIds(String input, boolean writing) throws JSONException {
+        if (input == null || input.length() > 1024) throw new JSONException("favorites");
+        JSONArray ids = new JSONArray(input);
+        if (ids.length() > MAX_FAVORITES) throw new JSONException("favorites");
+        Set<String> result = new LinkedHashSet<>();
+        for (int i = 0; i < ids.length(); i++) {
+            Object id = ids.get(i);
+            if (id instanceof String && active.visiblePoints.contains(id)
+                    && allowed("GET", "/api/history?point=" + id + "&hours=1")) result.add((String) id);
+        }
+        if (writing && result.size() != ids.length()) throw new JSONException("point");
+        return new JSONArray(result);
+    }
+
+    @JavascriptInterface
+    public synchronized String favorites() {
+        if (!canUseFavorites()) return "[]";
+        try {
+            return favoriteIds(preferences.getString(active.favoritesKey, "[]"), false).toString();
+        } catch (JSONException | ClassCastException invalid) {
+            return "[]";
+        }
+    }
+
+    @JavascriptInterface
+    public synchronized boolean setFavorites(String input) {
+        if (!canUseFavorites()) return false;
+        try {
+            JSONArray ids = favoriteIds(input, true);
+            SharedPreferences.Editor editor = preferences.edit();
+            if (ids.length() == 0) editor.remove(active.favoritesKey);
+            else editor.putString(active.favoritesKey, ids.toString());
+            return editor.commit();
+        } catch (JSONException invalid) {
+            return false;
+        }
     }
 
     @JavascriptInterface
@@ -235,15 +321,25 @@ public final class StationBridge {
                 fail(id, "站点发生跳转，请直接填写最终站点地址。");
                 return;
             }
-            String type = conn.getContentType();
-            if (type == null || !"application/json".equalsIgnoreCase(type.split(";", 2)[0].trim())) {
-                fail(id, "站点未返回客户平台数据，请核对地址。");
-                return;
-            }
+            boolean rejectedFeed = TELEMETRY.equals(path) && status >= 400 && status < 500;
             JSONObject data;
-            try (InputStream stream = status >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
-                if (stream == null) throw new IOException();
-                data = read(stream, until);
+            // An empty or HTML error page must never turn a denial into an offline response.
+            if (status == 401) {
+                data = error(LOGIN.equals(path) ? "登录名或密码不正确。" : "会话已失效，请重新登录。");
+            } else if (status == 403) {
+                data = error("当前账号无权访问该功能。");
+            } else if (rejectedFeed) {
+                data = error("站点未接受测点请求，请稍后重试。");
+            } else {
+                String type = conn.getContentType();
+                if (type == null || !"application/json".equalsIgnoreCase(type.split(";", 2)[0].trim())) {
+                    fail(id, "站点未返回客户平台数据，请核对地址。");
+                    return;
+                }
+                try (InputStream stream = status >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
+                    if (stream == null) throw new IOException();
+                    data = read(stream, until);
+                }
             }
             Object csrf = data.remove("csrfToken");
             Session next = ticket;
@@ -264,7 +360,18 @@ public final class StationBridge {
                     return;
                 }
                 if (!logout) {
-                    if (status == 200 && path.startsWith(SESSION)) next.verified = true;
+                    if (status == 401) {
+                        next.favoritesKey = null;
+                        next.visiblePoints = null;
+                    } else if (rejectedFeed) {
+                        next.visiblePoints = null;
+                    } else if (status == 200 && path.startsWith(SESSION)) {
+                        next.verified = true;
+                        next.favoritesKey = favoritesKey(next.origin, data);
+                        next.visiblePoints = null;
+                    } else if (status == 200 && TELEMETRY.equals(path) && next.favoritesKey != null) {
+                        next.visiblePoints = visiblePoints(data.optJSONArray("points"));
+                    }
                     active = next;
                 }
                 ticket.changing = false;

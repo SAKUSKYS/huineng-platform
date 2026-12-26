@@ -127,6 +127,7 @@ function populateShortcuts(points, devices, active) {
   })
   add('showPoints','pulse','测点',feed.data ? points.length : '—',() => switchTab('points',true))
   add('showActive','alarm','未恢复',alarmFeed.data ? active.length : '—',() => {
+    $('alarmSearch').value = ''
     $('status').value = 'active'
     $('level').value = ''
     switchTab('alarms')
@@ -167,15 +168,38 @@ function populateRank(points, main) {
   const phases = ['ia','ib','ic'].map(k => points.find(p=>p.device===main.device && pointKey(p)===k && p.unit === 'A'))
   if (phases.every(Boolean)) bars('三相电流',phases,true)
 }
+function populateFavorites() {
+  const root = $('favoriteList')
+  const rows = favorites.map(pointById).filter(Boolean)
+  root.hidden = !rows.length
+  root.textContent = ''
+  if (!rows.length) return
+  const head = el('div','section-title')
+  const more = button('link','全部',() => {
+    $('device').value = $('search').value = $('quality').value = ''
+    $('onlyFavorites').setAttribute('aria-pressed','true')
+    switchTab('points')
+  })
+  more.append(icon('next'))
+  head.append(el('h3','','常用测点'),more)
+  const grid = el('div','pinned-grid')
+  for (const p of rows.slice(0,4)) {
+    const cell = pointAction(p,'pinned-reading')
+    cell.append(el('small','',p.device),el('strong','',p.name || p.id),pointValue(p,'key-value'))
+    grid.append(cell)
+  }
+  root.append(head,grid)
+}
 function overview() {
   const root = $('overview')
-  if (!$('powerHero')) root.append(block('powerHero','group'),block('shortcuts'),block('ranking'),block('alarmPreview'))
+  if (!$('powerHero')) root.append(block('powerHero','group'),block('shortcuts'),block('favoriteList'),block('ranking'),block('alarmPreview'))
   const points = allPoints()
   const devices = deviceRows()
   const main = primaryPoint(points)
   const active = events().filter(a=>a.end==null)
   populatePower(main)
   populateShortcuts(points,devices,active)
+  populateFavorites()
   populateRank(points,main)
   const recent = $('alarmPreview')
   recent.textContent = ''
@@ -345,10 +369,27 @@ function detailAlarm(panel,a) {
     panel.append(relation('allDevices','查看全站设备',() => { closeSheet(); switchTab('devices',true) }))
   }
 }
+function toggleFavorite() {
+  if (!selected || selected.kind !== 'point' || !pointById(selected.id)) return
+  const id = selected.id
+  const next = favorites.includes(id) ? favorites.filter(item=>item!==id) : [id,...favorites]
+  if (next.length > 8) return showText('favoriteError','已达 8 个常用测点，请先移除一项。')
+  if (!sample && !station.setFavorites(next)) return showText('favoriteError','保存失败，请刷新本站后重试。')
+  favorites = next
+  showText('favoriteError','')
+  render()
+}
 function details() {
   const root = $('detail')
   const y = $('sheet').scrollTop
   $('detailBack').hidden = sheetHistory.length === 0
+  $('favorite').hidden = selected.kind !== 'point'
+  if (!$('detailInfo')) showText('favoriteError','')
+  if (selected.kind === 'point') {
+    const pinned = favorites.includes(selected.id)
+    $('favorite').setAttribute('aria-pressed',String(pinned))
+    $('favoriteLabel').textContent = pinned ? '已加常用' : '加为常用'
+  }
   $('detailTitle').textContent = {point:'测点详情',alarm:'告警详情',device:'设备详情'}[selected.kind]
   if (!$('detailInfo')) {
     if (sample) root.append(el('p','sample-note','离线样例 · '+date(frame().timestamp,true)))
@@ -380,8 +421,8 @@ function profile() {
   const user = session.user
   const head = el('div','device-head')
   const name = el('div')
-  name.append(el('h3','',sample ? '离线样例' : user ? user.name || user.username : '演示访客'),
-    el('small','',sample ? '本机快照' : user ? user.username : '演示站'))
+  name.append(el('h3','',sample ? '离线样例' : user ? user.name || user.username : '访客'),
+    el('small','',sample ? '本机快照' : user ? user.username : '只读访问'))
   head.append(icon('user'),name)
   const group = el('div','group account')
   group.append(head,fields([
@@ -408,5 +449,5 @@ function profile() {
   }
   $('interval').parentElement.parentElement.hidden = sample
   $('logout').hidden = sample
-  $('logout').textContent = user ? '退出登录' : '退出演示'
+  $('logout').textContent = user ? '退出登录' : '断开连接'
 }

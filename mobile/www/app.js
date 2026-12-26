@@ -2,6 +2,7 @@
 
 const $ = id => document.getElementById(id)
 const paths = {
+  star:'M12 2.75l2.9 5.92 6.55.94-4.74 4.62 1.12 6.52L12 17.67l-5.83 3.08 1.12-6.52L2.55 9.61l6.55-.94z',
   cabinet:'M4 21V3h16v18H4zM8 7h8M8 10h8M8 17h.1M12 17h.1M16 17h.1',
   room:'M3 21V9l6 3V9l6 3 1-9h3l2 18H3zM7 16h2M12 16h2M17 16h.1',
   sun:'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1',
@@ -84,6 +85,7 @@ let sample = false
 let sampleHistory = null
 let limit = 60
 let currentDevices = ''
+let favorites = []
 const nav = document.querySelector('nav')
 const debug = station.debug
 $('example').hidden = !debug
@@ -91,7 +93,10 @@ $('example').hidden = !debug
 function directory(visible) {
   $('activation').hidden = visible
   $('directory').hidden = !visible
-  if (!visible) $('stationList').textContent = ''
+  if (!visible) {
+    $('stationList').textContent = $('stationModes').textContent = ''
+    $('stationModes').hidden = true
+  }
   $('prompt').textContent = visible ? '选择服务器' : binding ? '切换站点' : '绑定站点'
   $('confirmBox').hidden = true
   showText('error','')
@@ -159,7 +164,11 @@ $('choose').onclick = async () => {
     if (internal && ['usb','emulator'].includes(item.id)) row.id = item.id
     const name = el('div','grow')
     name.append(el('strong','',info.name),el('small','',info.origin))
-    row.append(name,icon('next'))
+    const symbol = info.name.includes('光伏') ? 'sun' : info.name.includes('储能') ? 'battery' :
+      info.name.includes('配电') ? 'cabinet' : 'servers'
+    const mark = el('span','station-symbol '+(symbol==='sun'?'solar':symbol))
+    mark.append(icon(symbol))
+    row.append(mark,name,icon('next'))
     list.append(row)
   }
   try {
@@ -167,10 +176,34 @@ $('choose').onclick = async () => {
     if (!response.ok) throw new Error()
     const config = await response.json()
     if ($('directory').hidden) return
-    for (const item of config.stations) add(item,false)
-    if (debug) for (const item of config.debugStations || []) add(item,true)
-    if (binding) add(binding,false)
-    if (!origins.size) list.append(el('p','empty','尚未配置服务器，请输入站点地址或扫码。'))
+    const groups = new Map()
+    const standard = [...config.stations]
+    const local = debug ? config.debugStations || [] : []
+    if (binding && !local.some(item=>item.origin === binding.origin)) standard.unshift(binding)
+    if (standard.length) groups.set('站点',standard)
+    for (const item of local) {
+      const label = item.origin.startsWith('http://10.0.2.2:') ? '模拟器' : 'USB'
+      if (!groups.has(label)) groups.set(label,[])
+      groups.get(label).push(item)
+    }
+    const modes = $('stationModes')
+    modes.textContent = ''
+    function show(label) {
+      list.textContent = ''
+      origins.clear()
+      for (const item of groups.get(label) || []) add(item,label !== '站点')
+      if (!origins.size) list.append(el('p','empty','尚未配置服务器，请输入站点地址或扫码。'))
+      for (const b of modes.children) b.setAttribute('aria-pressed',String(b.textContent === label))
+    }
+    modes.hidden = groups.size < 2
+    for (const label of ['站点','模拟器','USB']) {
+      if (!groups.has(label)) continue
+      const b = button('',label,() => show(label))
+      b.type = 'button'
+      modes.append(b)
+    }
+    const current = Array.from(groups).find(([,items])=>binding && items.some(item=>item.origin===binding.origin))
+    show(current ? current[0] : modes.firstChild && modes.firstChild.textContent)
   } catch (_) {
     list.append(el('p','empty','服务器清单无法读取，请手动输入地址。'))
   }
@@ -208,6 +241,9 @@ function clear(resetNative = true) {
   task(false)
   session = feed = alarmFeed = null
   currentDevices = ''
+  favorites = []
+  $('onlyFavorites').setAttribute('aria-pressed','false')
+  $('alarmSearch').value = ''
   $('search').value = $('status').value = $('level').value = $('quality').value = ''
   $('device').options.length = 1
   $('device').value = ''
@@ -358,10 +394,12 @@ async function read(target, path, key) {
     target.at = Date.now()
     target.error = ''
     target.data = data
+    if (key === 'points') favorites = station.favorites()
     if (key === 'events') data.events.sort((a,b) => b.start - a.start)
   } else {
     if (status >= 400 && status < 500) {
       target.data = null
+      if (key === 'points') favorites = []
       target.at = 0
     }
     target.error = data.error || (status === 403 ? '无查看权限' : '暂时无法获取数据')
@@ -455,7 +493,15 @@ function pointRow(p, keyword) {
   const row = button('point-row row','',() => openSheet('point',p.id,row))
   const head = el('div','grow')
   const title = el('strong')
-  highlight(title, p.name || p.id, keyword)
+  const label = el('span')
+  highlight(label, p.name || p.id, keyword)
+  if (favorites.includes(p.id)) {
+    const star = el('span','pinned')
+    star.setAttribute('aria-label','常用')
+    star.append(icon('star'))
+    title.append(star)
+  }
+  title.append(label)
   const meta = el('small')
   highlight(meta, (p.device || '未分组') + (keyword ? ' · ' + p.id : ''),keyword)
   head.append(title,meta)
@@ -467,10 +513,15 @@ function pointRow(p, keyword) {
   row.append(head,value,icon('next'))
   return row
 }
-function alarmRow(a) {
+function alarmRow(a, keyword) {
   const row = button('alarm-row row','',() => openSheet('alarm',a.id,row))
   const head = el('div','grow')
-  head.append(el('strong','',a.message),el('small','',(a.device || '站点')+' · '+date(a.start,true)))
+  const message = el('strong')
+  const meta = el('small')
+  highlight(message, a.message, keyword)
+  const ids = keyword ? [a.pointId,a.id].filter(id=>typeof id === 'string' && id.toLowerCase().includes(keyword)) : []
+  highlight(meta, [a.device || '站点',...ids,date(a.start,true)].join(' · '),keyword)
+  head.append(message,meta)
   const state = el('div','alarm-state')
   state.append(el('strong','level'+a.level,levels[a.level] || '未知'),el('small','',states[stateOf(a)]))
   row.append(head,state,icon('next'))
@@ -490,6 +541,11 @@ function title(text, target) {
   line.append(el('h3','',text),more)
   return line
 }
+$('onlyFavorites').onclick = () => {
+  const control = $('onlyFavorites')
+  control.setAttribute('aria-pressed',String(control.getAttribute('aria-pressed') !== 'true'))
+  filter()
+}
 function pointsView() {
   const device = $('device')
   const devices = Array.from(new Set(allPoints().map(p=>p.device).filter(Boolean)))
@@ -503,29 +559,35 @@ function pointsView() {
   }
   const q = $('search').value.trim().toLowerCase()
   const quality = $('quality').value
+  const pinned = $('onlyFavorites').getAttribute('aria-pressed') === 'true'
   const rows = allPoints().filter(p => (!device.value || p.device === device.value) &&
-    (!quality || quality === (reason(p) ? 'stale' : 'valid')) &&
+    (!pinned || favorites.includes(p.id)) &&
+    (!quality || (quality === 'alarm' ? !reason(p) && p.quality === 'alarm' : quality === (reason(p) ? 'stale' : 'valid'))) &&
     [p.name,p.id,p.device].some(name => String(name || '').toLowerCase().includes(q)))
   const root = $('pointList')
   root.textContent = ''
-  root.append(el('p','count','共 '+rows.length+' 个测点'),list(rows,p => pointRow(p,q),feed.data ? '未找到匹配的测点' : '暂无测点数据',true))
+  const empty = !feed.data ? '暂无测点数据' : pinned && !favorites.length ? '在测点详情中点星标，添加常用测点' : '未找到匹配的测点'
+  root.append(el('p','count','共 '+rows.length+' 个测点'),list(rows,p => pointRow(p,q),empty,true))
 }
 function alarmsView() {
   const level = $('level').value
   const state = $('status').value
-  const rows = events().filter(a => (!level || String(a.level) === level) && (!state || stateOf(a) === state))
+  const q = $('alarmSearch').value.trim().toLowerCase()
+  const rows = events().filter(a => (!level || String(a.level) === level) && (!state || stateOf(a) === state) &&
+    (!q || [a.message,a.device,a.id,a.pointId].some(value=>String(value || '').toLowerCase().includes(q))))
   const root = $('alarmList')
   root.textContent = ''
-  root.append(el('p','count','共 '+rows.length+' 条记录'),list(rows,alarmRow,alarmFeed.data ? '暂无符合条件的告警' : '暂无告警数据',true))
+  root.append(el('p','count','共 '+rows.length+' 条记录'),list(rows,a=>alarmRow(a,q),alarmFeed.data ? '暂无符合条件的告警' : '暂无告警数据',true))
 }
+$('favorite').onclick = toggleFavorite
 $('close').onclick = closeSheet
 $('detailBack').onclick = detailBack
 $('overlay').onclick = e => { if (e.target === $('overlay')) closeSheet() }
 function source() {
   if (sample) return '离线样例'
-  if (frame().source === 'simulation') return '仿真数据'
+  if (frame().source === 'simulation') return '网关上报'
   if (frame().source === 'ingest') return '现场采集'
-  return session.mode === 'demo' ? '演示站' : '站点数据'
+  return '站点数据'
 }
 function render() {
   if (!feed) return
@@ -554,8 +616,11 @@ function switchTab(next, reset = false) {
   tab = next
   limit = 60
   if (reset && tab === 'devices') $('deviceSearch').value = ''
-  if (reset && tab === 'points') $('device').value = $('search').value = $('quality').value = ''
-  if (reset && tab === 'alarms') $('level').value = $('status').value = ''
+  if (reset && tab === 'points') {
+    $('device').value = $('search').value = $('quality').value = ''
+    $('onlyFavorites').setAttribute('aria-pressed','false')
+  }
+  if (reset && tab === 'alarms') $('alarmSearch').value = $('level').value = $('status').value = ''
   nav.querySelectorAll('button').forEach(b => {
     const active = b.dataset.tab === next
     $(b.dataset.tab).hidden = !active
@@ -570,7 +635,7 @@ function switchTab(next, reset = false) {
 }
 nav.querySelectorAll('button').forEach(b => { b.onclick = () => switchTab(b.dataset.tab) })
 function filter() { limit = 60; render(); $('content').scrollTop = 0 }
-$('deviceSearch').oninput = $('search').oninput = filter
+$('deviceSearch').oninput = $('alarmSearch').oninput = $('search').oninput = filter
 $('device').onchange = $('quality').onchange = $('level').onchange = $('status').onchange = filter
 window.onHuinengBack = () => {
   if (selected) detailBack()

@@ -1,5 +1,7 @@
 package cn.huinengkj.monitor;
 
+import android.content.SharedPreferences;
+
 import com.sun.net.httpserver.HttpServer;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -7,10 +9,13 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
@@ -18,6 +23,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Run via python -B -X utf8 mobile/android/tests/check_bridge.py [--live].
@@ -26,8 +33,25 @@ import java.util.concurrent.TimeUnit;
 public final class StationHistoryTest {
     private static final int[] HOURS = {1, 6, 24};
     private static final String HISTORY = "/api/history?point=in1.p&hours=";
+    private static final String FAVORITE = "[\"in1.p\"]";
     private final BlockingQueue<String> callbacks = new LinkedBlockingQueue<>();
-    private final StationBridge bridge = new StationBridge(true, callbacks::add, null, ignored -> {});
+    private final Map<String, String> saved = new HashMap<>();
+    private final StationBridge bridge = new StationBridge(true, callbacks::add, preferences(), ignored -> {});
+
+    private SharedPreferences preferences() {
+        return (SharedPreferences) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{SharedPreferences.class, SharedPreferences.Editor.class}, (self, method, args) -> {
+                    switch (method.getName()) {
+                        case "edit": return self;
+                        case "getString": return saved.getOrDefault(args[0], (String) args[1]);
+                        case "putString": saved.put((String) args[0], (String) args[1]); return self;
+                        case "remove": saved.remove(args[0]); return self;
+                        case "clear": saved.clear(); return self;
+                        case "commit": return true;
+                        default: throw new AssertionError(method);
+                    }
+                });
+    }
 
     private static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
@@ -68,19 +92,134 @@ public final class StationHistoryTest {
         int port = fixture.getInt("port");
         send(port, 51, StationPolicy.SESSION);
         check("login".equals(expect(51, 200).getString("mode")), "fixture was not locked");
+        check(!bridge.setFavorites(FAVORITE) && "[]".equals(bridge.favorites()), "guest accessed favorites");
         send(port, 52, "/api/telemetry");
         expect(52, 401);
         send(port, 53, StationPolicy.LOGIN, fixture.getJSONObject("credentials"));
         check("authenticated".equals(expect(53, 200).getString("mode")), "login failed");
         send(port, 54, "/api/telemetry");
         check(expect(54, 200).getJSONArray("points").length() > 0, "empty authenticated feed");
+        check(bridge.setFavorites(FAVORITE) && FAVORITE.equals(bridge.favorites()), "authenticated favorites");
+        check(saved.size() == 1 && saved.containsValue(FAVORITE), "unexpected stored fields");
         send(port, 55, HISTORY + "1");
         check("in1.p".equals(expect(55, 200).getString("point")), "authenticated history failed");
         send(port, 56, StationPolicy.LOGOUT, new JSONObject());
+        check("[]".equals(bridge.favorites()) && !bridge.setFavorites("[]"), "logout leaked favorites");
         check("login".equals(expect(56, 200).getString("mode")), "logout failed");
         send(port, 57, "/api/telemetry");
         expect(57, 401);
+        send(port, 58, StationPolicy.LOGIN, fixture.getJSONObject("credentials"));
+        expect(58, 200);
+        check("[]".equals(bridge.favorites()), "favorites leaked before telemetry authorization");
+        send(port, 59, "/api/telemetry");
+        expect(59, 200);
+        check(FAVORITE.equals(bridge.favorites()), "missing favorites after login");
+        send(port, 60, StationPolicy.LOGOUT, new JSONObject());
+        expect(60, 200);
         System.out.println("Isolated customer session: 401, login, telemetry, history, logout, 401 passed.");
+    }
+
+    private void favoriteChecks() throws Exception {
+        AtomicInteger status = new AtomicInteger(200);
+        AtomicReference<String> account = new AtomicReference<>();
+        AtomicReference<String> denial = new AtomicReference<>("");
+        JSONArray points = new JSONArray(), ids = new JSONArray();
+        for (int i = 1; i <= 9; i++) {
+            String id = "in" + i + ".p";
+            points.put(new JSONObject().put("id", id).put("value", 123));
+            ids.put(id);
+        }
+        String feed = new JSONObject().put("points", points).toString();
+        HttpServer[] stations = {HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0),
+                HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)};
+        for (HttpServer server : stations) {
+            server.createContext("/api/", exchange -> {
+                boolean session = StationPolicy.SESSION.equals(exchange.getRequestURI().getPath());
+                int code = session ? 200 : status.get();
+                String json = session ? "{\"mode\":\"demo\"}" : code == 200 ? feed : denial.get();
+                if (session && account.get() != null) {
+                    String token = String.format("%043d", 0);
+                    exchange.getResponseHeaders().add("Set-Cookie",
+                            "huineng_session_api=" + token + "; Path=/api; Max-Age=60");
+                    json = "{\"mode\":\"authenticated\",\"csrfToken\":\"" + token
+                            + "\",\"user\":{\"id\":\"" + account.get() + "\",\"username\":\"same-name\"}}";
+                }
+                byte[] body = json.getBytes(StandardCharsets.UTF_8);
+                if (body.length == 0) {
+                    exchange.sendResponseHeaders(code, -1);
+                    exchange.close();
+                    return;
+                }
+                exchange.getResponseHeaders().add("Content-Type", json.startsWith("<") ? "text/html" : "application/json");
+                exchange.sendResponseHeaders(code, body.length);
+                try (OutputStream out = exchange.getResponseBody()) { out.write(body); }
+            });
+            server.start();
+        }
+        try {
+            int first = stations[0].getAddress().getPort();
+            int second = stations[1].getAddress().getPort();
+            openStation(first);
+            check(bridge.setFavorites(FAVORITE), "demo favorites");
+            openStation(second);
+            check("[]".equals(bridge.favorites()), "cross-station leak");
+            openStation(first);
+            check(!bridge.setFavorites(ids.toString()) && !bridge.setFavorites("[\"in1.p\",\"in1.p\"]")
+                    && !bridge.setFavorites("[\"unlisted.p\"]") && !bridge.setFavorites(points.toString())
+                    && FAVORITE.equals(bridge.favorites()), "invalid update changed favorites");
+            ids.remove(0);
+            check(bridge.setFavorites(ids.toString()) && ids.toString().equals(bridge.favorites()), "eight IDs");
+            status.set(403);
+            denial.set("<html>private-response</html>");
+            send(first, 70, HISTORY + "1");
+            expectDenial(70, 403);
+            check(ids.toString().equals(bridge.favorites()), "history denial removed telemetry access");
+            send(first, 73, "/api/telemetry");
+            expectDenial(73, 403);
+            check("[]".equals(bridge.favorites()) && !bridge.setFavorites("[]"), "permission loss");
+            status.set(200);
+            send(first, 74, "/api/telemetry");
+            expect(74, 200);
+            check(bridge.setFavorites("[]") && saved.isEmpty(), "clear favorites");
+            account.set("first-user");
+            openStation(first);
+            check(bridge.setFavorites(FAVORITE), "first user write");
+            account.set("second-user");
+            openStation(first);
+            check("[]".equals(bridge.favorites()) && bridge.setFavorites(ids.toString()), "cross-account leak");
+            account.set("first-user");
+            openStation(first);
+            check(FAVORITE.equals(bridge.favorites()), "first user's favorites changed");
+            for (String body : new String[]{"", "<html>private-response</html>", "{\"private-response\":",
+                    "{\"error\":\"private-response\"}"}) {
+                status.set(401);
+                denial.set(body);
+                send(first, 75, "/api/telemetry");
+                expectDenial(75, 401);
+                check("[]".equals(bridge.favorites()) && !bridge.setFavorites("[]"), "expired account");
+                status.set(200);
+                openStation(first);
+                check(FAVORITE.equals(bridge.favorites()), "denial erased stored favorites");
+            }
+            check(bridge.forgetStation() && saved.isEmpty(), "forget station");
+        } finally {
+            for (HttpServer server : stations) server.stop(0);
+        }
+        System.out.println("Demo favorites, limits, station and user isolation, permission loss and unbinding passed.");
+    }
+
+    private void expectDenial(int id, int status) throws Exception {
+        JSONObject data = expect(id, status);
+        check(data.length() == 1 && !data.getString("error").isEmpty()
+                && !data.toString().contains("private-response"), "unsafe denial callback");
+    }
+
+    private void openStation(int port) throws Exception {
+        bridge.clearSession();
+        send(port, 71, StationPolicy.SESSION);
+        expect(71, 200);
+        send(port, 72, "/api/telemetry");
+        expect(72, 200);
     }
 
     private void histories(int port) throws Exception {
@@ -162,6 +301,7 @@ public final class StationHistoryTest {
         StationPolicyTest.main(new String[0]);
         StationHistoryTest test = new StationHistoryTest();
         try {
+            test.favoriteChecks();
             test.localChecks();
             if (Arrays.asList(args).contains("--session")) test.sessionChecks();
             if (Arrays.asList(args).contains("--live")) {

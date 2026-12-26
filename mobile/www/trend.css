@@ -25,7 +25,7 @@
 }
 .hn-trend .ht-periods button {
   position:relative;
-  min-height:40px;
+  min-height:44px;
   width:52px;
   font-size:12px;
   color:#aac1da;
@@ -63,7 +63,19 @@
   font-size:13px;
 }
 .hn-trend .ht-message button { color:#7dc2ff; min-width:44px }
-.hn-trend .ht-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0 }
+.hn-trend .ht-inspector,.hn-trend .ht-stats { display:grid; align-items:center; min-height:44px; margin:0 }
+.hn-trend .ht-inspector {
+  grid-template-columns:44px minmax(0,1fr) 44px 44px;
+  background:#0b192b;
+  border-radius:8px;
+}
+.hn-trend .ht-inspector button { color:#95cfff; font-size:24px; line-height:1; border-radius:8px }
+.hn-trend .ht-inspector button:disabled { opacity:.4 }
+.hn-trend .ht-inspector button:last-child { font-size:20px; color:#c5dbf4 }
+.hn-trend .ht-readout { text-align:center; line-height:20px }
+.hn-trend .ht-readout small { display:block; color:#b6cce3; font-size:12px }
+.hn-trend .ht-readout strong { font-size:15px; font-weight:600 }
+.hn-trend .ht-stats { grid-template-columns:repeat(3,minmax(0,1fr)) }
 .hn-trend .ht-stats div { display:grid; gap:2px; justify-items:center; padding:0 3px }
 .hn-trend .ht-stats div+div { border-left:1px solid #28415d }
 .hn-trend .ht-stats dt { color:#a9bfd8; font-size:12px; line-height:16px }
@@ -82,5 +94,6 @@
 @media(max-width:365px) {
   .hn-trend .ht-periods button { width:45px }
   .hn-trend .ht-title { gap:4px; font-size:14px }
-  .hn-trend .ht-stats dd { font-size:14px }
+  .hn-trend .ht-stats dd,.hn-trend .ht-readout strong { font-size:14px }
+  .hn-trend .ht-readout small { font-size:11px }
 }

@@ -43,7 +43,7 @@
             <button id="recent" type="button"></button>
             <button id="forget" type="button">解绑</button>
             <div id="confirmBox" hidden>
-              <p>从本机移除已绑定的站点？</p>
+              <p>解绑将移除站点，并清空本机所有站点和账号的常用测点。</p>
               <button type="button" id="keep">取消</button>
               <button type="button" id="confirmForget">确认解绑</button>
             </div>
@@ -51,6 +51,7 @@
           <button id="example" type="button" class="plain" hidden><span data-icon="room"></span>查看配电房离线样例 <span data-icon="next"></span></button>
         </div>
         <div id="directory" hidden>
+          <div id="stationModes" role="group" aria-label="连接方式" hidden></div>
           <div id="stationList" class="group"></div>
           <button id="dismiss" type="button" class="plain">返回手动输入</button>
         </div>
@@ -93,16 +94,20 @@
         <div id="deviceList"></div>
       </section>
       <section id="points" hidden>
-        <h2>测点</h2>
+        <div class="points-title">
+          <h2>测点</h2>
+          <button type="button" id="onlyFavorites" aria-pressed="false"><span data-icon="star"></span>仅看常用</button>
+        </div>
         <div class="lookup"><span data-icon="search"></span><input type="search" aria-label="搜索测点" id="search" placeholder="搜索名称、设备或编号" autocomplete="off"></div>
         <div class="filters">
           <select id="device" aria-label="按设备筛选"><option value="">全部设备</option></select>
-          <select id="quality" aria-label="读数状态"><option value="">全部状态</option><option value="valid">有效读数</option><option value="stale">无有效读数</option></select>
+          <select id="quality" aria-label="读数状态"><option value="">全部状态</option><option value="valid">有效读数</option><option value="alarm">越限告警</option><option value="stale">无有效读数</option></select>
         </div>
         <div id="pointList"></div>
       </section>
       <section id="alarms" hidden>
         <h2>告警</h2>
+        <div class="lookup"><span data-icon="search"></span><input type="search" aria-label="搜索告警" id="alarmSearch" placeholder="搜索告警内容、设备或编号" autocomplete="off"></div>
         <div class="filters">
           <select id="level" aria-label="告警级别"><option value="">全部级别</option><option value="3">紧急</option><option value="2">严重</option><option value="1">普通</option></select>
           <select id="status" aria-label="告警状态"><option value="">全部状态</option><option value="active">未恢复</option><option value="recovered">已恢复</option><option value="manual">人工结束</option></select>
@@ -132,7 +137,8 @@
   </div>
   <div id="overlay" hidden>
     <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
-      <header class="line"><button aria-label="返回" id="detailBack" data-icon="back" hidden></button><h2 id="detailTitle"></h2><button aria-label="关闭" id="close" data-icon="close"></button></header>
+      <header class="line"><button aria-label="返回" id="detailBack" data-icon="back" hidden></button><h2 id="detailTitle"></h2><button type="button" id="favorite" aria-pressed="false" hidden><span data-icon="star"></span><span id="favoriteLabel">加为常用</span></button><button aria-label="关闭" id="close" data-icon="close"></button></header>
+      <p id="favoriteError" role="alert" hidden></p>
       <div id="detail"></div>
     </section>
   </div>

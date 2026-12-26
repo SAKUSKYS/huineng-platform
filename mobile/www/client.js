@@ -66,6 +66,17 @@ const station = (() => {
     try { return bridge && bridge.forgetStation && bridge.forgetStation() !== false }
     catch (_) { return false }
   }
+  function favorites() {
+    try {
+      const ids = JSON.parse(bridge.favorites())
+      return Array.isArray(ids) && ids.length <= 8 && ids.every(id => typeof id === 'string') ? ids : []
+    } catch (_) { return [] }
+  }
+  function setFavorites(ids) {
+    if (!Array.isArray(ids) || ids.length > 8 || !ids.every(id => typeof id === 'string')) return false
+    try { return bridge.setFavorites(JSON.stringify(ids)) === true }
+    catch (_) { return false }
+  }
   function scan(image) {
     const method = image ? 'scanSiteImage' : 'scanSite'
     if (!bridge || !bridge[method]) throw new Error('当前版本不支持扫码，请输入站点地址。')
@@ -98,5 +109,5 @@ const station = (() => {
     pending.forEach((_, id) => receive(id, 0, {}))
     if (bridge && bridge.clearSession) bridge.clearSession()
   }
-  return { debug, parse, named, request, reset, saved, save, forget, scan }
+  return { debug, parse, named, request, reset, saved, save, forget, favorites, setFavorites, scan }
 })()

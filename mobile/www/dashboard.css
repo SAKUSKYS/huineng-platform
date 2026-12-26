@@ -29,7 +29,14 @@
 #candidate span { margin:1px 0 4px }
 #candidate strong { font-size:14px }
 #candidate small { font-size:12px }
-#stationList .row { padding-block:16px }
+#stationList .row { padding-block:12px }
+#stationList .station-symbol { display:grid; place-items:center; border-radius:10px; width:39px; height:39px; background:#1c3958; color:#91c9ff; margin-right:12px; flex:none }
+#stationList .station-symbol svg { margin:0; width:22px; height:22px; color:inherit }
+#stationList .station-symbol.solar { background:#382f25; color:#ffca73 }
+#stationList .station-symbol.battery { background:#143a3f; color:#6bdebf }
+#stationModes { display:flex; margin:0 0 12px; padding:3px; border-radius:11px; background:var(--surface) }
+#stationModes button { flex:1; min-height:38px; border-radius:9px; font-size:14px; color:var(--muted) }
+#stationModes button[aria-pressed=true] { color:var(--ink); background:#214569; font-weight:600 }
 @media(max-width:359px) {
   .choices { grid-gap:8px }
   .choices button { font-size:14px; padding:0 9px }
@@ -121,6 +128,25 @@
   #shortcuts { margin-top:8px; padding-block:4px }
 }
 
+/* Pinned points use the same validity and last-reading labels as the main meter. */
+.points-title { display:flex; align-items:center; justify-content:space-between; margin-bottom:9px }
+.points-title h2 { margin:0 }
+#favorite,#onlyFavorites { width:auto; display:flex; align-items:center; font-size:14px; color:var(--muted); margin:0; padding-inline:6px }
+#favorite svg,#onlyFavorites svg { width:18px; height:18px; margin-right:5px }
+#favorite[aria-pressed=true],#onlyFavorites[aria-pressed=true] { color:#ffd083 }
+#favorite[aria-pressed=true] path,#onlyFavorites[aria-pressed=true] path,.pinned path { fill:currentColor }
+.row .pinned svg { color:#ffd083; margin:0 5px 2px 0; width:15px; height:15px }
+#favoriteError { font-size:13px; color:var(--alarm); margin:6px 0 }
+#favoriteList .section-title { margin-top:8px }
+.pinned-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-gap:8px }
+.pinned-reading { text-align:left; display:grid; align-content:start; background:linear-gradient(140deg,#162e48,#112136); border-radius:12px; padding:11px 13px; grid-template-columns:minmax(0,1fr) }
+.pinned-reading:active { background:#1d3b5d }
+.pinned-reading strong { font-size:14px; font-weight:500; margin-top:2px }
+.pinned-reading>small,.pinned-reading strong { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.pinned-reading .key-value b { font-size:20px }
+.pinned-reading .key-value small { font-size:12px; margin-left:4px }
+@media(min-width:620px) { .pinned-grid { grid-template-columns:repeat(4,minmax(0,1fr)) } }
+@media(max-width:360px) { #favorite { padding:0; font-size:13px } }
 /* Device lists and linked detail sheets */
 .device-icon,.account .device-head>svg { flex:none; display:grid; place-items:center; width:36px; height:36px; margin-right:12px; border-radius:10px; background:#1c3857; color:#91caff }
 .device-icon svg,.row .device-icon svg { margin:0; width:21px; height:21px; color:inherit }

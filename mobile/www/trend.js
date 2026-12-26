@@ -23,7 +23,7 @@ window.monitorTrend = (() => {
     if (abs >= 1e7 || (abs > 0 && abs < 0.001)) return value.toExponential(2)
     return String(+value.toFixed(Math.max(digits, abs < 1 ? 3 : 0)))
   }
-  function history(data, point) {
+  function history(data, point, hours) {
     if (!data || data.point !== point.id || !Array.isArray(data.samples) ||
         (point.unit && data.unit && data.unit !== point.unit)) return null
     const byTime = new Map()
@@ -40,12 +40,22 @@ window.monitorTrend = (() => {
       valley = Math.min(valley, s.value)
       mean += s.value / valid.length
     }
-    const intervals = rows.slice(1).map((s,i) => s.time-rows[i].time).sort((a,b) => a-b)
     const interval = Number.isFinite(data.stepMs) && data.stepMs > 0 ? data.stepMs :
-      intervals.length >= 5 ? intervals[Math.floor(intervals.length/2)] : Infinity
+      {1:10000,6:60000,24:240000}[hours]
+    // Push buckets retain source times. Adjacent buckets can span nearly two steps.
+    const maxGap = interval * (data.transport === 'push' || !data.stepMs ? 2 : 1.5)
+    const entries = []
+    for (const row of rows) {
+      const prev = entries[entries.length-1]
+      if (prev && row.time-prev.time > maxGap) {
+        // An interval is selectable, but is never included in sample statistics.
+        entries.push({time:(prev.time+row.time)/2, from:prev.time, to:row.time, value:null})
+      }
+      entries.push(row)
+    }
     const margin = (peak-valley) * .12 || Math.abs(peak) * .05 || 1
-    return {rows, first:valid[0].time, stats:[peak,valley,mean], low:valley-margin, high:peak+margin,
-      unit:point.unit || data.unit || '', maxGap:interval*2.5}
+    return {rows:entries, first:valid[0].time, stats:[peak,valley,mean], low:valley-margin, high:peak+margin,
+      unit:point.unit || data.unit || ''}
   }
 
   function draw(view) {
@@ -59,7 +69,7 @@ window.monitorTrend = (() => {
     ctx.setTransform(ratio,0,0,ratio,0,0)
     ctx.clearRect(0,0,w,h)
     ctx.font = '11px system-ui,sans-serif'
-    const {rows, high, low, unit, maxGap} = model
+    const {rows, high, low} = model
     const bottom = h-24, top = 10
     const step = (high-low)/3
     const ticks = Array.from({length:4}, (_,i) => number(high-i*step, Math.max(0,Math.min(6,1-Math.floor(Math.log10(step))))))
@@ -84,12 +94,15 @@ window.monitorTrend = (() => {
     })
     ctx.setLineDash([])
     const acrossDays = span && new Date(start).toDateString() !== new Date(start+span).toDateString()
-    const count = span ? Math.min(6,Math.max(2,Math.floor((right-left)/(acrossDays ? 86 : 62)))) : 0
+    const seconds = span < 6*60000
+    const labelWidth = (seconds ? 80 : 62) + (acrossDays ? 24 : 0)
+    const count = span ? Math.min(6,Math.max(1,Math.floor((right-left)/labelWidth))) : 0
     for (let i=0; i<=count; i++) {
       const time = start + (count ? span*i/count : 0)
       ctx.textAlign = !count ? 'center' : !i ? 'left' : i===count ? 'right' : 'center'
       const day = acrossDays && (!i || i===count) ? new Date(time).getDate()+'日 ' : ''
-      ctx.fillText(day+clock(time),x(time),h-8)
+      const label = seconds ? clock(time,true).slice(6) : clock(time)
+      ctx.fillText(day+label,x(time),h-8,(right-left)/(count || 1)-3)
     }
     const emptyWidth = x(model.first)-left
     if (cursor == null && span && emptyWidth > Math.max(110,(right-left)*.45)) {
@@ -117,7 +130,7 @@ window.monitorTrend = (() => {
       const first = i
       const path = new Path2D()
       path.moveTo(x(rows[i].time),y(rows[i].value))
-      while (rows[i+1] && rows[i+1].value !== null && rows[i+1].time-rows[i].time <= maxGap) {
+      while (rows[i+1] && rows[i+1].value !== null) {
         i++
         path.lineTo(x(rows[i].time),y(rows[i].value))
       }
@@ -135,14 +148,17 @@ window.monitorTrend = (() => {
       dot(x(last.time),y(last.value),5,'rgba(98,186,255,.26)')
       dot(x(last.time),y(last.value),2.6,'#a3deff')
     }
-    const s = rows[cursor == null ? rows.length-1 : cursor]
-    const text = clock(s.time,true) + '   ' + (s.value === null ? '缺测' : number(s.value,3)+' '+unit)
-    canvas.setAttribute('aria-valuetext',text)
-    canvas.setAttribute('aria-valuenow',cursor == null ? rows.length-1 : cursor)
     if (cursor == null) return
+    const s = rows[cursor]
+    if (s.from) {
+      ctx.fillStyle = 'rgba(255,185,107,.16)'
+      ctx.fillRect(x(s.from),top,x(s.to)-x(s.from),bottom-top)
+      return
+    }
     const cx = x(s.time)
     ctx.lineWidth = 1
-    ctx.strokeStyle = '#95cfff'
+    ctx.strokeStyle = s.value === null ? '#ffb96b' : '#95cfff'
+    if (s.value === null) ctx.setLineDash([4,3])
     ctx.beginPath()
     ctx.moveTo(cx,top)
     ctx.lineTo(cx,bottom)
@@ -151,23 +167,49 @@ window.monitorTrend = (() => {
       dot(cx,y(s.value),5,'#effaff')
       dot(cx,y(s.value),3,'#168df2')
     }
-    ctx.font = '600 12px system-ui,sans-serif'
-    const width = Math.min(w,ctx.measureText(text).width+18)
-    const bx = Math.max(0,Math.min(w-width,cx-width/2))
-    const by = s.value !== null && y(s.value) < (bottom+top)/2 ? bottom-26 : 0
-    ctx.fillStyle = '#d5ecff'
-    ctx.fillRect(bx,by,width,26)
-    ctx.fillStyle = '#08233e'
-    ctx.textAlign = 'center'
-    ctx.fillText(text,bx+width/2,by+13,width-14)
+  }
+
+  function indexOfReading(model, row) {
+    if (!model || !row) return null
+    const index = model.rows.findIndex(s => s.time === row.time && s.from === row.from && s.to === row.to)
+    return index < 0 ? null : index
+  }
+
+  function select(view, index) {
+    view.cursor = index
+    view.stats.hidden = index != null
+    view.inspector.hidden = index == null
+    if (!view.model) return
+    const {rows,unit} = view.model
+    const last = rows.length-1
+    const current = index == null ? last : index
+    const s = rows[current]
+    const time = s.from ? clock(s.from,true).slice(6)+' – '+clock(s.to,true).slice(6) : clock(s.time,true)
+    const value = s.from ? '缺测区间' : s.value === null ? '缺测' : number(s.value,3)+' '+unit
+    view.canvas.setAttribute('aria-valuenow',current)
+    view.canvas.setAttribute('aria-valuetext',time+' '+value)
+    if (index != null) {
+      if (view.timestamp.textContent !== time) view.timestamp.textContent = time
+      if (view.value.textContent !== value) view.value.textContent = value
+      view.value.classList.toggle('warn',s.value === null)
+      view.previous.disabled = current === 0
+      view.next.disabled = current === last
+    }
+    draw(view)
   }
 
   function installCursor(view) {
-    const canvas = view.canvas
-    const select = index => {
-      view.cursor = index
-      draw(view)
+    const {canvas,inspector} = view
+    const move = index => {
+      if (view.model && view.cursor !== index) select(view,index)
     }
+    const close = () => {
+      move(null)
+      canvas.focus({preventScroll:true})
+    }
+    view.previous.onclick = () => move(view.cursor-1)
+    view.next.onclick = () => move(view.cursor+1)
+    view.close.onclick = close
     const inspect = e => {
       if (!view.model || !view.axis) return
       const {left,right,start,span} = view.axis
@@ -179,23 +221,35 @@ window.monitorTrend = (() => {
         if (rows[mid].time < time) a = mid+1
         else b = mid
       }
-      select(a && time-rows[a-1].time < rows[a].time-time ? a-1 : a)
+      // Keep the real samples near each edge reachable even with a wide outage.
+      const gap = rows[a].from ? a : a-1
+      if (rows[gap]?.from && Math.min(time-rows[gap].from,rows[gap].to-time) > 6*span/(right-left))
+        move(gap)
+      else move(a && time-rows[a-1].time < rows[a].time-time ? a-1 : a)
     }
     canvas.onpointerdown = e => {
-      if (!e.isPrimary) return
+      if (!e.isPrimary || e.button !== 0) return
+      view.beforeDrag = view.cursor == null ? null : view.model.rows[view.cursor]
       canvas.setPointerCapture(e.pointerId)
       inspect(e)
     }
     canvas.onpointermove = e => { if (canvas.hasPointerCapture(e.pointerId)) inspect(e) }
-    canvas.onpointercancel = canvas.onblur = () => select(null)
-    canvas.onkeydown = e => {
+    canvas.onpointercancel = e => { if (e.isPrimary) move(indexOfReading(view.model,view.beforeDrag)) }
+    canvas.onkeydown = inspector.onkeydown = e => {
       if (!view.model) return
+      if (e.key === 'Escape' && view.cursor != null) {
+        e.preventDefault()
+        e.stopPropagation()
+        close()
+        return
+      }
       const last = view.model.rows.length-1
       const current = view.cursor == null ? last : view.cursor
-      const keys = {Home:0, End:last, ArrowLeft:Math.max(0,current-1), ArrowRight:Math.min(last,current+1), Escape:null}
+      const prev = Math.max(0,current-1), next = Math.min(last,current+1)
+      const keys = {Home:0, End:last, ArrowLeft:prev, ArrowRight:next, ArrowUp:next, ArrowDown:prev}
       if (Object.prototype.hasOwnProperty.call(keys,e.key)) {
         e.preventDefault()
-        select(keys[e.key])
+        move(keys[e.key])
       }
     }
   }
@@ -225,8 +279,24 @@ window.monitorTrend = (() => {
       stats.append(pair)
       return value
     })
-    root.append(header,plot,stats)
-    const view = {key,root,name,unit,canvas,message,readings,hours:1}
+    const inspector = node('div','ht-inspector')
+    inspector.hidden = true
+    const action = (symbol,label) => {
+      const button = node('button','',symbol)
+      button.type = 'button'
+      button.setAttribute('aria-label',label)
+      return button
+    }
+    const previous = action('‹','上一个读数'), next = action('›','下一个读数')
+    const close = action('×','返回峰谷均值')
+    const readout = node('div','ht-readout')
+    readout.setAttribute('role','status')
+    const timestamp = node('small'), value = node('strong')
+    readout.append(timestamp,value)
+    inspector.append(previous,readout,next,close)
+    root.append(header,plot,stats,inspector)
+    const view = {key,root,name,unit,canvas,message,stats,readings,hours:1,
+      inspector,previous,next,close,timestamp,value}
     view.buttons = [1,6,24].map(hours => {
       const button = node('button','',hours+'小时')
       button.type = 'button'
@@ -250,9 +320,9 @@ window.monitorTrend = (() => {
   function present(view, result) {
     const {model,error,retry} = result
     if (view.result === result) return
+    const selected = view.cursor == null ? null : view.model.rows[view.cursor]
     view.result = result
     view.model = model
-    view.cursor = null
     view.unit.textContent = model ? model.unit : view.options.point.unit || ''
     view.readings.forEach((el,i) => { el.textContent = model ? number(model.stats[i]) : '—' })
     view.message.hidden = !!model
@@ -264,10 +334,9 @@ window.monitorTrend = (() => {
       button.onclick = () => load(view,true)
       view.message.append(button)
     }
-    if (model) {
-      view.canvas.setAttribute('aria-valuemax',model.rows.length-1)
-      draw(view)
-    }
+    if (model) view.canvas.setAttribute('aria-valuemax',model.rows.length-1)
+    // Rolling windows shift indices. Never silently replace an inspected time with a nearby one.
+    select(view,indexOfReading(model,selected))
   }
 
   async function request(options,hours) {
@@ -286,8 +355,8 @@ window.monitorTrend = (() => {
       if (response.status !== 200) return {error:'历史数据读取失败',retry:true}
       data = response.data
     }
-    const model = history(data,point)
-    return model ? {model} : {error:offline ? '该时段暂无离线样例' : '该时段暂无有效读数'}
+    const model = history(data,point,hours)
+    return model ? {model} : {error:offline && !data ? '该时段暂无离线样例' : '该时段暂无有效读数'}
   }
 
   const loading = {error:'正在读取历史数据…'}
@@ -295,13 +364,16 @@ window.monitorTrend = (() => {
     const {options,hours} = view
     const {point} = options
     const id = JSON.stringify([point.id,point.unit,hours])
-    view.name.textContent = point.name || point.id
-    view.canvas.setAttribute('aria-label',(point.device || '')+' '+(point.name || point.id)+'近'+hours+'小时历史趋势，左右滑动查看读数')
-    view.buttons.forEach((button,i) => button.setAttribute('aria-pressed',[1,6,24][i] === hours))
     const hit = cache.get(id)
     const manual = options.manual != null ? options.manual : document.getElementById('interval')?.value === '0'
     const old = view.id === id
     view.id = id
+    if (!old) view.cursor = view.beforeDrag = null
+    const name = point.name || point.id
+    const label = (point.device || '')+' '+name+'近'+hours+'小时历史趋势，滑动或用方向键查看读数'
+    if (view.name.textContent !== name) view.name.textContent = name
+    if (view.canvas.getAttribute('aria-label') !== label) view.canvas.setAttribute('aria-label',label)
+    if (!old) view.buttons.forEach((button,i) => button.setAttribute('aria-pressed',[1,6,24][i] === hours))
     if (!force && hit && !pending.has(id) && (session.offline || manual || Date.now()-hit.time < 60000)) {
       view.task = null
       present(view,hit.result)
@@ -316,7 +388,12 @@ window.monitorTrend = (() => {
       task.then(result => {
         if (pending.get(id) !== task) return
         pending.delete(id)
-        if (result.expired) { cache.clear(); return }
+        if (result.expired) {
+          cache.clear()
+          // Expiry applies to the session even if the original chart was closed.
+          if (options.onUnauthorized) options.onUnauthorized()
+          return
+        }
         cache.set(id,{time:Date.now(),result})
         if (cache.size > 12) cache.delete(cache.keys().next().value)
       })
@@ -326,7 +403,6 @@ window.monitorTrend = (() => {
       if (view.task !== task || view.id !== id || charts.get(view.key) !== view) return
       view.task = null
       present(view,result)
-      if (result.expired && view.root.isConnected && view.options.onUnauthorized) view.options.onUnauthorized()
     })
   }
 
