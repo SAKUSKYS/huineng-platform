@@ -62,6 +62,19 @@ try {
   await page.goto(origin+'#/screen?hours=24')
   await page.locator('[data-line="out1.p"] .pulse').waitFor()
   const screen = page.locator('.overview-screen')
+  const fans = page.locator('.power-map [data-load="cooler"] .rotor')
+  const expectMotion = async moving => {
+    const running = await fans.evaluateAll(nodes => nodes.map(n => getComputedStyle(n).animationName !== 'none'))
+    assert.deepEqual(running, [moving,moving,moving])
+  }
+  const direction = id => page.locator('[data-line="'+id+'"] .direction').getAttribute('transform')
+  await expectMotion(true)
+  assert.match(await direction('out1.p'), /rotate\(90\)$/)
+  assert.match(await direction('out3.p'), /rotate\(-90\)$/)
+  await page.locator('.power-map').evaluate(async scene => {
+    const urls = [...scene.querySelectorAll('image,img')].map(el => el.getAttribute('href') || el.src)
+    await Promise.all(urls.map(url => { const image = new Image(); image.src = url; return image.decode() }))
+  })
   const refresh = async () => {
     await Promise.all([page.waitForResponse('**/api/telemetry'),page.getByRole('button',{name:'立即刷新'}).click()])
     await page.waitForFunction(() => !document.querySelector('[aria-label="立即刷新"][aria-busy=true]'))
@@ -122,25 +135,65 @@ try {
   await page.locator('[data-feeder="out1.p"]').waitFor()
   assert.equal(await page.locator('.incoming').getAttribute('aria-pressed'),'true')
   const get = id => points.find(row=>row.id === id)
+  for (const [pointId, value] of [['out3.s',0], ['out3.p',0], ['out3.p',-12], ['in1.s',0]]) {
+    const point = get(pointId), restore = point.value
+    point.value = value
+    await refresh()
+    await expectMotion(false)
+    point.value = restore
+  }
+  const flow = point('out3.flow',names[3],0,'m³/h')
+  await refresh()
+  await expectMotion(false)
+  flow.value = 34
+  await refresh()
+  await expectMotion(true)
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await expectMotion(false)
+  await page.emulateMedia({reducedMotion:'no-preference'})
   get('out1.p').value = -22
   get('out2.p').quality = 'stale'
   get('out3.s').value = null
   await refresh()
   await page.locator('[data-line="out1.p"].reverse').waitFor()
+  assert.match(await direction('out1.p'), /rotate\(-90\)$/)
+  await expectMotion(false)
   assert.equal(await page.locator('.wires .pulse').count(),1)
   assert.match(await page.locator('[data-feeder="out2.p"]').innerText(),/缺测/)
   assert.match(await page.locator('[data-feeder="out3.p"]').innerText(),/开关未知/)
   await page.emulateMedia({reducedMotion:'reduce'})
   assert.equal(await page.locator('.wires .pulse').evaluate(el=>getComputedStyle(el).animationName),'none')
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  get('out3.s').value = 1
   delivery.connected = false
   await refresh()
   await screen.getByText('网关断联',{exact:true}).waitFor()
   assert.equal(await page.locator('.wires .pulse').count(),0)
+  await expectMotion(false)
   assert.match(await page.locator('.incoming').innerText(),/—/)
   session = { mode:'authenticated', user:{ id:'viewer', name:'viewer', administrator:false, permissions:['monitor.view'], siteScope:'all' } }
   await page.reload()
   await page.locator('.power-map').waitFor()
   assert.equal(await page.locator('.alarms-panel,.distribution-panel,.rank-panel').count(),0)
+  // Distribution projects have switchgear labels and omit the optional water flow meter.
+  session = { mode:'demo', canSetup:false, user:null }
+  delivery.connected = true
+  get('out1.p').value = 65.3
+  get('out2.p').quality = 'good'
+  points.splice(points.indexOf(flow),1)
+  for (const p of points) p.device = p.device.replace('回路','出线柜')
+  await page.route(origin, async route => {
+    const response = await route.fetch()
+    const profile = { home:'overview', profile:'distribution', name:'1号配电房', modules:['overview','screen','history','alarms'] }
+    const body = (await response.text()).replace(/<script id="project-modules"[^>]*>[\s\S]*?<\/script>/,
+      '<script id="project-modules" type="application/json">'+JSON.stringify(profile)+'</script>')
+    await route.fulfill({ response, body })
+  })
+  await page.goto(origin+'#/screen')
+  await page.reload()
+  await page.locator('.room-screen [data-load="cooler"].running').waitFor()
+  await expectMotion(true)
+  await snapshot('room',1366,768)
   assert.deepEqual(errors,[])
   console.log('Power flow, telemetry, permissions and responsive layouts passed')
 } finally {

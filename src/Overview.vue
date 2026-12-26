@@ -25,6 +25,7 @@ import { createWorkspaceReveal } from './useWorkspaceReveal'
 import { isDistributionProject, projectName, stationName } from './projectProfile'
 import { roomCabinet, transformerKva } from './distributionRoom'
 import ScreenPowerFlow from './ScreenPowerFlow.vue'
+import ScreenTitle from './ScreenTitle.vue'
 import DistributionDiagram from './DistributionDiagram.vue'
 
 const props = defineProps<{ delivery?: Delivery; points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean; display?: boolean; screenReturn?: string; fullscreen?: boolean }>()
@@ -318,6 +319,30 @@ const phases = computed(() => ['A', 'B', 'C'].map(label => ({
   label, current: screenValue('i' + label.toLowerCase(), 'A'), voltage: screenValue('u' + label.toLowerCase(), 'V'),
 })))
 const phaseMax = computed(() => Math.max(0, ...phases.value.map(row => row.current.value ?? 0)))
+const phaseBalance = computed(() => [screenValue('unbi', '%'), screenValue('unbu', '%')])
+// An empty alarm day should still expose missing measurements, not imply a healthy site.
+const liveAlarmStatus = computed(() => !alarmError.value && !!events.value &&
+  !['muted', 'danger'].includes(telemetryState.value.tone))
+const showQuality = computed(() => !alarmError.value && lastDay.value?.length === 0 && !!props.timestamp && props.points.length > 0)
+const screenDistribution = computed(() => {
+  if (!showQuality.value) return distribution.value
+  const counts = { good: 0, alarm: 0, stale: 0 }
+  for (const p of props.points) counts[reading(p) === null ? 'stale' : p.quality]++
+  let offset = 0
+  return (['good', 'alarm', 'stale'] as const).map(level => {
+    const count = counts[level]
+    const ratio = 100 * count / props.points.length
+    const label = { good: '正常', alarm: '越限', stale: '缺测' }[level]
+    const segment = { level, label, count, offset, ratio }
+    offset += ratio
+    return segment
+  })
+})
+const screenTotal = computed(() => showQuality.value ? props.points.length : lastDay.value?.length)
+// The lower panel uses absolute power for bar lengths and keeps the signed readings.
+const showFeeders = computed(() => props.screen && !alarmError.value && events.value !== undefined &&
+  !topDevices.value.length && branches.value.validCount > 0)
+const feederScale = computed(() => Math.max(0, ...branches.value.circuits.map(row => Math.abs(row.value ?? 0))))
 const parameterGroups = {
   电流: { u:'线电压', i:'运行电流', ia:'A 相电流', ib:'B 相电流', ic:'C 相电流' },
   电压: { vab:'AB 线电压', vbc:'BC 线电压', vca:'CA 线电压', ua:'A 相电压', ub:'B 相电压', uc:'C 相电压' },
@@ -622,7 +647,7 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
         <header class="screen-head">
           <a v-if="display" class="ov-control" :href="routeHref('screen', displayQuery)"><ArrowLeft :size="15" />退出值守</a>
           <a v-else class="ov-control" :href="screenBack" @click="followReturn($event, screenBack)"><ArrowLeft :size="15" />{{ screenBackLabel }}</a>
-          <div class="screen-title"><h1>{{ projectName }} · 配电监控大屏</h1></div>
+          <ScreenTitle :name="projectName" subject="配电" />
           <div class="head-actions">
             <a v-if="!display" class="ov-control" :href="displayLink"><Monitor :size="15" />进入值守</a>
             <button class="ov-control copy-display" type="button" aria-live="polite" :aria-label="copied ? '已复制值守地址' : '复制值守地址'"
@@ -635,12 +660,6 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
             </button>
           </div>
         </header>
-
-        <svg class="head-trace" viewBox="0 0 1200 18" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M0 2H360L381 16H819L840 2H1200M42 6H352L368 17M1158 6H848L832 17" fill="none" stroke="currentColor" stroke-opacity=".55"/>
-          <path d="M262 2H360L381 16H473M727 16H819L840 2H938" fill="none" stroke="currentColor" stroke-width="2"/>
-          <path d="M474 13H726L720 18H480Z" fill="currentColor" opacity=".28"/>
-        </svg>
       </div>
 
       <label v-if="manualAddress" class="notice manual-address">请手动复制值守地址
@@ -651,23 +670,24 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
       <div class="board" :class="{ 'without-alarms': !allows('alarms.view'), 'room-screen': isDistributionProject }">
         <section class="station-panel" aria-label="站点统计">
           <header class="panel-head">
-            <h2><Building2 :size="17" /><span :title="stationName">{{ stationName }}</span></h2>
+            <h2><Building2 :size="17" /><span :title="stationName">{{ stationName === projectName ? '设备状态' : stationName }}</span></h2>
             <span v-if="delivery?.mode === 'simulation' || (!delivery && !isDistributionProject && session?.mode === 'demo')" class="simulation">仿真数据</span>
           </header>
           <div class="station-body">
             <div class="gauge">
               <svg viewBox="0 0 120 120" aria-hidden="true">
-                <g transform="rotate(136 60 60)" fill="none">
-                  <circle cx="60" cy="60" r="55" pathLength="100" stroke="currentColor" stroke-width="5" stroke-dasharray="0.35 1.65" opacity=".6"/>
-                  <circle cx="60" cy="60" r="46" pathLength="100" stroke="var(--ov-line)" stroke-dasharray="74 26" stroke-width="7"/>
-                  <circle cx="60" cy="60" r="46" pathLength="100" stroke="currentColor" :stroke-dasharray="(onlinePercent ?? 0) * .74 + ' 100'" stroke-width="7"/>
+                <g transform="rotate(135 60 60)" fill="none">
+                  <circle cx="60" cy="60" r="56" pathLength="100" stroke="currentColor" stroke-width="4"
+                    stroke-dasharray=".28 2.22" stroke-opacity=".6" />
+                  <circle cx="60" cy="60" r="48" pathLength="100" stroke="var(--ov-line)" stroke-dasharray="75 25" stroke-width="7"/>
+                  <circle cx="60" cy="60" r="48" pathLength="100" stroke="currentColor" :stroke-dasharray="(onlinePercent ?? 0) * .75 + ' 100'" stroke-width="7"/>
                 </g>
               </svg>
               <div><b>{{ countValue(onlinePercent) }}<small v-if="onlinePercent != null">%</small></b><span>设备在线率</span></div>
             </div>
             <div class="station-counts">
               <div v-for="stat in stationStats" :key="stat.label" :class="stat.tone">
-                {{ stat.label }}<div><b>{{ countValue(stat.value) }}</b> {{ stat.unit }}</div>
+                <span>{{ stat.label }}</span><div><b>{{ countValue(stat.value) }}</b><small>{{ stat.unit }}</small></div>
               </div>
             </div>
           </div>
@@ -679,8 +699,8 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
           </header>
           <div class="live-grid">
             <div v-for="metric in liveMetrics" :key="metric.key" :class="{ warning: metric.alarm }">
-              {{ metric.label }}
-              <div><b>{{ metric.value === null ? '—' : metric.value.toFixed(metric.digits ?? 1) }}</b> {{ metric.unit }}</div>
+              <span>{{ metric.label }}</span>
+              <div><b>{{ metric.value === null ? '—' : metric.value.toFixed(metric.digits ?? 1) }}</b><small>{{ metric.unit }}</small></div>
             </div>
           </div>
         </section>
@@ -691,9 +711,17 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
             <div class="phase-line"><span>相别</span><span>电流 / A</span><span>相电压 / V</span></div>
             <div v-for="row in phases" :key="row.label" class="phase-line" :data-phase="row.label">
               <strong>{{ row.label }}</strong>
-              <b :class="{ warning: row.current.alarm }">{{ metricValue(row.current.value) }}</b>
+              <div class="phase-reading">
+                <span v-if="phaseMax && row.current.value !== null" class="phase-bar" aria-hidden="true"><i :style="{ width: 100 * Math.max(row.current.value, 0) / phaseMax + '%' }"></i></span>
+                <b :class="{ warning: row.current.alarm }">{{ metricValue(row.current.value) }}</b>
+              </div>
               <b :class="{ warning: row.voltage.alarm }">{{ metricValue(row.voltage.value) }}</b>
-              <div class="phase-bar"><i :style="{ width: phaseMax ? 100 * Math.max(row.current.value ?? 0, 0) / phaseMax + '%' : '0' }"></i></div>
+            </div>
+            <div v-if="phaseBalance.some(item => item.value !== null)" class="phase-line phase-balance">
+              <span>不平衡度</span>
+              <b v-for="(item, index) in phaseBalance" :key="index" :class="{ warning: item.alarm }">
+                {{ item.value === null ? '—' : item.value.toFixed(2) + '%' }}
+              </b>
             </div>
           </div>
         </section>
@@ -740,11 +768,13 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
         <template v-if="allows('alarms.view')">
         <section class="alarms-panel" aria-labelledby="overview-alarms-title">
           <header class="panel-head">
-            <h2 id="overview-alarms-title"><Bell :size="16" />实时告警<span v-if="screenAlarms.length" class="panel-subtitle">{{ activeAlarms?.length ? '未恢复优先' : alertMode }}</span></h2>
+            <h2 id="overview-alarms-title"><Bell :size="16" />实时告警</h2>
+            <span v-if="screenAlarms.length" class="panel-subtitle">{{ activeAlarms?.length ? '未恢复优先' : alertMode }}</span>
+            <span v-else-if="showQuality && liveAlarmStatus" class="panel-subtitle">近 24 小时无告警</span>
           </header>
           <div class="alarm-counts">
-            <span :data-alarm-level="activeAlarmLevel">未恢复告警 <b>{{ countValue(activeAlarms?.length) }}</b></span>
-            <span :data-alarm-level="highestAlarmLevel(todayAlarms)">今日告警 <b>{{ countValue(todayCount) }}</b></span>
+            <span :data-alarm-level="activeAlarmLevel">未恢复告警 <b>{{ countValue(liveAlarmStatus || activeAlarms?.length ? activeAlarms?.length : undefined) }}</b></span>
+            <span :data-alarm-level="highestAlarmLevel(todayAlarms)">今日告警 <b>{{ countValue(liveAlarmStatus || todayCount ? todayCount : undefined) }}</b></span>
           </div>
           <div v-if="screenAlarms.length" class="alarm-list" tabindex="0" role="region" aria-label="近期告警记录">
             <a v-for="event in screenAlarms" :key="event.id" class="alarm-link" data-quiet :href="alarmHref(event)" :title="event.message" :data-alarm-level="event.level">
@@ -756,38 +786,56 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
             </a>
           </div>
           <div v-else class="alarm-empty" :class="{ healthy: events && !alarmError }" role="status">
-            <CircleCheck v-if="events && !alarmError" :size="24" :stroke-width="1.5" aria-hidden="true" />
-            {{ alarmError ? '暂时无法读取告警' : events ? '暂无告警记录' : '正在读取告警…' }}
+            <template v-if="liveAlarmStatus">
+              <CircleCheck :size="28" :stroke-width="1.5" aria-hidden="true" />
+              <div>暂无告警记录<time v-if="alarmUpdatedAt">上次检查 {{ liveTime(alarmUpdatedAt) }}</time></div>
+            </template>
+            <template v-else>{{ alarmError ? '暂时无法读取告警' : !events ? '正在读取告警…' : '采集数据不足，告警状态待确认' }}</template>
           </div>
         </section>
 
         <section class="distribution-panel" aria-labelledby="overview-levels-title">
           <header class="panel-head">
-            <h2 id="overview-levels-title"><Gauge :size="17" />告警分布</h2><span class="panel-subtitle">近 24 小时</span>
+            <h2 id="overview-levels-title"><Gauge :size="17" />{{ showQuality ? '测点质量' : '告警分布' }}</h2>
+            <span class="panel-subtitle">{{ showQuality ? '实时' : '近 24 小时' }}</span>
           </header>
           <div class="distribution-body">
-            <div class="donut" :aria-label="`近 24 小时告警 ${countValue(lastDay?.length)} 条`">
+            <div class="donut" :aria-label="showQuality ? `实时测点 ${screenTotal} 个` : `近 24 小时告警 ${countValue(screenTotal)} 条`">
               <svg viewBox="0 0 100 100" aria-hidden="true">
                 <circle cx="50" cy="50" r="41" fill="none" stroke="var(--ov-line)" stroke-width="8" />
-                <circle v-for="(level, index) in distribution" :key="level.level" v-show="level.count !== undefined" :data-alarm-level="level.level"
+                <circle v-for="(level, index) in screenDistribution" :key="level.level" v-show="level.ratio > 0"
+                  :data-alarm-level="showQuality ? undefined : level.level" :data-quality="showQuality ? level.level : undefined"
                   v-reveal="{ kind: 'arc', key: entryKey('alarm-arc-' + level.level), ready: level.count !== undefined, quiet: level.ratio === 0,
                     transition: 'arc', order: index }"
                   :style="{ '--workspace-reveal-arc': level.ratio + ' ' + (100 - level.ratio) }"
                   cx="50" cy="50" r="41" fill="none" stroke-width="8" pathLength="100" :stroke-dasharray="`${level.ratio} ${100 - level.ratio}`" :stroke-dashoffset="-level.offset" transform="rotate(-90 50 50)" />
               </svg>
-              <div class="donut-label"><strong class="number" v-reveal="{ kind: 'number', key: entryKey('alarm-total'), ready: lastDay !== undefined }">{{ countValue(lastDay?.length) }}</strong><span>告警总数</span></div>
+              <div class="donut-label"><strong class="number" v-reveal="{ kind: 'number', key: entryKey('screen-total-' + showQuality), ready: screenTotal !== undefined }">{{ countValue(screenTotal) }}</strong><span>{{ showQuality ? '实时测点' : '告警总数' }}</span></div>
             </div>
             <div class="level-list">
-              <div v-for="level in distribution" :key="level.level" :data-alarm-level="level.level"><i></i><span>{{ level.label }}</span><b class="number">{{ countValue(level.count) }}</b></div>
+              <div v-for="level in screenDistribution" :key="level.level" :data-alarm-level="showQuality ? undefined : level.level"
+                :data-quality="showQuality ? level.level : undefined">
+                <i></i><span>{{ level.label }}</span><b class="number">{{ countValue(level.count) }}</b>
+                <small v-if="screenTotal">{{ Math.round(level.ratio) }}%</small>
+              </div>
             </div>
           </div>
         </section>
 
         <section class="rank-panel" aria-labelledby="overview-rank-title">
           <header class="panel-head">
-            <h2 id="overview-rank-title"><ListOrdered :size="16" />告警设备排行</h2><span class="panel-subtitle">近 24 小时</span>
+            <h2 id="overview-rank-title"><ListOrdered :size="16" />{{ showFeeders ? '出线有功功率' : '告警设备排行' }}</h2>
+            <span class="panel-subtitle">{{ showFeeders ? '实时 · kW' : '近 24 小时' }}</span>
           </header>
-          <div v-if="topDevices.length" class="rank-body">
+          <div v-if="showFeeders" class="rank-body feeder-ranks">
+            <div v-for="row in branches.circuits.slice(0, 4)" :key="row.id" class="alarm-rank-row"
+              :class="{ warning: row.alarm || (row.value !== null && row.value < 0) }">
+              <span class="rank-name" :title="row.name">{{ row.name }}</span>
+              <span class="rank-track" aria-hidden="true"><i :style="{ width: feederScale ? Math.abs(row.value ?? 0) / feederScale * 100 + '%' : '0' }"></i></span>
+              <strong class="number">{{ metricValue(row.value) }}</strong>
+            </div>
+          </div>
+          <div v-else-if="topDevices.length" class="rank-body">
             <div v-for="([name, count], index) in topDevices" :key="name" class="alarm-rank-row">
               <span class="rank-num number">{{ String(index + 1).padStart(2, '0') }}</span><span class="rank-name" :title="name">{{ name }}</span>
               <span class="rank-track"><i v-reveal="{ kind: 'bar', key: entryKey('rank-' + name), ready: screenEntryRank.has(name),
@@ -797,8 +845,8 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
             </div>
           </div>
           <div v-else class="alarm-empty" :class="{ healthy: events && !alarmError }" role="status">
-            <CircleCheck v-if="events && !alarmError" :size="24" :stroke-width="1.5" aria-hidden="true" />
-            {{ alarmError ? '告警排行暂不可用' : events ? '近 24 小时无设备告警' : '正在读取告警排行…' }}
+            <CircleCheck v-if="liveAlarmStatus" :size="24" :stroke-width="1.5" aria-hidden="true" />
+            {{ alarmError ? '告警排行暂不可用' : !events ? '正在读取告警排行…' : liveAlarmStatus ? '近 24 小时无设备告警排行' : '等待有效采集数据' }}
           </div>
         </section>
         </template>
