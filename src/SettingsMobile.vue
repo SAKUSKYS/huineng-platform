@@ -198,8 +198,8 @@ onBeforeUnmount(() => {
       <header><h2>安卓接入记录</h2><small>本次服务启动以来</small></header>
       <dl>
         <div><dt>最近请求（北京时间）</dt><dd>{{ access.mobile.lastSeenAt ? clock.format(access.mobile.lastSeenAt) : '暂无记录' }}</dd></div>
-        <div><dt>最近请求的 App 版本</dt><dd>{{ access.mobile.version || '—' }}</dd></div>
-        <div><dt>接入接口版本</dt><dd>v{{ access.mobile.apiVersion }}</dd></div>
+        <div><dt>最近访问的 App 版本</dt><dd>{{ access.mobile.version || '—' }}</dd></div>
+        <div><dt>移动 API 版本</dt><dd>v{{ access.mobile.apiVersion }}</dd></div>
       </dl>
     </section>
 

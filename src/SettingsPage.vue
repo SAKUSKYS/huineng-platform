@@ -25,7 +25,6 @@ const props = defineProps<{ legacyNotifications?: boolean; telemetry?: Telemetry
 const tabs = [
   { id: 'appearance', label: '外观' },
   { id: 'menu', label: '菜单' },
-  { id: 'mobile', label: '移动端' },
   { id: 'operation-security', label: '操作验证' },
   { id: 'patrol', label: '企业巡视' },
   { id: 'monitoring', label: '实时测点' },
@@ -37,6 +36,7 @@ const tabs = [
   { id: 'station-notifications', label: isSpecialist ? '本站告警策略' : '子站告警策略' },
   { id: 'reports', label: '报表管理' },
   { id: 'runtime', label: '项目运行状态' },
+  { id: 'mobile', label: '移动端' },
   { id: 'edge', label: '现场采集' },
   { id: 'point-table', label: '采集模型与点表' },
   { id: 'api', label: 'API 调用' },
