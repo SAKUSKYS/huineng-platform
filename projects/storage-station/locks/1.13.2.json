@@ -1,0 +1,12 @@
+{
+  "projectId": "storage-station",
+  "release": "1.13.2",
+  "digest": "5df9e7b98c278342180d7c29fd0b507ffbf014441afbb563456b625f4166def8",
+  "schemaVersion": "1",
+  "managementApi": "v1",
+  "frontendVersion": "0.21.2",
+  "backendVersion": "0.21.1",
+  "sourceProject": "enterprise-demo",
+  "sourceRelease": "0.21.2",
+  "sourceDigest": "4a5e9c9606b6a997332656cfe8c73969f93b0d58b9784fa19f333b2424f5a637"
+}
