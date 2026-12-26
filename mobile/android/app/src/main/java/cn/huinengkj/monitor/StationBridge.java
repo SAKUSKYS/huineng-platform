@@ -49,6 +49,33 @@ public final class StationBridge {
             4, 4, 20, TimeUnit.SECONDS, new ArrayBlockingQueue<>(8));
     private volatile Session active;
     private volatile boolean closed;
+    interface AlertSink {
+        void accept(String key, JSONArray events);
+        void clear();
+    }
+    volatile AlertSink watch;
+
+    private void stopAlerts() {
+        if (watch != null) watch.clear();
+    }
+
+    // Use the existing in-memory ticket. A scheduled check never reauthenticates or binds a site.
+    synchronized void pollAlarms(Runnable done) {
+        Session ticket = active;
+        if (closed || ticket == null || ticket.favoritesKey == null || ticket.changing
+                || ticket.expires <= SystemClock.elapsedRealtime()) {
+            stopAlerts();
+            done.run();
+            return;
+        }
+        long until = Math.min(ticket.expires, SystemClock.elapsedRealtime() + DEADLINE_MS);
+        try {
+            workers.execute(() -> {
+                try { exchange(-1, ticket, ticket, ALARMS, null, until); }
+                finally { done.run(); }
+            });
+        } catch (RejectedExecutionException busy) { done.run(); }
+    }
 
     // A new identity invalidates older requests even when returning to the same host and port.
     private static final class Session {
@@ -138,7 +165,7 @@ public final class StationBridge {
     @JavascriptInterface
     public synchronized boolean forgetStation() {
         active = null;
-        // site_binding contains only the station record and its local favorites.
+        stopAlerts();
         return !closed && preferences.edit().clear().commit();
     }
 
@@ -219,11 +246,13 @@ public final class StationBridge {
     @JavascriptInterface
     public synchronized void clearSession() {
         active = null;
+        stopAlerts();
     }
 
     synchronized void close() {
         closed = true;
         active = null;
+        stopAlerts();
         workers.shutdownNow();
     }
 
@@ -258,6 +287,7 @@ public final class StationBridge {
             if (!allowed(method, path)) throw new IllegalArgumentException();
             String origin = origin(req.getString("origin"), debug);
             if (active == null || !origin.equals(active.origin) || active.expires <= SystemClock.elapsedRealtime()) {
+                stopAlerts();
                 active = new Session(origin);
             }
             Session previous = active;
@@ -288,6 +318,7 @@ public final class StationBridge {
             byte[] payload = payload(path, req);
             if (operation) previous.pendingId = id;
             else if (payload != null) {
+                stopAlerts();
                 // Invalidate outstanding reads before sending a mutation. Logout clears even offline.
                 active = logout ? new Session(origin)
                         : new Session(origin, previous.cookie, previous.csrf, previous.expires);
@@ -410,11 +441,13 @@ public final class StationBridge {
                 }
                 if (!logout) {
                     if (status == 401) {
+                        stopAlerts();
                         next = new Session(ticket.origin);
                     } else if (rejectedFeed) {
                         next.visiblePoints = null;
                         next.simulation = next.model = false;
                     } else if (status == 200 && path.startsWith(SESSION)) {
+                        if (next != ticket) stopAlerts();
                         next.verified = true;
                         next.favoritesKey = favoritesKey(next.origin, data);
                         next.manageAlarms = false;
@@ -438,9 +471,11 @@ public final class StationBridge {
                                 && !link.optString("gatewayId").isEmpty()
                                 && (link.optJSONArray("channels") == null || link.getJSONArray("channels").length() == 0);
                     } else if (ALARMS.equals(path)) {
+                        if (status >= 400 && status < 500) stopAlerts();
                         next.alarmIds.clear();
                         JSONArray alarms = data.optJSONArray("events");
                         if (status == 200 && next.favoritesKey != null && alarms != null) {
+                            if (watch != null) watch.accept(next.favoritesKey, alarms);
                             for (int i = 0; i < alarms.length(); i++) {
                                 JSONObject alarm = alarms.optJSONObject(i);
                                 if (alarm != null) next.alarmIds.add(alarm.optString("id"));
@@ -532,7 +567,7 @@ public final class StationBridge {
     }
 
     private void reply(long id, int status, JSONObject data) {
-        if (closed) return;
+        if (closed || id < 0) return;
         String quoted = quote(data.toString());
         deliver.accept("window.onHuinengResponse(" + id + "," + status + ",JSON.parse(" + quoted + "))");
     }

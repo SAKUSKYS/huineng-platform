@@ -60,7 +60,7 @@
             <button id="recent" type="button"></button>
             <button id="forget" type="button">解绑</button>
             <div id="confirmBox" hidden>
-              <p>解绑将移除站点，并清空本机所有站点和账号的常用测点。</p>
+              <p>解绑将清空本机站点绑定、常用测点和告警通知偏好。</p>
               <button type="button" id="keep">取消</button>
               <button type="button" id="confirmForget">确认解绑</button>
             </div>
@@ -152,6 +152,16 @@
             <option value="5">5 秒</option><option value="15">15 秒</option><option value="30">30 秒</option>
             <option value="60">60 秒</option><option value="0">手动</option>
           </select></label>
+        </div>
+        <div class="group" id="alertOptions" hidden>
+          <label class="setting">系统告警通知<select id="alertLevel">
+            <option value="0">关闭</option><option value="1">全部级别</option>
+            <option value="2">严重及以上</option><option value="3">仅紧急</option>
+          </select></label>
+          <div class="line"><small id="alertHint" role="status"></small>
+            <button class="link" id="previewAlert" hidden>试发通知</button>
+            <button class="link" id="alertSettings" hidden>系统设置</button>
+          </div>
         </div>
         <button id="switch" class="primary">切换站点</button>
         <button id="logout" class="plain">退出登录</button>

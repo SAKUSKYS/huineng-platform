@@ -629,6 +629,30 @@ $('favorite').onclick = toggleFavorite
 $('close').onclick = closeSheet
 $('detailBack').onclick = detailBack
 $('overlay').onclick = e => { if (e.target === $('overlay')) closeSheet() }
+window.onHuinengAlerts = () => {
+  const api = window.HuinengAlerts
+  const box = $('alertOptions')
+  box.hidden = !api || sample || !session || !feed
+  if (box.hidden) return
+  const state = JSON.parse(api.status())
+  const level = $('alertLevel')
+  level.value = String(state.level)
+  level.disabled = !state.ready || state.pending
+  $('alertSettings').hidden = !state.ready || !state.blocked
+  $('previewAlert').hidden = !(state.ready && state.level && state.allowed)
+  $('alertHint').textContent = !state.ready ? '等待取得告警记录' : state.pending ? '等待系统授权' :
+    state.blocked ? '系统通知未开启' : !state.level ? '开启后提醒新增未恢复告警' :
+    !state.scheduled ? '仅前台刷新提醒' : '后台定期检查 · 最近 '+date(state.lastCheck)
+}
+$('alertLevel').onchange = e => window.HuinengAlerts.configure(Number(e.target.value))
+$('alertSettings').onclick = () => window.HuinengAlerts.settings()
+$('previewAlert').onclick = () => window.HuinengAlerts.preview()
+window.onHuinengOpenAlarms = () => {
+  if (!feed || sample || !session) return
+  if (selected) closeSheet()
+  switchTab('alarms',true)
+  refresh()
+}
 function localOperator() {
   return station.debug && !sample && session && session.mode === 'demo' &&
     /^http:\/\/(?:127\.0\.0\.1|localhost|10\.0\.2\.2):\d+$/.test(origin) && frame().source === 'simulation'
@@ -722,6 +746,7 @@ function render() {
     (visible.error ? (visible.at ? '缓存数据' : '未获取数据') : source())+' · '+
     (visible.at ? date(visible.at)+' 更新' : visible.error ? '请重试' : '正在同步…')
   ;({overview,devices:devicesView,points:pointsView,analysis,alarms:alarmsView,profile})[tab]()
+  if (tab === 'profile') window.onHuinengAlerts()
   if (selected) details()
   if (!sample) scheduleExpiry()
 }

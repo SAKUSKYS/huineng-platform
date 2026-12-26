@@ -38,6 +38,7 @@ public final class MainActivity extends Activity {
     private boolean scanning;
     private WebView web;
     private StationBridge bridge;
+    private AlarmWatch watch;
 
     @Override
     @SuppressLint("SetJavaScriptEnabled")
@@ -90,6 +91,11 @@ public final class MainActivity extends Activity {
             if (web != null && START.equals(web.getUrl())) web.evaluateJavascript(script, null);
         }), getSharedPreferences("site_binding", MODE_PRIVATE),
                 imageOnly -> runOnUiThread(() -> startScan(imageOnly)));
+        watch = new AlarmWatch(this, bridge::pollAlarms, script -> runOnUiThread(() -> {
+            if (web != null && START.equals(web.getUrl())) web.evaluateJavascript(script, null);
+        }));
+        bridge.watch = watch;
+        web.addJavascriptInterface(watch, "HuinengAlerts");
         web.addJavascriptInterface(bridge, "HuinengNative");
         frame.addView(web, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
         setContentView(frame);
@@ -195,9 +201,31 @@ public final class MainActivity extends Activity {
                 });
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        watch.resume();
+    }
+
+    @Override protected void onStop() {
+        watch.background();
+        super.onStop();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        watch.open(intent);
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        watch.permissions(code);
+    }
+
     @Override
     protected void onDestroy() {
+        watch.close();
         bridge.close();
+        web.removeJavascriptInterface("HuinengAlerts");
         web.removeJavascriptInterface("HuinengNative");
         web.stopLoading();
         ((FrameLayout) web.getParent()).removeView(web);

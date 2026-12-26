@@ -15,6 +15,11 @@ button,input,select { min-width:0; color:inherit; font:inherit; border:0; border
 button { cursor:pointer; padding:0; min-height:44px; touch-action:manipulation }
 button:active { background-color:var(--field) }
 button:disabled { opacity:.6 }
+#alertOptions { margin-top:12px; padding-bottom:12px }
+#alertOptions .setting { border-top:0 }
+#alertOptions select { width:138px }
+#alertOptions small { color:var(--muted); flex:1 }
+#alertOptions button, .log-editor .line button { width:auto; flex:none; margin:0; padding:0 4px; white-space:nowrap }
 input,select {
   display:block; width:100%; padding:0 16px; border-radius:10px; background:var(--field); height:48px;
   text-overflow:ellipsis; font-size:16px;
