@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { DemandResponsePage } from './asyncPages'
 import { Download, RefreshCw, SquarePen } from 'lucide-vue-next'
 import LoadAnalysisTabs from './LoadAnalysisTabs.vue'
 import LoadPlanEditor from './LoadPlanEditor.vue'
@@ -16,7 +17,6 @@ const props = defineProps<{
   circuits: PowerCircuit[]; circuit: PowerCircuit; siteKey: string; siteName?: string | null; timestamp?: number; telemetryError: boolean
 }>()
 const query = useMonitorQuery('load-analysis')
-const DemandResponsePage = defineAsyncComponent(() => import('./DemandResponsePage.vue'))
 const response = computed(() => query.value.get('tab') === 'response')
 const planning = computed(() => query.value.get('tab') === 'plan')
 const title = computed(() => planning.value ? '用电计划' : '负荷预测')

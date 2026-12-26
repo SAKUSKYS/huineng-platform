@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import {
+  AutomationPage, AlarmsPage, DevicePage, DeviceGroupsPage, ModelLibraryPage, TwinPage,
+  MyDashboardPage, SitesPage, ProductModelsPage, PowerQualityPage, PlatformAuthorizationPage,
+  AccountsPage, PermissionGroupsPage, OrganizationPage, AuditRecordsPage, AssetManagementPage,
+  EnterpriseOverview, ProjectHub, RenewableDisplay, SolarMonitoringPage, SolarAnalysisPage,
+  StoragePage, MicrogridPage, DataQueryPage, CarbonAnalysisPage, DemandAnalysisPage,
+  OperationsHandoverPage, SparePartsPage, DeviceTopologyPage, StationMonitoringPage, MeteringPage,
+  SettingsPage,
+} from './asyncPages'
 import { Activity, AlignCenterHorizontal, AlignCenterVertical, ArrowLeft, Bell, Building2, Check, ChevronRight, CircleAlert, Copy, Eye, Focus, Hand, Maximize, Menu, Minimize, Minus, Network, PanelLeftClose, PanelLeftOpen, PencilRuler, MousePointer2, Plus, Redo2, RefreshCw, Save, Send, SquareDashedMousePointer, ToggleRight, Trash2, Undo2, X } from 'lucide-vue-next'
 import AccountAccess from './AccountAccess.vue'
 import SimulationSwitchHost from './SimulationSwitchHost.vue'
@@ -44,38 +53,6 @@ import { findPointItem, formatTime, formatValue, useWorkbench } from './useWorkb
 import { followReturn, navigateTo, readNavPreference, returnHref, routeHref, saveNavPreference } from './navigation'
 import type { Kind, Scenario } from './model'
 
-const AutomationPage = defineAsyncComponent(() => import('./AutomationPage.vue'))
-const AlarmsPage = defineAsyncComponent(() => import('./AlarmsPage.vue'))
-const DevicePage = defineAsyncComponent(() => import('./DevicePage.vue'))
-const DeviceGroupsPage = defineAsyncComponent(() => import('./DeviceGroupsPage.vue'))
-const ModelLibraryPage = defineAsyncComponent(() => import('./ModelLibraryPage.vue'))
-const TwinPage = defineAsyncComponent(() => import('./TwinPage.vue'))
-const MyDashboardPage = defineAsyncComponent(() => import('./MyDashboardPage.vue'))
-const SitesPage = defineAsyncComponent(() => import('./SitesPage.vue'))
-const ProductModelsPage = defineAsyncComponent(() => import('./ProductModelsPage.vue'))
-const PowerQualityPage = defineAsyncComponent(() => import('./PowerQualityPage.vue'))
-const PlatformAuthorizationPage = defineAsyncComponent(() => import('./PlatformAuthorizationPage.vue'))
-const AccountsPage = defineAsyncComponent(() => import('./AccountsPage.vue'))
-const PermissionGroupsPage = defineAsyncComponent(() => import('./PermissionGroupsPage.vue'))
-const OrganizationPage = defineAsyncComponent(() => import('./OrganizationPage.vue'))
-const AuditRecordsPage = defineAsyncComponent(() => import('./AuditRecordsPage.vue'))
-const AssetManagementPage = defineAsyncComponent(() => import('./AssetManagementPage.vue'))
-const EnterpriseOverview = defineAsyncComponent(() => import('./EnterpriseOverview.vue'))
-const ProjectHub = defineAsyncComponent(() => import('./ProjectHub.vue'))
-const RenewableDisplay = defineAsyncComponent(() => import('./RenewableDisplay.vue'))
-const SolarMonitoringPage = defineAsyncComponent(() => import('./SolarMonitoringPage.vue'))
-const SolarAnalysisPage = defineAsyncComponent(() => import('./SolarAnalysisPage.vue'))
-const StoragePage = defineAsyncComponent(() => import('./StoragePage.vue'))
-const MicrogridPage = defineAsyncComponent(() => import('./MicrogridPage.vue'))
-const DataQueryPage = defineAsyncComponent(() => import('./DataQueryPage.vue'))
-const CarbonAnalysisPage = defineAsyncComponent(() => import('./CarbonAnalysisPage.vue'))
-const DemandAnalysisPage = defineAsyncComponent(() => import('./DemandAnalysisPage.vue'))
-const OperationsHandoverPage = defineAsyncComponent(() => import('./OperationsHandoverPage.vue'))
-const SparePartsPage = defineAsyncComponent(() => import('./SparePartsPage.vue'))
-const DeviceTopologyPage = defineAsyncComponent(() => import('./DeviceTopologyPage.vue'))
-const StationMonitoringPage = defineAsyncComponent(() => import('./StationMonitoringPage.vue'))
-const MeteringPage = defineAsyncComponent(() => import('./MeteringPage.vue'))
-const SettingsPage = defineAsyncComponent(() => import('./SettingsPage.vue'))
 
 const { frame: authorizationBridge, bridgeKey: authorizationBridgeKey, request: requestAuthorization, retry: retryAuthorization } = usePlatformAuthorizationBridge()
 

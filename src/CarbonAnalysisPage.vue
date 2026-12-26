@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import './business-page.css'
 import './carbon-analysis.css'
-import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { EnergyCarbonBoard } from './asyncPages'
 import { ArrowUpRight, Download, Plus } from 'lucide-vue-next'
 import CarbonPlanEditor from './CarbonPlanEditor.vue'
 import CarbonReviewPanel from './CarbonReviewPanel.vue'
@@ -18,7 +19,6 @@ import { session } from './session'
 import { currentStation, parkSite } from './siteInventory'
 
 const query = useMonitorQuery()
-const EnergyCarbonBoard = defineAsyncComponent(() => import('./EnergyCarbonBoard.vue'))
 const views = [{ id: 'overview', label: '碳排总览' }, { id: 'board', label: '能碳大屏' }, { id: 'details', label: '碳排详情' }, { id: 'review', label: '碳排核查' },
   { id: 'projects', label: '减碳考核' }, { id: 'budget', label: '碳预算' }, { id: 'reports', label: '碳排报表' },
   { id: 'sources', label: '排放源' }, { id: 'factors', label: '因子库' }] as const

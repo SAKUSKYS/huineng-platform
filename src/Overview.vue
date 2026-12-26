@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import './workspace-reveal.css'
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { OverviewEnergyStrip } from './asyncPages'
 import {
   Activity, ArrowLeft, Bell, Building2, ChartNoAxesCombined, ChevronDown,
   Check, CircleAlert, CircleCheck, Copy, Gauge, ListOrdered, Maximize, Minimize, Monitor,
@@ -29,7 +30,6 @@ import ScreenTitle from './ScreenTitle.vue'
 import DistributionDiagram from './DistributionDiagram.vue'
 
 const props = defineProps<{ delivery?: Delivery; points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean; display?: boolean; screenReturn?: string; fullscreen?: boolean }>()
-const OverviewEnergyStrip = defineAsyncComponent(() => import('./OverviewEnergyStrip.vue'))
 const vReveal = createWorkspaceReveal()
 const entryVisit = ref(0)
 watch(() => props.screen, () => { entryVisit.value++ })

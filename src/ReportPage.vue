@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import './business-page.css'
-import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
+import { StationReports } from './asyncPages'
 import { isEnergyProject } from './projectProfile'
 import { Clock3, Download, FileText, Printer, RefreshCw } from 'lucide-vue-next'
 import CustomReportPanel from './CustomReportPanel.vue'
@@ -23,7 +24,6 @@ import { useEnergyHistory } from './useEnergyHistory'
 type ReportRow = { circuit: PowerCircuit; span: Span; reading: EnergyReading | null }
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean }>()
 const params = useMonitorQuery()
-const StationReports = defineAsyncComponent(() => import('./StationReports.vue'))
 const station = computed(() => params.value.get('view') === 'station' || (isEnergyProject && !calendar.value))
 const custom = computed(() => !isEnergyProject && params.value.get('view') === 'custom')
 const calendar = computed(() => params.value.get('view') === 'calendar')

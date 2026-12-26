@@ -3,7 +3,8 @@ import { readPreferences } from './observingPreferences'
 const preferredCircuit = readPreferences().circuit
 import './business-page.css'
 import './energy.css'
-import { computed, defineAsyncComponent, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
+import { LoadPlanningPage } from './asyncPages'
 import { Activity, CircleAlert, Download, RefreshCw } from 'lucide-vue-next'
 import ChartTraceReveal from './ChartTraceReveal.vue'
 import LoadAnalysisTabs from './LoadAnalysisTabs.vue'
@@ -18,7 +19,6 @@ import { useMonitorQuery } from './useMonitoringFeed'
 
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean }>()
 const params = useMonitorQuery('load-analysis')
-const LoadPlanningPage = defineAsyncComponent(() => import('./LoadPlanningPage.vue'))
 const planning = computed(() => ['forecast', 'plan', 'response'].includes(params.value.get('tab') ?? ''))
 const received = inject<Ref<Telemetry | undefined>>('receivedTelemetry')
 const siteKey = computed(() => {

@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import './business-page.css'
-import { computed, defineAsyncComponent, reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
+import {
+  SettingsAppearance as Appearance, SettingsAlerts as Alerts, SettingsDelivery as Delivery,
+  SettingsReports, StationNotifications, SettingsInventory, SettingsApi, SettingsRuntime,
+  SettingsPointTable, SettingsEdge, SettingsCommissioning, SettingsSolar as Solar,
+  SettingsStorage as Storage, SettingsMonitoring as Monitoring,
+} from './asyncPages'
 import SettingsDirectory from './SettingsDirectory.vue'
 import type { Telemetry } from './model'
 import { compositionIncludes } from './projectScenes'
@@ -15,20 +21,6 @@ import { allows, canOpen } from './permissions'
 import { session } from './session'
 
 const props = defineProps<{ legacyNotifications?: boolean; telemetry?: Telemetry; telemetryError?: boolean }>()
-const Appearance = defineAsyncComponent(() => import('./SettingsAppearance.vue'))
-const Alerts = defineAsyncComponent(() => import('./SettingsAlerts.vue'))
-const Delivery = defineAsyncComponent(() => import('./SettingsDelivery.vue'))
-const SettingsReports = defineAsyncComponent(() => import('./SettingsReports.vue'))
-const StationNotifications = defineAsyncComponent(() => import('./StationNotifications.vue'))
-const SettingsInventory = defineAsyncComponent(() => import('./SettingsInventory.vue'))
-const SettingsApi = defineAsyncComponent(() => import('./SettingsApi.vue'))
-const SettingsRuntime = defineAsyncComponent(() => import('./SettingsRuntime.vue'))
-const SettingsPointTable = defineAsyncComponent(() => import('./SettingsPointTable.vue'))
-const SettingsEdge = defineAsyncComponent(() => import('./SettingsEdge.vue'))
-const SettingsCommissioning = defineAsyncComponent(() => import('./SettingsCommissioning.vue'))
-const Solar = defineAsyncComponent(() => import('./SettingsSolar.vue'))
-const Storage = defineAsyncComponent(() => import('./SettingsStorage.vue'))
-const Monitoring = defineAsyncComponent(() => import('./SettingsMonitoring.vue'))
 const tabs = [
   { id: 'appearance', label: '外观' },
   { id: 'menu', label: '菜单' },
