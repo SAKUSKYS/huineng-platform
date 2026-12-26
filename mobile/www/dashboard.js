@@ -87,15 +87,14 @@ function populatePower(point) {
   }
   hero.hidden = false
   if (!$('overviewTrend')) {
-    const image = /^pv\d+\./.test(point.id) ? 'solarArt' : /^ess\d+\./.test(point.id) ? 'storageArt' : 'powerArt'
-    const art = $(image).content.cloneNode(true)
-    hero.append(art,block('meter'),block('overviewTrend'),block('keyReadings'))
+    hero.append(block('stationArt'),block('meter'),block('overviewTrend'),block('keyReadings'))
   }
   const meter = $('meter')
   const main = pointAction(point,'main-reading')
   main.id = 'mainReading'
   const label = el('span','meter-name')
   label.append(el('span','',point.device || point.name),icon('next'))
+  window.stationHome.illustrate(point,label)
   main.append(label,pointValue(point,'meter-value'))
   main.setAttribute('aria-label',(point.device || '')+' '+point.name+' '+main.lastChild.textContent)
   meter.textContent = ''
@@ -110,38 +109,16 @@ function populatePower(point) {
   }
   mountTrend($('overviewTrend'),point,'overview')
 }
-function populateShortcuts(points, devices, active) {
-  const shortcuts = $('shortcuts')
-  shortcuts.textContent = ''
-  function add(id, symbol, label, value, action) {
-    const item = button('shortcut','',action)
-    item.id = id
-    const count = el('b','',value)
-    if (id === 'showActive' && active.length) count.className = 'urgent'
-    item.append(icon(symbol),el('span','',label),count)
-    shortcuts.append(item)
-  }
-  add('showDevices','cabinet','设备',feed.data ? devices.size : '—',() => {
-    $('deviceSearch').value = ''
-    switchTab('devices')
-  })
-  add('showPoints','pulse','测点',feed.data ? points.length : '—',() => switchTab('points',true))
-  add('showActive','alarm','未恢复',alarmFeed.data ? active.length : '—',() => {
-    resetAlarmFilters()
-    $('status').value = 'active'
-    switchTab('alarms')
-  })
-}
 function bars(titleText, rows, phase) {
   const root = $('ranking')
-  root.append(title(titleText, phase ? 'points' : 'devices'))
+  if (!$('flowToggle')) root.append(title(titleText, phase ? 'points' : 'devices'))
   const group = el('div',phase ? 'group bar-list phases' : 'group bar-list')
   const max = rows.reduce((v,p)=>reason(p) ? v : Math.max(v,Math.abs(p.value)),0)
   for (const p of rows) {
-    const row = phase ? pointAction(p,'rank-row') :
+    const row = phase || !p.device ? pointAction(p,'rank-row') :
       button('rank-row','',() => openSheet('device',p.device,row))
     row.dataset.point = p.id
-    const name = phase ? pointKey(p).slice(-1).toUpperCase()+' 相' : p.device
+    const name = phase ? pointKey(p).slice(-1).toUpperCase()+' 相' : p.device || p.name
     const meter = el('progress','amplitude')
     meter.max = max || 1
     meter.value = reason(p) ? 0 : Math.abs(p.value)
@@ -159,6 +136,13 @@ function populateRank(points, main) {
   const circuits = points.filter(p => /^out\d+\.p$/.test(p.id) && p.unit === 'kW' && p.device)
   const solar = points.filter(p => /^pv\d+\.p$/.test(p.id) && p.unit === 'kW' && p.device)
   const group = circuits.length > 1 ? circuits : solar
+  if ($('flowToggle')) {
+    const solarMode = /^pv\d+\./.test(main.id)
+    const list = solarMode ? solar : circuits
+    list.sort((a,b)=>Number(!!reason(a))-Number(!!reason(b)) || b.value-a.value)
+    bars('',list,false)
+    return
+  }
   if (group.length > 1) {
     group.sort((a,b) => Number(!!reason(a))-Number(!!reason(b)) || b.value-a.value)
     bars(group === solar ? '逆变器功率' : '支路功率排行',group.slice(0,5),false)
@@ -191,15 +175,17 @@ function populateFavorites() {
 }
 function overview() {
   const root = $('overview')
-  if (!$('powerHero')) root.append(block('powerHero','group'),block('shortcuts'),block('favoriteList'),block('ranking'),block('alarmPreview'))
+  if (!$('powerHero')) root.append(block('shortcuts'),block('powerHero','group'),block('flowPanel'),block('ranking'),block('favoriteList'),block('alarmPreview'),block('gatewayHealth'))
   const points = allPoints()
   const devices = deviceRows()
   const main = primaryPoint(points)
   const active = events().filter(a=>a.end==null)
   populatePower(main)
-  populateShortcuts(points,devices,active)
+  window.stationHome.health(points,devices,active)
+  window.stationHome.update(points,main)
   populateFavorites()
   populateRank(points,main)
+  window.stationHome.gatewayHealth()
   const recent = $('alarmPreview')
   recent.textContent = ''
   recent.append(title(active.length ? '未恢复告警' : '近期告警','alarms'),
