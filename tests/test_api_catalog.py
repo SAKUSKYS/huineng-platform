@@ -66,6 +66,21 @@ class ApiCatalogTests(unittest.TestCase):
         self.assertIn("accepted", receipt["note"])
         self.assertIn("pointReview", receipt["note"])
 
+    def test_project_response_extensions_and_mobile_permissions(self):
+        data = catalog("project", "site", "1", {
+            "/api/station-control": ("GET", "POST"), "/api/edge-collection": ("GET", "POST"),
+            "/api/service-health": ("GET",), "/api/mobile-access": ("GET", "POST"),
+        })
+        rows = {r["path"]: r for r in data["items"] if r["callable"]}
+        for row in data["items"]:
+            if row["method"] == "POST":
+                self.assertFalse(row["callable"])
+        self.assertIn("security", rows["/api/station-control"]["optionalFields"])
+        self.assertIn("devices", rows["/api/edge-collection"]["optionalFields"])
+        self.assertIn("mobile", rows["/api/service-health"]["optionalFields"])
+        self.assertEqual(set(rows["/api/mobile-access"]["fields"]),
+                         {"name", "origin", "revision", "configured", "canManage", "qr", "mobile", "capabilities"})
+
     def test_telemetry_catalog_explains_point_and_gateway_freshness(self):
         data = catalog("project", "site", "1", {"/api/telemetry": ("GET",)})
         telemetry = data["items"][0]

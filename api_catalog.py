@@ -72,7 +72,8 @@ READS = {
 OPTIONAL_FIELDS = {
     "telemetry": "site delivery energy",
     "history": "transport recent stepMs backfillRanges gatewayId today yesterday",
-    "edge-collection": "channels",
+    "edge-collection": "channels devices",
+    "station-control": "security",
     "alarms": "transport",
     "alarm": "stationRule closedManually",
     "energy-history": "source backfillRanges",
@@ -185,7 +186,7 @@ def describe(path, method, points, provider=False):
     if key == "station-control" and not provider:
         item.update(access="查看设备" if action else "查看设备及出线分合闸")
         if action:
-            item.update(role="operator", note="仅作用于本机网关模型。points 给出位置、采样时间和闭锁原因。"
+            item.update(role="operator", note="仅作用于本机网关模型。points 给出位置、采样时间和闭锁原因，security 为本站验证要求。"
                         "records 的 verified 表示已由后续实时帧确认，awaiting 仅表示已受理。")
         else:
             item["note"] = "从三维设备或一次图核对后提交。请求包含操作号、开关测点、原位置、目标位置、采样时刻、原因及本次验证凭据 verification。"
@@ -214,7 +215,7 @@ def describe(path, method, points, provider=False):
     if key == "edge-collection" and action:
         item["note"] = ("backfill 下的 frames 为签收帧数，ranges[].counts 为每批读数统计。pointReview 和 lastGapReview "
                         "分别记录最近核对和最近过期批次，缺省表示无记录。details 最多 20 条，时间为毫秒。"
-                        "多网关站的 channels 分别列出队列和签收记录。")
+                        "多网关站的 channels 分别列出队列和签收记录，devices 为设备清单。")
     if key in ("history", "energy-history") and action:
         item["note"] = "backfillRanges 标记补传时段。补传采样带 backfilled 和 receivedAt（接收时间）。"
         if key == "history":
