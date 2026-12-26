@@ -86,6 +86,7 @@ let sampleHistory = null
 let limit = 60
 let currentDevices = ''
 let favorites = []
+let alarmDevice = ''
 const nav = document.querySelector('nav')
 const debug = station.debug
 $('example').hidden = !debug
@@ -242,6 +243,8 @@ function clear(resetNative = true) {
   session = feed = alarmFeed = null
   currentDevices = ''
   favorites = []
+  alarmDevice = ''
+  window.alarmStats.reset()
   $('onlyFavorites').setAttribute('aria-pressed','false')
   $('alarmSearch').value = ''
   $('search').value = $('status').value = $('level').value = $('quality').value = ''
@@ -569,11 +572,30 @@ function pointsView() {
   const empty = !feed.data ? '暂无测点数据' : pinned && !favorites.length ? '在测点详情中点星标，添加常用测点' : '未找到匹配的测点'
   root.append(el('p','count','共 '+rows.length+' 个测点'),list(rows,p => pointRow(p,q),empty,true))
 }
+function resetAlarmFilters() {
+  alarmDevice = ''
+  $('alarmSearch').value = $('level').value = $('status').value = ''
+}
+$('clearAlarmFilters').onclick = () => { resetAlarmFilters(); filter() }
+function setAlarmFilters(patch) {
+  if ('level' in patch) $('level').value = patch.level
+  if ('status' in patch) $('status').value = patch.status
+  if ('device' in patch) alarmDevice = patch.device
+  limit = 60
+  render()
+}
 function alarmsView() {
   const level = $('level').value
   const state = $('status').value
   const q = $('alarmSearch').value.trim().toLowerCase()
-  const rows = events().filter(a => (!level || String(a.level) === level) && (!state || stateOf(a) === state) &&
+  $('clearAlarmFilters').hidden = !(level || state || q || alarmDevice)
+  if (alarmFeed.data) {
+    window.alarmStats.mount($('alarmStats'), {
+      events:events(),stateOf,levels,states,level,status:state,device:alarmDevice,
+      setFilter:setAlarmFilters,stale:!!alarmFeed.error,
+    })
+  } else window.alarmStats.reset()
+  const rows = events().filter(a => (!alarmDevice || (a.device || '站点') === alarmDevice) && (!level || String(a.level) === level) && (!state || stateOf(a) === state) &&
     (!q || [a.message,a.device,a.id,a.pointId].some(value=>String(value || '').toLowerCase().includes(q))))
   const root = $('alarmList')
   root.textContent = ''
@@ -620,7 +642,7 @@ function switchTab(next, reset = false) {
     $('device').value = $('search').value = $('quality').value = ''
     $('onlyFavorites').setAttribute('aria-pressed','false')
   }
-  if (reset && tab === 'alarms') $('alarmSearch').value = $('level').value = $('status').value = ''
+  if (reset && tab === 'alarms') resetAlarmFilters()
   nav.querySelectorAll('button').forEach(b => {
     const active = b.dataset.tab === next
     $(b.dataset.tab).hidden = !active

@@ -1,0 +1,38 @@
+#alarmStats { background:var(--surface); border-radius:14px; margin-bottom:12px; padding:0 12px 8px }
+#alarmStats:empty { display:none }
+#alarmStats #alarmStatsToggle,#alarmStats #alarmStatsClearDevice {
+  display:flex; width:100%; align-items:center; text-align:left; font-size:14px;
+}
+#alarmStatsToggle strong { flex:none; margin-right:6px }
+#alarmStatsToggle small { margin-left:auto; text-align:right; font-size:12px }
+#alarmStatsToggle svg,#alarmStatsClearDevice svg { width:16px; height:16px; color:var(--accent); margin-left:4px }
+#alarmStatsToggle svg { transform:rotate(90deg) }
+#alarmStatsToggle[aria-expanded=true] svg { transform:rotate(-90deg) }
+#alarmStats .stat-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-gap:4px }
+#alarmStats .stat-choice {
+  display:grid; font-size:13px; text-align:left; align-items:center;
+  padding:6px 8px; border-radius:8px; --tone:var(--accent);
+}
+#alarmStats .stat-grid .stat-choice { grid-template-columns:minmax(0,1fr); color:var(--muted) }
+#alarmStats .stat-choice b { font-size:19px; font-weight:550; color:var(--ink) }
+#alarmStats [data-status=active],#alarmStats [data-level="3"] { --tone:var(--urgent) }
+#alarmStats [data-status=recovered] { --tone:var(--ok) }
+#alarmStats [data-level="2"] { --tone:var(--alarm) }
+#alarmStats .stat-choice[aria-pressed=true] { background:var(--field); box-shadow:inset 0 0 0 1px var(--tone); color:var(--ink) }
+#alarmStats .stat-choice progress {
+  width:100%; height:4px; border-radius:3px; overflow:hidden; margin-top:4px;
+  appearance:none; -webkit-appearance:none; background:var(--rule); border:0;
+}
+#alarmStats progress::-webkit-progress-bar { background:var(--rule) }
+#alarmStats progress::-webkit-progress-value { background:var(--tone); border-radius:3px }
+#alarmStats h3 { font-size:14px; padding:10px 0 4px; margin-top:8px; border-top:1px solid var(--rule) }
+#alarmStats .stat-devices button { width:100%; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto; grid-gap:10px }
+#alarmStats .stat-devices b { grid-area:1/3; font-size:15px; text-align:right; min-width:2em }
+#alarmStats .stat-devices progress { margin:0; height:6px }
+#alarmStats .stat-devices.limited button:nth-child(n+5) { display:none }
+#alarmStats .stat-more { color:var(--accent); width:100%; font-size:13px }
+#alarmStats #alarmStatsClearDevice { color:var(--accent); margin-top:6px; justify-content:space-between; border-top:1px solid var(--rule) }
+@media(max-width:340px) {
+  #alarmStats { padding:0 8px 6px }
+  #alarmStats .stat-choice { padding:5px 6px }
+}

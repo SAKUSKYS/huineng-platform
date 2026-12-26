@@ -127,9 +127,8 @@ function populateShortcuts(points, devices, active) {
   })
   add('showPoints','pulse','测点',feed.data ? points.length : '—',() => switchTab('points',true))
   add('showActive','alarm','未恢复',alarmFeed.data ? active.length : '—',() => {
-    $('alarmSearch').value = ''
+    resetAlarmFilters()
     $('status').value = 'active'
-    $('level').value = ''
     switchTab('alarms')
   })
 }
