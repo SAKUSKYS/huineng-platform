@@ -7,26 +7,38 @@
   <meta name="theme-color" content="#0b1625">
   <title>汇能智能</title>
   <link rel="stylesheet" href="mobile.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="trend.css">
   <script defer src="client.js"></script>
+  <script defer src="trend.js"></script>
+  <script defer src="dashboard.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
   <main id="entry">
-    <header class="cover"><div class="brand"><img src="brand.svg" alt="">汇能智能</div></header>
+    <header class="cover">
+      <div class="brand"><img src="brand.svg" alt="">汇能智能<span>能源监测</span></div>
+    </header>
     <div class="entry-body">
       <h1 id="prompt">绑定站点</h1>
       <p id="address" hidden></p>
       <form id="connection">
         <div id="activation">
-          <label>站点地址<input type="text" inputmode="url" id="origin" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="https://站点域名" required></label>
+          <div class="choices">
+            <button id="choose" type="button"><span data-icon="servers"></span>选择服务器<span data-icon="next"></span></button>
+            <button id="scan" type="button"><span data-icon="scan"></span>扫码绑定<span data-icon="next"></span></button>
+          </div>
+          <div class="address-label">
+            <label for="origin">站点地址</label>
+            <button id="scanImage" type="button"><span data-icon="image"></span>从相册识别</button>
+          </div>
+          <div class="address-input">
+            <span data-icon="globe"></span>
+            <input type="text" inputmode="url" id="origin" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="https://站点域名" required>
+          </div>
           <div id="candidate" aria-live="polite" hidden></div>
           <p id="guide" class="hint">连接成功后记住本站，下次打开直接进入。</p>
           <button id="connect" class="primary">确认连接</button>
-          <div class="choices">
-            <button id="choose" type="button"><span data-icon="servers"></span>选择服务器</button>
-            <button id="scan" type="button"><span data-icon="scan"></span>扫码绑定</button>
-            <button id="scanImage" type="button"><span data-icon="image"></span>从相册选</button>
-          </div>
           <div id="saved" hidden>
             <button id="recent" type="button"></button>
             <button id="forget" type="button">解绑</button>
@@ -36,7 +48,7 @@
               <button type="button" id="confirmForget">确认解绑</button>
             </div>
           </div>
-          <button id="example" type="button" class="plain" hidden>查看离线样例 <span data-icon="next"></span></button>
+          <button id="example" type="button" class="plain" hidden><span data-icon="room"></span>查看配电房离线样例 <span data-icon="next"></span></button>
         </div>
         <div id="directory" hidden>
           <div id="stationList" class="group"></div>
@@ -65,12 +77,21 @@
   </main>
   <div id="monitor" hidden>
     <header id="bar">
-      <div class="line"><h1 id="site">汇能智能</h1><button id="refresh" aria-label="刷新" data-icon="refresh"></button></div>
-      <div id="fresh" role="status"></div>
+      <div class="station-heading">
+        <h1 id="site">汇能智能</h1>
+        <div id="fresh" role="status"></div>
+      </div>
+      <button id="refresh" aria-label="刷新" data-icon="refresh"></button>
+      <button id="stationInfo" aria-label="站点信息"><img src="brand.svg" alt=""></button>
     </header>
     <main id="content">
       <p id="notice" role="alert" hidden></p>
       <section id="overview"></section>
+      <section id="devices" hidden>
+        <h2>设备</h2>
+        <div class="lookup"><span data-icon="search"></span><input type="search" id="deviceSearch" aria-label="搜索设备" placeholder="搜索设备或网关" autocomplete="off"></div>
+        <div id="deviceList"></div>
+      </section>
       <section id="points" hidden>
         <h2>测点</h2>
         <div class="lookup"><span data-icon="search"></span><input type="search" aria-label="搜索测点" id="search" placeholder="搜索名称、设备或编号" autocomplete="off"></div>
@@ -90,8 +111,8 @@
       </section>
       <section id="profile" hidden>
         <h2>我的</h2>
+        <div id="account"></div>
         <div class="group">
-          <div id="account"></div>
           <label class="setting">刷新频率<select id="interval">
             <option value="5">5 秒</option><option value="15">15 秒</option><option value="30">30 秒</option>
             <option value="60">60 秒</option><option value="0">手动</option>
@@ -103,6 +124,7 @@
     </main>
     <nav aria-label="主导航">
       <button data-tab="overview"><span data-icon="home"></span>概览</button>
+      <button data-tab="devices"><span data-icon="cabinet"></span>设备</button>
       <button data-tab="points"><span data-icon="pulse"></span>测点</button>
       <button data-tab="alarms"><span data-icon="alarm"></span>告警</button>
       <button data-tab="profile"><span data-icon="user"></span>我的</button>
@@ -110,9 +132,38 @@
   </div>
   <div id="overlay" hidden>
     <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
-      <header class="line"><h2 id="detailTitle"></h2><button aria-label="关闭" id="close" data-icon="close"></button></header>
+      <header class="line"><button aria-label="返回" id="detailBack" data-icon="back" hidden></button><h2 id="detailTitle"></h2><button aria-label="关闭" id="close" data-icon="close"></button></header>
       <div id="detail"></div>
     </section>
   </div>
+  <template id="powerArt">
+    <svg viewBox="0 0 160 94" class="power-art" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1">
+      <defs>
+        <g id="tower">
+          <path d="M26 87 35 45 36 17 32 6 42 16 52 6 48 17 49 45 58 87M26 87 53 66 35 45 49 35 36 27 48 17H36L48 27 35 35 49 45 31 66 58 87M31 66H53M35 45H49M32 6H52M36 20H23L36 16M48 20H61L48 16M36 32H19L36 27M48 32H65L48 27M35 44H16L35 38M49 44H68L49 38M24 20v5M20 32v5M17 44v5M60 20v5M64 32v5M67 44v5M23 87h7M54 87h7"/>
+        </g>
+      </defs>
+      <use href="#tower" x="66"/>
+      <use href="#tower" transform="translate(11 37) scale(.57)" opacity=".75"/>
+      <path d="M-6 60Q50 64 90 25M-8 69Q46 69 86 37M-4 78Q46 75 83 49M-8 50Q46 61 126 25M-8 62Q48 72 130 37M-8 73Q48 80 133 49M126 25Q153 32 177 27M130 37Q153 43 177 38M133 49Q153 53 177 50" opacity=".75"/>
+      <path d="M-2 87H167M48 87V77H67V66L81 73V87M140 87V64H145V87M148 87V72H157V87" opacity=".6"/>
+    </svg>
+  </template>
+  <template id="solarArt">
+    <svg viewBox="0 0 160 94" class="power-art" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round">
+      <circle cx="104" cy="28" r="11"/>
+      <path d="M104 8v5m0 30v5M84 28h5m30 0h5M90 14l4 4m20 20 4 4M90 42l4-4m20-20 4-4"/>
+      <path d="M5 75l36-19 14 3 36-13 16 2 22-11 40 5M0 84l37-12 37 5 25-8 25 3 41-13" opacity=".4"/>
+      <path d="M29 75l12-25 45-7 11 29zM41 50l45-7M37 58l52-6M33 66l60-5M44 74l7-25M57 74l4-27M70 73l-1-27M84 72l-6-28M46 75v10m37-12v12M86 43l-6 10M97 72l-7 1M18 85h141"/>
+      <path d="M98 65l13-17 42-5 15 20zm9-11 51-5m-56 11 61-5M120 47l-7 18m16-19-1 18m11-19 3 19m4-20 10 19M113 65v20m35-21v21"/>
+    </svg>
+  </template>
+  <template id="storageArt">
+    <svg viewBox="0 0 160 94" class="power-art" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round">
+      <path d="M15 84h148M67 78V25l60-10 23 8v54l-60 7zM67 25l23 9 60-11M90 34v50M105 31v51m15-53v51m15-54v53"/>
+      <path d="M70 32l16 6v37l-16-4zM73 39l10 3m-10 1 10 3m-10 1 10 3M94 65l7-1m-7 3 7-1m-7 3 7-1M109 63l7-1m-7 3 7-1m-7 3 7-1M124 61l7-1m-7 3 7-1m-7 3 7-1M139 59l7-1m-7 3 7-1m-7 3 7-1M112 36l-4 8h4l-1 6 6-10h-5z"/>
+      <path d="M27 80V42l39-7M27 42l18 6 22-4M45 48v34l-18-2M45 82l22-3M56 46v35M31 49l10 3v22l-10-2zM33 55l6 2m-6 1 6 2m-6 1 6 2" opacity=".7"/>
+    </svg>
+  </template>
 </body>
 </html>

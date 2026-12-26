@@ -2,6 +2,15 @@
 
 const $ = id => document.getElementById(id)
 const paths = {
+  cabinet:'M4 21V3h16v18H4zM8 7h8M8 10h8M8 17h.1M12 17h.1M16 17h.1',
+  room:'M3 21V9l6 3V9l6 3 1-9h3l2 18H3zM7 16h2M12 16h2M17 16h.1',
+  sun:'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1',
+  battery:'M2 6h17v12H2zM22 10v4M12 9l-3 3h3l-3 3',
+  globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2C6 7 6 17 12 22 18 17 18 7 12 2',
+  back:'M15 5l-7 7 7 7',
+  bolt:'M14 2 4 14h7l-1 8 10-12h-7z',
+  circuit:'M5 5h14M5 19h14M12 5v4M12 15v4M9 9h6v6H9zM3 2v6M21 16v6',
+  network:'M9 3h6v6H9zM12 9v3M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z',
   servers: 'M3 4h18v6H3zM3 14h18v6H3zM6 7h2M6 17h2',
   scan: 'M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5M3 12h18',
   image: 'M3 4h18v16H3zM3 17l5-5 4 4 4-6 5 6M9 8h.1',
@@ -72,6 +81,7 @@ let timer, expiry
 let loading = false
 let busy = false
 let sample = false
+let sampleHistory = null
 let limit = 60
 let currentDevices = ''
 const nav = document.querySelector('nav')
@@ -191,6 +201,8 @@ function clear(resetNative = true) {
   clearTimeout(expiry)
   if (resetNative) station.reset()
   sample = false
+  sampleHistory = null
+  if (window.monitorTrend) window.monitorTrend.reset()
   closeSheet()
   loading = false
   task(false)
@@ -199,7 +211,8 @@ function clear(resetNative = true) {
   $('search').value = $('status').value = $('level').value = $('quality').value = ''
   $('device').options.length = 1
   $('device').value = ''
-  for (const id of ['account','site','fresh','overview','pointList','alarmList','notice']) $(id).textContent = ''
+  $('deviceSearch').value = ''
+  for (const id of ['account','site','fresh','overview','pointList','deviceList','alarmList','notice']) $(id).textContent = ''
   $('credentials').reset()
   $('passwords').reset()
 }
@@ -296,6 +309,7 @@ $('example').onclick = async () => {
     if (version !== epoch) return
     if (!Array.isArray(data.telemetry.points) || !Array.isArray(data.alarms.events)) throw new Error()
     sample = true
+    sampleHistory = data.history || {}
     session = { mode:'sample' }
     origin = ''
     feed = { data:data.telemetry, at:data.telemetry.timestamp, error:'' }
@@ -370,8 +384,12 @@ async function refresh() {
     }
   }
 }
-$('interval').onchange = schedule
-$('refresh').onclick = refresh
+$('interval').onchange = () => { schedule(); render() }
+$('refresh').onclick = () => {
+  refresh()
+  if (window.monitorTrend && tab === 'overview' && !sample) window.monitorTrend.refresh()
+}
+$('stationInfo').onclick = () => switchTab('profile')
 document.addEventListener('visibilitychange', () => {
   clearTimeout(timer)
   clearTimeout(expiry)
@@ -472,57 +490,6 @@ function title(text, target) {
   line.append(el('h3','',text),more)
   return line
 }
-function overview() {
-  const root = $('overview')
-  root.textContent = ''
-  const points = allPoints()
-  const active = events().filter(a => a.end == null)
-  const count = points.filter(p => !reason(p)).length
-  const summary = el('div','group summary')
-  const head = el('div','line')
-  head.append(el('strong','','站点概况'),el('span','',feed.data ? new Set(points.map(p=>p.device)).size+' 台设备' : ''))
-  const metrics = el('div','metrics')
-  function metric(label, number, cls, action) {
-    const b = button('','',action)
-    b.append(el('b',cls,number),label)
-    metrics.append(b)
-  }
-  metric('全部测点',feed.data ? points.length : '—','',() => switchTab('points',true))
-  metric('有效读数',feed.data ? count : '—',count < points.length ? 'warn' : '',() => {
-    $('device').value = $('search').value = ''
-    $('quality').value = 'valid'
-    switchTab('points')
-  })
-  metric('未恢复告警',alarmFeed.data ? active.length : '—',active.length ? 'urgent' : '',() => {
-    $('status').value = 'active'
-    $('level').value = ''
-    switchTab('alarms')
-  })
-  summary.append(head,metrics)
-  if (points.length) {
-    const track = el('div','track')
-    const canvas = el('canvas')
-    canvas.width = 640
-    canvas.height = 10
-    const ctx = canvas.getContext('2d')
-    ctx.fillStyle = '#83bbff'
-    ctx.fillRect(0,0,640*count/points.length,10)
-    track.append(canvas)
-    summary.append(track)
-  }
-  root.append(summary)
-  const keys = []
-  for (const name of ['有功功率','线电压','电流','荷电状态','设备温度','频率']) {
-    const p = points.find(item => item.name === name)
-    if (p) keys.push(p)
-  }
-  const focus = keys.length ? keys.slice(0,4) : points.slice(0,4)
-  const alarmSection = () => root.append(title('近期告警','alarms'),list(
-    (active.length ? active : events()).slice(0,2),alarmRow,alarmFeed.data ? '暂无告警记录' : '暂无告警数据'))
-  if (active.length) alarmSection()
-  root.append(title('关键测点','points'),list(focus, p => pointRow(p,''),feed.data ? '暂无测点' : '暂无测点数据'))
-  if (!active.length) alarmSection()
-}
 function pointsView() {
   const device = $('device')
   const devices = Array.from(new Set(allPoints().map(p=>p.device).filter(Boolean)))
@@ -551,67 +518,8 @@ function alarmsView() {
   root.textContent = ''
   root.append(el('p','count','共 '+rows.length+' 条记录'),list(rows,alarmRow,alarmFeed.data ? '暂无符合条件的告警' : '暂无告警数据',true))
 }
-function profile() {
-  $('account').textContent = ''
-  const user = session.user
-  $('account').append(fields([
-    ['当前账号',sample ? '离线样例' : user ? user.name || user.username : '演示访客'],
-    ['当前连接',sample ? '本机样例，无网络请求' : origin],
-    ['站点编号',(frame().site || {}).id],
-    ['网关',gateway().gatewayId],
-    ['数据来源',source()],
-    ['采样时间',date(frame().timestamp,true)],
-    ['上次刷新',sample ? '固定快照' : date(feed.at,true)],
-  ]))
-  $('interval').parentElement.hidden = sample
-  $('logout').hidden = sample
-  $('logout').textContent = user ? '退出登录' : '退出演示'
-}
-function openSheet(kind, id, row) {
-  selected = { kind,id }
-  returnFocus = row
-  $('overlay').hidden = false
-  $('sheet').scrollTop = 0
-  details()
-  $('close').focus()
-  $('monitor').setAttribute('aria-hidden','true')
-  $('monitor').inert = true
-}
-function closeSheet() {
-  selected = null
-  $('overlay').hidden = true
-  $('detail').textContent = ''
-  $('monitor').removeAttribute('aria-hidden')
-  $('monitor').inert = false
-  if (returnFocus && returnFocus.isConnected) returnFocus.focus()
-  returnFocus = null
-}
-function details() {
-  const point = selected.kind === 'point'
-  const item = (point ? allPoints() : events()).find(r=>r.id === selected.id)
-  if (!item) return closeSheet()
-  const panel = $('detail')
-  $('detailTitle').textContent = point ? '测点详情' : '告警详情'
-  panel.textContent = ''
-  if (sample) panel.append(el('p','warn','离线样例 · '+date(frame().timestamp,true)))
-  if (point) {
-    const stale = reason(item)
-    const status = stale || (item.quality === 'alarm' ? '告警' : '有效')
-    panel.append(el('strong','',item.name), fields([
-      ['所属设备',item.device],['测点编号',item.id],['采集状态',status],
-      [stale ? '上次值' : '采样值',valueOf(item)+' '+(item.unit || '')],
-      ['采样时间',date(reading(item).time,true)],['网关',item.gatewayId || gateway().gatewayId],
-    ]))
-  } else {
-    if (alarmFeed.error) panel.append(el('p','warn','缓存记录 · '+date(alarmFeed.at,true)))
-    panel.append(el('strong','',item.message),fields([
-      ['设备',item.device],['告警级别',levels[item.level]],['状态',states[stateOf(item)]],
-      ['开始时间',date(item.start,true)],['结束时间',date(item.end,true)],
-      ['确认时间',date(item.acknowledgedAt,true)],['关联测点',item.pointId],['告警编号',item.id],
-    ]))
-  }
-}
 $('close').onclick = closeSheet
+$('detailBack').onclick = detailBack
 $('overlay').onclick = e => { if (e.target === $('overlay')) closeSheet() }
 function source() {
   if (sample) return '离线样例'
@@ -638,13 +546,14 @@ function render() {
   fresh.textContent = sample ? '离线样例 · 采样于 '+date(frame().timestamp,true) :
     (visible.error ? (visible.at ? '缓存数据' : '未获取数据') : source())+' · '+
     (visible.at ? date(visible.at)+' 更新' : visible.error ? '请重试' : '正在同步…')
-  ;({overview,points:pointsView,alarms:alarmsView,profile})[tab]()
+  ;({overview,devices:devicesView,points:pointsView,alarms:alarmsView,profile})[tab]()
   if (selected) details()
   if (!sample) scheduleExpiry()
 }
 function switchTab(next, reset = false) {
   tab = next
   limit = 60
+  if (reset && tab === 'devices') $('deviceSearch').value = ''
   if (reset && tab === 'points') $('device').value = $('search').value = $('quality').value = ''
   if (reset && tab === 'alarms') $('level').value = $('status').value = ''
   nav.querySelectorAll('button').forEach(b => {
@@ -661,10 +570,10 @@ function switchTab(next, reset = false) {
 }
 nav.querySelectorAll('button').forEach(b => { b.onclick = () => switchTab(b.dataset.tab) })
 function filter() { limit = 60; render(); $('content').scrollTop = 0 }
-$('search').oninput = filter
+$('deviceSearch').oninput = $('search').oninput = filter
 $('device').onchange = $('quality').onchange = $('level').onchange = $('status').onchange = filter
 window.onHuinengBack = () => {
-  if (selected) closeSheet()
+  if (selected) detailBack()
   else if (feed && tab !== 'overview') switchTab('overview')
   else if (!feed && !$('directory').hidden) directory(false)
   else if (!feed && !$('confirmBox').hidden) $('confirmBox').hidden = true

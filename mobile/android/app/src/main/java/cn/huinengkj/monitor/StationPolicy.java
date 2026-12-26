@@ -2,6 +2,8 @@ package cn.huinengkj.monitor;
 
 import java.net.URI;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Only an origin is configurable. Paths, methods and request fields are owned by the app. */
 final class StationPolicy {
@@ -9,10 +11,16 @@ final class StationPolicy {
     static final String LOGIN = SESSION + "/login";
     static final String LOGOUT = SESSION + "/logout";
     static final String PASSWORD = SESSION + "/password";
+    // Customer point IDs are ASCII device.measure pairs. encodeURIComponent leaves them unchanged.
+    private static final Pattern HISTORY = Pattern.compile(
+            "/api/history\\?point=([A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)&hours=(?:1|6|24)");
 
     static boolean allowed(String method, String path) {
         if ("GET".equals(method)) {
-            return SESSION.equals(path) || "/api/telemetry".equals(path) || "/api/alarms".equals(path);
+            if (SESSION.equals(path) || "/api/telemetry".equals(path) || "/api/alarms".equals(path)) return true;
+            if (path == null) return false;
+            Matcher history = HISTORY.matcher(path);
+            return history.matches() && history.end(1) - history.start(1) <= 64;
         }
         return "POST".equals(method)
                 && (LOGIN.equals(path) || LOGOUT.equals(path) || PASSWORD.equals(path));

@@ -2,6 +2,8 @@
 [CmdletBinding()]
 param(
     [string]$Adb,
+    [ValidateSet('power-room', 'solar-station', 'storage-station')]
+    [string]$Project = 'power-room',
     [switch]$Install,
     [switch]$Disconnect
 )
@@ -25,9 +27,10 @@ function Invoke-UsbDevice([string[]]$Commands) {
     return $result
 }
 if ((Invoke-UsbDevice @('get-state')) -ne 'device') { throw 'The USB device is not ready.' }
-$port = 'tcp:18741'
-$existing = @(Invoke-UsbDevice @('reverse','--list')) | Where-Object { $_ -match '(?:^|\s)tcp:18741\s+' }
-if ($existing -and ($existing -notmatch '(?:^|\s)tcp:18741\s+tcp:18741\s*$')) {
+$number = @{ 'power-room'=18741; 'solar-station'=18751; 'storage-station'=18761 }[$Project]
+$port = "tcp:$number"
+$existing = @(Invoke-UsbDevice @('reverse','--list')) | Where-Object { $_ -match "(?:^|\s)$port\s+" }
+if ($existing -and ($existing -notmatch "(?:^|\s)$port\s+$port\s*$")) {
     throw 'The device port already has a different mapping.'
 }
 if ($Disconnect) {
@@ -35,12 +38,12 @@ if ($Disconnect) {
     Write-Output 'Disconnected the test port.'
     return
 }
-$station = 'http://127.0.0.1:18741'
+$station = "http://127.0.0.1:$number"
 $session = Invoke-RestMethod -Uri "$station/api/session" -TimeoutSec 4 -MaximumRedirection 0
-if ($session.mode -ne 'demo') { throw 'USB preview requires the power-room demo in demo mode.' }
+if ($session.mode -ne 'demo') { throw 'USB preview requires a simulated project in demo mode.' }
 $snapshot = Invoke-RestMethod -Uri "$station/api/telemetry" -TimeoutSec 4 -MaximumRedirection 0
-if ($snapshot.site.projectId -ne 'power-room' -or $snapshot.source -ne 'simulation') {
-    throw 'Local port 18741 does not serve the simulated power-room project.'
+if ($snapshot.site.projectId -ne $Project -or $snapshot.source -ne 'simulation') {
+    throw "Local port $number does not serve the simulated $Project project."
 }
 if ($Install) {
     $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -51,4 +54,4 @@ if ($Install) {
 if (!$existing) {
     Invoke-UsbDevice @('reverse','--no-rebind',$port,$port)
 }
-Write-Output "Open the USB demo in the app ($station). Disconnect with -Disconnect."
+Write-Output "Open the USB demo in the app ($station). Disconnect with -Project $Project -Disconnect."

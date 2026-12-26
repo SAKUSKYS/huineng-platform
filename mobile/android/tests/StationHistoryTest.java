@@ -1,0 +1,176 @@
+package cn.huinengkj.monitor;
+
+import com.sun.net.httpserver.HttpServer;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Run via python -B -X utf8 mobile/android/tests/check_bridge.py [--live].
+ * No Android SDK, APK build or mobile device required.
+ */
+public final class StationHistoryTest {
+    private static final int[] HOURS = {1, 6, 24};
+    private static final String HISTORY = "/api/history?point=in1.p&hours=";
+    private final BlockingQueue<String> callbacks = new LinkedBlockingQueue<>();
+    private final StationBridge bridge = new StationBridge(true, callbacks::add, null, ignored -> {});
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    private void send(int port, int id, String path) throws Exception {
+        send(port, id, path, null);
+    }
+
+    private void send(int port, int id, String path, JSONObject body) throws Exception {
+        bridge.request(new JSONObject().put("id", id).put("origin", "http://127.0.0.1:" + port)
+                .put("method", body == null ? "GET" : "POST").put("path", path)
+                .put("body", body == null ? JSONObject.NULL : body).toString());
+    }
+
+    // Parse the real callback without evaluating JavaScript or printing returned station data.
+    private JSONArray receive() throws Exception {
+        String script = callbacks.poll(17, TimeUnit.SECONDS);
+        String prefix = "window.onHuinengResponse(";
+        check(script != null && script.startsWith(prefix) && script.endsWith("))"), "missing callback");
+        String args = script.substring(prefix.length(), script.length() - 2).replaceFirst(",JSON\\.parse\\(", ",");
+        return new JSONArray("[" + args + "]");
+    }
+
+    private JSONObject expect(int id, int status) throws Exception {
+        JSONArray callback = receive();
+        check(callback.getInt(0) == id && callback.getInt(1) == status,
+                "request " + id + " expected " + status + ", got " + callback.getInt(1));
+        JSONObject data = new JSONObject(callback.getString(2));
+        check(!data.has("csrfToken"), "CSRF value should stay native");
+        return data;
+    }
+
+    private void sessionChecks() throws Exception {
+        // The runner passes one ephemeral fixture via stdin. Never accept account data in argv.
+        String input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)).readLine();
+        JSONObject fixture = new JSONObject(input);
+        int port = fixture.getInt("port");
+        send(port, 51, StationPolicy.SESSION);
+        check("login".equals(expect(51, 200).getString("mode")), "fixture was not locked");
+        send(port, 52, "/api/telemetry");
+        expect(52, 401);
+        send(port, 53, StationPolicy.LOGIN, fixture.getJSONObject("credentials"));
+        check("authenticated".equals(expect(53, 200).getString("mode")), "login failed");
+        send(port, 54, "/api/telemetry");
+        check(expect(54, 200).getJSONArray("points").length() > 0, "empty authenticated feed");
+        send(port, 55, HISTORY + "1");
+        check("in1.p".equals(expect(55, 200).getString("point")), "authenticated history failed");
+        send(port, 56, StationPolicy.LOGOUT, new JSONObject());
+        check("login".equals(expect(56, 200).getString("mode")), "logout failed");
+        send(port, 57, "/api/telemetry");
+        expect(57, 401);
+        System.out.println("Isolated customer session: 401, login, telemetry, history, logout, 401 passed.");
+    }
+
+    private void histories(int port) throws Exception {
+        Set<Integer> pending = new HashSet<>();
+        long start = System.nanoTime();
+        for (int hours : HOURS) {
+            pending.add(hours);
+            send(port, hours, HISTORY + hours);
+        }
+        for (int i = 0; i < HOURS.length; i++) {
+            JSONArray callback = receive();
+            int id = callback.getInt(0);
+            check(pending.remove(id) && callback.getInt(1) == 200, "wrong history status or request ID");
+            String result = callback.getString(2);
+            JSONObject data = new JSONObject(result);
+            check("in1.p".equals(data.getString("point")), "wrong point");
+            int samples = data.getJSONArray("samples").length();
+            int bytes = result.getBytes(StandardCharsets.UTF_8).length;
+            check(samples > 0 && bytes < 2 * 1024 * 1024, "invalid history payload");
+            System.out.printf("%dh: %d samples, %d callback JSON bytes, %d ms%n",
+                    id, samples, bytes, (System.nanoTime() - start) / 1_000_000);
+        }
+    }
+
+    private void localChecks() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        ExecutorService executor = Executors.newFixedThreadPool(4);
+        server.setExecutor(executor);
+        CountDownLatch concurrent = new CountDownLatch(HOURS.length);
+        server.createContext("/api/history", exchange -> {
+            try {
+                String query = exchange.getRequestURI().getRawQuery();
+                if (query.startsWith("point=slow.p&")) {
+                    Thread.sleep(10000); // client read timeout is 8 seconds
+                    return;
+                }
+                byte[] body;
+                if (query.startsWith("point=large.p&")) {
+                    char[] padding = new char[2 * 1024 * 1024];
+                    Arrays.fill(padding, 'x');
+                    body = ("{\"pad\":\"" + new String(padding) + "\"}").getBytes(StandardCharsets.UTF_8);
+                } else {
+                    concurrent.countDown();
+                    if (!concurrent.await(4, TimeUnit.SECONDS)) return;
+                    body = "{\"point\":\"in1.p\",\"samples\":[{\"value\":0}]}".getBytes(StandardCharsets.UTF_8);
+                }
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                try (OutputStream out = exchange.getResponseBody()) { out.write(body); }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                exchange.close();
+            }
+        });
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            histories(port);
+            send(port, 101, "/api/history?point=large.p&hours=1");
+            send(port, 102, "/api/history?point=slow.p&hours=1");
+            send(port, 103, HISTORY + "1&recent=1");
+            Set<Integer> pending = new HashSet<>(Arrays.asList(101, 102, 103));
+            while (!pending.isEmpty()) {
+                JSONArray callback = receive();
+                int id = callback.getInt(0);
+                check(pending.remove(id) && callback.getInt(1) == 0, "expected bridge rejection");
+                String error = new JSONObject(callback.getString(2)).getString("error");
+                check(!error.isEmpty() && (id != 102 || error.contains("超时")), "wrong error");
+            }
+        } finally {
+            server.stop(0);
+            executor.shutdownNow();
+        }
+        System.out.println("Concurrent history reads, oversized reply, timeout and invalid query checks passed.");
+    }
+
+    public static void main(String[] args) throws Exception {
+        StationPolicyTest.main(new String[0]);
+        StationHistoryTest test = new StationHistoryTest();
+        try {
+            test.localChecks();
+            if (Arrays.asList(args).contains("--session")) test.sessionChecks();
+            if (Arrays.asList(args).contains("--live")) {
+                System.out.println("Local demo station on port 18741:");
+                test.histories(18741);
+            }
+            check(test.callbacks.poll(200, TimeUnit.MILLISECONDS) == null, "duplicate callback");
+        } finally {
+            test.bridge.close();
+        }
+    }
+}

@@ -38,8 +38,10 @@ async function exercise(width, height, debug) {
   })
   await page.exposeFunction('dispatchStation', async ({origin, method, path, body}) => {
     requests.push([origin, method, path])
-    if (hasLive && origin === local && method === 'GET' && ['/api/session','/api/telemetry','/api/alarms'].includes(path)) {
-      const response = await fetch(local + path, {redirect: 'error', signal: AbortSignal.timeout(4000)})
+    const history = /^\/api\/history\?point=([a-zA-Z0-9_.-]{1,64})&hours=(1|6|24)$/.exec(path)
+    if (hasLive && [local, 'http://127.0.0.1:18751', 'http://127.0.0.1:18761'].includes(origin)
+        && method === 'GET' && (history || ['/api/session','/api/telemetry','/api/alarms'].includes(path))) {
+      const response = await fetch(origin + path, {redirect: 'error', signal: AbortSignal.timeout(6000)})
       return [response.status, await response.json()]
     }
     if (origin !== 'https://monitor.example.com') {
@@ -48,6 +50,10 @@ async function exercise(width, height, debug) {
     }
     if (state === 'down') return [0, {error:'连接中断'}]
     if (state === 'expired') return [401, {}]
+    if (method === 'GET' && history) {
+      const record = fixture.history[history[1]]?.[history[2]]
+      return record ? [200, record] : [403,{error:'无历史权限'}]
+    }
     if (method === 'GET' && path === '/api/session') return [200, {mode:'login', user:null, canSetup:state === 'unclaimed'}]
     if (method === 'POST' && path === '/api/session/logout') return [200,{mode:'login', user:null}]
     if (method === 'POST' && ['/api/session/login','/api/session/password'].includes(path)) {
@@ -102,7 +108,30 @@ async function exercise(width, height, debug) {
     await id('example').click()
     await id('overview').waitFor()
     assert.match(await id('fresh').innerText(), /离线样例/)
+    assert.equal(await id('mainReading').getAttribute('data-point'),'in1.p')
+    const chart = page.locator('#overviewTrend canvas[aria-valuenow]')
+    await chart.waitFor()
     await check('sample')
+    const lastIndex = Number(await chart.getAttribute('aria-valuenow'))
+    assert.ok(lastIndex > 0)
+    await chart.tap()
+    assert.ok(Number(await chart.getAttribute('aria-valuenow')) < lastIndex)
+    await check('cursor')
+    for (const hours of [6,24,1]) {
+      const range = page.locator('#overviewTrend').getByRole('button',{ name:hours + '小时', exact:true })
+      await range.click()
+      await chart.waitFor()
+      assert.equal(await range.getAttribute('aria-pressed'),'true')
+    }
+    await tab('devices')
+    await id('deviceSearch').fill('1号进线')
+    await page.locator('#deviceList .device-row').first().click()
+    await page.getByRole('dialog').waitFor()
+    await check('device')
+    await page.locator('#detail .point-row').first().click()
+    await id('detailBack').click()
+    await page.locator('#detail .point-row').first().waitFor()
+    await id('close').click()
     await tab('points')
     await id('search').fill('in1.u')
     await page.locator('#pointList mark').first().waitFor()
@@ -118,6 +147,7 @@ async function exercise(width, height, debug) {
     await check('alarm')
     await id('close').click()
     await tab('profile')
+    await check('profile')
     await id('switch').click()
     assert.equal(requests.length, 0)
     if (hasLive && width === 390) {
@@ -130,9 +160,20 @@ async function exercise(width, height, debug) {
       await page.locator('#site').getByText('1号配电房').waitFor()
       await page.locator('#refresh:enabled').waitFor()
       assert.match(await id('overview').innerText(), /148/)
+      await chart.waitFor()
+      assert.ok(requests.some(([,,path]) => path.startsWith('/api/history?point=in1.p&hours=')))
       await check('live')
       await tab('profile')
       await id('switch').click()
+      for (const [port, primary] of [[18751,'pv1.p'], [18761,'ess1.p']]) {
+        await id('origin').fill('http://127.0.0.1:' + port)
+        await id('connect').click()
+        await page.locator('#mainReading[data-point="' + primary + '"]').waitFor()
+        await chart.waitFor()
+        await check('site-' + port)
+        await tab('profile')
+        await id('switch').click()
+      }
       await id('forget').click()
       await id('confirmForget').click()
     }

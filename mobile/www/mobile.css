@@ -37,10 +37,6 @@ svg { vertical-align:middle; width:22px; height:22px; flex-shrink:0 }
 .primary { color:white; background:#1965ce; font-weight:600; margin-top:24px }
 .primary:active { background:#1855a6 }
 .plain svg { margin-left:4px; width:16px }
-#example { margin-top:12px; color:var(--muted); font-size:14px }
-.choices { display:grid; grid-template-columns:repeat(3,1fr); margin-top:24px; color:#d2e2f7; font-size:14px }
-.choices button+button { border-left:1px solid var(--rule) }
-.choices svg { display:block; margin:0 auto 6px; color:var(--accent) }
 #candidate { margin-top:16px }
 #candidate strong,#candidate span,#candidate small,#recent small,#recent span { display:block }
 #candidate span { color:var(--accent); margin:4px 0; direction:ltr }
@@ -67,7 +63,7 @@ svg { vertical-align:middle; width:22px; height:22px; flex-shrink:0 }
 #error { color:var(--urgent); margin-top:16px }
 #monitor { height:100vh; height:100dvh; display:flex; flex-direction:column }
 #bar,#content,nav { padding-left:var(--edge); padding-right:var(--edge) }
-#bar { padding-top:8px; padding-bottom:16px; flex:none }
+#bar { display:flex; align-items:center; padding-top:8px; padding-bottom:12px; flex:none }
 .line,.row,.setting,.section-title,.fields { display:flex; align-items:center; justify-content:space-between }
 .line button { flex-shrink:0; width:44px; color:var(--muted); margin-right:-8px }
 #fresh { font-size:13px; color:var(--muted); display:flex; align-items:center; flex-wrap:wrap }
@@ -76,20 +72,11 @@ svg { vertical-align:middle; width:22px; height:22px; flex-shrink:0 }
 #fresh.warning::before { background:var(--alarm) }
 #content { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding-bottom:24px }
 #notice { background:#362c24; color:#ffd098; margin-bottom:16px; border-radius:8px; padding:8px 12px; font-size:13px; white-space:pre-line }
-nav { flex:none; display:grid; grid-template-columns:repeat(4,1fr); background:var(--surface); border-top:1px solid var(--rule) }
+nav { flex:none; display:grid; grid-template-columns:repeat(5,1fr); background:var(--surface); border-top:1px solid var(--rule) }
 nav button { color:var(--muted); padding:8px 0; font-size:12px }
 nav svg { display:block; margin:0 auto 4px; width:23px; height:23px }
 nav button[aria-current="page"] { color:var(--accent) }
 .group { border-radius:16px; background:var(--surface); padding:0 16px; overflow:hidden }
-.summary { padding:16px; background:#153154 }
-.summary .line { font-size:13px; color:#bed2eb }
-.summary .line strong { color:var(--ink); font-size:15px }
-.metrics { margin:16px 0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
-.metrics button { text-align:left; color:#c4d8ef; font-size:13px }
-.metrics button+button { border-left:1px solid #ffffff24; padding-left:16px }
-.metrics b { display:block; font-size:28px; font-weight:550; line-height:1.25; color:var(--ink); margin-bottom:4px }
-.track { height:5px; display:flex; overflow:hidden; border-radius:3px; background:#ffffff24 }
-.track canvas { width:100%; height:100% }
 .section-title { margin-top:16px; min-height:44px }
 .link { color:var(--accent); font-size:13px; display:flex; align-items:center }
 .link svg { width:15px }
@@ -103,8 +90,8 @@ nav button[aria-current="page"] { color:var(--accent) }
 .row svg { color:#8196b0; height:16px; width:16px; margin-left:4px }
 .row .grow { min-width:0; flex:1 }
 .row .sample { font-size:12px; color:var(--alarm) }
-.warn,.level2,.metrics b.warn { color:var(--alarm) }
-.level3,.metrics b.urgent { color:var(--urgent) }
+.warn,.level2 { color:var(--alarm) }
+.level3,.urgent { color:var(--urgent) }
 .level1 { color:var(--accent) }
 .ok { color:var(--ok) }
 .alarm-state { text-align:right; font-size:13px; margin-left:8px; flex:none }
@@ -123,7 +110,7 @@ mark { background:#2e5080; color:#fff; border-radius:2px }
 #sheet { border-radius:20px 20px 0 0; width:100%; max-width:680px; background:var(--surface); padding:8px var(--edge) 24px; max-height:88%; overflow:auto }
 #sheet h2 { margin:0 }
 #sheet header { min-height:56px }
-#detail>strong { display:block; font-size:21px; margin:8px 0 16px }
+#detailInfo>strong { display:block; font-size:21px; margin:8px 0 16px }
 @supports (padding:env(safe-area-inset-bottom)) {
   nav,#sheet { padding-bottom:env(safe-area-inset-bottom) }
   #entry,#bar { padding-top:env(safe-area-inset-top) }
@@ -134,8 +121,6 @@ mark { background:#2e5080; color:#fff; border-radius:2px }
   :root { --edge:16px }
   .entry-body { padding:16px }
   .group { padding-left:12px; padding-right:12px }
-  .metrics button+button { padding-left:8px }
-  .metrics b { font-size:24px }
   .row { font-size:14px }
 }
 @media(max-height:520px) {

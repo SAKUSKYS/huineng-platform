@@ -1,6 +1,6 @@
 # 汇能智能 Android 客户端
 
-0.2.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。WebView 只加载随包发布的手机界面。手机直接访问客户站，官网提供安装包。
+0.3.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。WebView 只加载随包发布的手机界面。手机直接访问客户站，官网提供安装包。
 
 ## 首次使用
 
@@ -15,7 +15,7 @@
 
 - 没有服务器时，选「查看离线样例」。148 个测点及 4 条告警取自配电房仿真网关在 2026-12-26 的一次采样，数据固定。连接失败时不会自动切换到样例。
 - 电脑上的配电房演示站正常运行后，安卓模拟器可在服务器清单选择「配电房 · 模拟器」。真机使用 USB 反向端口转发，保持电脑上的服务只监听本机。正式账号请使用 HTTPS。
-- 以下命令从项目根目录运行。USB 需要 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 和一台已授权此电脑调试的手机。脚本检查本机 18741 端口的站点及仿真状态，只映射这个端口。找不到 adb 时可指定 `-Adb` 路径。
+- 以下命令从项目根目录运行。USB 需要 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 和一台已授权此电脑调试的手机。脚本每次只映射指定的仿真项目。默认配电房 18741，也可用 `-Project solar-station` 连接光伏 18751 或 `-Project storage-station` 连接储能 18761。解除对应映射时传入相同的项目名。找不到 adb 时可指定 `-Adb` 路径。
 
 ```powershell
 # 已安装时省略 -Install，然后在应用中选择「配电房 · USB」并确认连接
@@ -23,6 +23,18 @@
 # 测试结束后解除转发
 .\mobile\android\connect-usb.ps1 -Disconnect
 ```
+
+## 项目接口
+
+| 操作 | 客户站 API |
+| --- | --- |
+| 检查会话 | `GET /api/session` |
+| 登录、改密、退出 | `POST /api/session/login`、`/api/session/password`、`/api/session/logout` |
+| 实时读数和采集状态 | `GET /api/telemetry` |
+| 告警记录 | `GET /api/alarms` |
+| 单测点趋势 | `GET /api/history?point=in1.p&hours=1`，支持 1、6、24 小时 |
+
+原生层只访问选定站点和白名单接口。设备列表按本次可见测点分组，曲线沿用项目历史数据，缺测段保留空白。调试样例中部分测点附有同一采样时刻向前的历史片段，未附历史的测点不能在样例中查曲线。
 
 ## 构建与站点码
 

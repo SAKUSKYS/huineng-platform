@@ -4,7 +4,7 @@
     {"id": "usb", "name": "配电房 · USB", "origin": "http://127.0.0.1:18741"},
     {"name": "光伏电站 · USB", "origin": "http://127.0.0.1:18751"},
     {"name": "储能电站 · USB", "origin": "http://127.0.0.1:18761"},
-    {"name": "综合能源站 · USB", "origin": "http://127.0.0.1:18731"},
+    {"name": "综合能源站 · 模拟器", "origin": "http://10.0.2.2:18731"},
     {"id": "emulator", "name": "配电房 · 模拟器", "origin": "http://10.0.2.2:18741"}
   ]
 }
