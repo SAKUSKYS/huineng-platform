@@ -186,7 +186,7 @@ class OperationsStore:
         with self.read() as db:
             return self.alarm_details(db, alarm_id)
 
-    def record_alarm(self, kind, body, now):
+    def record_alarm(self, kind, body, now, *, actor=OPERATOR):
         alarm_id = numeric_id(body.get("id"), STATION_ALARM_PREFIX, "告警")
         message = "确认已查看告警" if kind == "acknowledge" else text_value(body, "message", "备注", 1000, required=True)
         with self.write() as db:
@@ -194,7 +194,7 @@ class OperationsStore:
             db.execute("""
                 INSERT INTO ops_alarm_record(alarm_id, kind, time, actor, message)
                 VALUES (?, ?, ?, ?, ?) ON CONFLICT(alarm_id) WHERE kind = 'acknowledge' DO NOTHING
-            """, (alarm_id, kind, now, OPERATOR, message))
+            """, (alarm_id, kind, now, actor, message))
             return self.alarm_details(db, alarm_id)
 
     @staticmethod
@@ -251,12 +251,12 @@ class OperationsStore:
             return self.order_details(db, order_id)
 
     @staticmethod
-    def add_work_record(db, order_id, kind, message, now):
+    def add_work_record(db, order_id, kind, message, now, actor):
         db.execute("""
             INSERT INTO ops_work_record(order_id, kind, time, actor, message) VALUES (?, ?, ?, ?, ?)
-        """, (order_id, kind, now, OPERATOR, message))
+        """, (order_id, kind, now, actor, message))
 
-    def create_order(self, body, now):
+    def create_order(self, body, now, *, actor=OPERATOR):
         alarm_code = body.get("alarmId")
         alarm_id = numeric_id(alarm_code, STATION_ALARM_PREFIX, "告警") if alarm_code is not None else None
         inspection_code = body.get("inspectionRecordId")
@@ -296,12 +296,12 @@ class OperationsStore:
                 INSERT INTO ops_work_order(alarm_id, inspection_record_id, device, title, description, assignee, priority, status, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
             """, (alarm_id, inspection_id, device, title, description, assignee, priority, now, now)).lastrowid
-            self.add_work_record(db, order_id, "create", source, now)
+            self.add_work_record(db, order_id, "create", source, now, actor)
             if assignee:
-                self.add_work_record(db, order_id, "assignment", f"指派给 {assignee}", now)
+                self.add_work_record(db, order_id, "assignment", f"指派给 {assignee}", now, actor)
             return self.order_details(db, order_id), True
 
-    def update_order(self, action, body, now):
+    def update_order(self, action, body, now, *, actor=OPERATOR):
         order_id = numeric_id(body.get("id"), "WO-", "工单")
         revision = body.get("revision")
         if type(revision) is not int or revision < 1:
@@ -313,16 +313,16 @@ class OperationsStore:
                 raise OperationsError(409, "工单已更新，请核对最新记录后重试。")
             now = max(now, order["updated_at"])
             if action == "assignment":
-                self.update_assignment(db, order, body, now)
+                self.update_assignment(db, order, body, now, actor)
             elif action == "status":
-                self.update_status(db, order, body, now)
+                self.update_status(db, order, body, now, actor)
             else:
                 message = text_value(body, "message", "处理记录", 1000, required=True)
-                self.add_work_record(db, order_id, "note", message, now)
+                self.add_work_record(db, order_id, "note", message, now, actor)
                 db.execute("UPDATE ops_work_order SET updated_at = ?, revision = revision + 1 WHERE id = ?", (now, order_id))
             return self.order_details(db, order_id)
 
-    def update_assignment(self, db, order, body, now):
+    def update_assignment(self, db, order, body, now, actor):
         if order["status"] == "completed":
             raise OperationsError(409, "已完工工单不能修改负责人或优先级。")
         assignee = text_value(body, "assignee", "负责人", 60, required=order["status"] == "in_progress")
@@ -337,9 +337,9 @@ class OperationsStore:
             db.execute("""
                 UPDATE ops_work_order SET assignee = ?, priority = ?, updated_at = ?, revision = revision + 1 WHERE id = ?
             """, (assignee, priority, now, order["id"]))
-            self.add_work_record(db, order["id"], "assignment", "，".join(changes), now)
+            self.add_work_record(db, order["id"], "assignment", "，".join(changes), now, actor)
 
-    def update_status(self, db, order, body, now):
+    def update_status(self, db, order, body, now, actor):
         status = body.get("status")
         if not isinstance(status, str) or status not in STATUSES:
             raise OperationsError(400, "请选择有效的处理状态。")
@@ -350,10 +350,10 @@ class OperationsStore:
             if not order["assignee"]:
                 raise OperationsError(400, "请先保存负责人再开始处理。")
             completion = None
-            self.add_work_record(db, order["id"], "status", "开始处理", now)
+            self.add_work_record(db, order["id"], "status", "开始处理", now, actor)
         else:
             completion = text_value(body, "completion", "完工说明", 1000, required=True)
-            self.add_work_record(db, order["id"], "status", f"提交完工：{completion}", now)
+            self.add_work_record(db, order["id"], "status", f"提交完工：{completion}", now, actor)
         db.execute("""
             UPDATE ops_work_order SET status = ?, completion = ?, completed_at = ?, updated_at = ?, revision = revision + 1
             WHERE id = ?

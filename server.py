@@ -48,7 +48,7 @@ from customer_accounts import (AccountError, COOKIE_PATTERN, CURRENT_SITE_ID, Cu
 from monitoring import DailyReports, DEMAND_HISTORY_STEP, HISTORY_STEPS, HOUR, STATION, MonitoringStore, ReportError, ensure_alarm_schema
 from multi_gateway import MultiGatewayReceiver
 from notification_preferences import NotificationPreferences, PreferenceError, expected_revision, station_settings
-from operations import OperationsError, OperationsStore
+from operations import OPERATOR, OperationsError, OperationsStore
 from qweather import SiteForecasts
 from spare_parts import SpareStore
 
@@ -855,7 +855,7 @@ class Handler(health.LocalHandler):
             self.serve_inspections(path, query)
             return
         elif path in OPERATOR_ROUTES:
-            self.serve_operations(operations, path, query)
+            self.serve_operations(operations, path, query, account)
             return
         elif path == "/api/scenario":
             if self.server.receiver and not health.local_request(self):
@@ -1425,25 +1425,26 @@ class Handler(health.LocalHandler):
             raise RequestError(400, "请输入一个有效的记录编号。")
         return values[0]
 
-    def serve_operations(self, operations, path, query):
+    def serve_operations(self, operations, path, query, account):
         if self.command == "GET":
             order_id = self.query_identifier(query)
             self.send_json(operations.order(order_id) if order_id else operations.orders())
             return
 
+        actor = account["username"] if account is not None else OPERATOR
         body = self.read_json()
         now = time.time_ns() // 1_000_000
         if path == "/api/workorders":
             if not self.server.receiver and (self.server.telemetry.ingest or isinstance(self.server.telemetry, UnboundStation)) and body.get("alarmId") is not None:
                 raise RequestError(409, "设备上报模式不能关联工况告警。")
-            order, created = operations.create_order(body, now)
+            order, created = operations.create_order(body, now, actor=actor)
             self.send_json(order, 201 if created else 200)
         elif path.startswith("/api/alarms/"):
             kind = "acknowledge" if path.endswith("/acknowledge") else "note"
-            self.send_json(operations.record_alarm(kind, body, now))
+            self.send_json(operations.record_alarm(kind, body, now, actor=actor))
         else:
             kind = path.rsplit("/", 1)[-1]
-            self.send_json(operations.update_order(kind, body, now))
+            self.send_json(operations.update_order(kind, body, now, actor=actor))
 
     def serve_inspections(self, path, query):
         inspections = self.server.inspections

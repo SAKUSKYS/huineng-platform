@@ -101,6 +101,47 @@ class CustomerAccountTests(unittest.TestCase):
     def change_password(self, session, old=INITIAL_PASSWORD, new=USER_PASSWORD):
         return self.accept_session(self.signed(session, "POST", "/api/session/password", {"currentPassword": old, "newPassword": new}))
 
+    def test_alarm_and_workorder_records_use_the_session_actor(self):
+        # A note written before enrollment must retain its original attribution.
+        alarm = self.request("GET", "/api/alarms")[1]["events"][0]["id"]
+        status, _, _ = self.request("POST", "/api/alarms/notes", dict(id=alarm, message="交接", actor="冒名"),
+                                    headers={"X-Role": "operator"})
+        self.assertEqual(status, 200)
+        admin = self.setup_admin()
+        user = self.create_account(admin, username="shift-b", groupId="operator")
+        member = self.change_password(self.log_in(user["username"], INITIAL_PASSWORD))
+        first, second = ADMIN["username"], user["username"]
+
+        def post(session, path, body, expected=200):
+            status, data, _ = self.signed(session, "POST", path, dict(body, actor="冒名"))
+            self.assertEqual(status, expected, data)
+            return data
+
+        post(member, "/api/alarms/acknowledge", dict(id=alarm))
+        post(admin, "/api/alarms/acknowledge", dict(id=alarm))
+        post(admin, "/api/alarms/notes", dict(id=alarm, message="安排排查"))
+        form = dict(alarmId=alarm, title="检查回路", description="检查运行数据", assignee="甲班")
+        order = post(admin, "/api/workorders", form, 201)
+        self.assertEqual(post(member, "/api/workorders", form), order)
+        for session, action, fields in (
+            (member, "assignment", dict(assignee="乙班", priority="high")),
+            (admin, "status", dict(status="in_progress")),
+            (member, "notes", dict(message="完成检查")),
+            (admin, "status", dict(status="completed", completion="复核通过")),
+        ):
+            order = post(session, "/api/workorders/" + action, dict(fields, id=order["id"], revision=order["revision"]))
+
+        def actors(path):
+            status, data, _ = self.signed(member, "GET", path)
+            self.assertEqual(status, 200, data)
+            return [(r["kind"], r["actor"]) for r in reversed(data["records"])]
+
+        self.assertEqual(actors("/api/alarm?id=" + alarm), [
+            ("note", "本机运维"), ("acknowledge", second), ("note", first)])
+        self.assertEqual(actors("/api/workorders?id=" + order["id"]), [
+            ("create", first), ("assignment", first), ("assignment", second),
+            ("status", first), ("note", second), ("status", first)])
+
     def test_asset_records_station_positions_revisions_and_audit(self):
         endpoint = "/api/assets"
         positions = "/api/asset-site-positions"
