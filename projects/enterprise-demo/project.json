@@ -1,9 +1,9 @@
 {
   "projectId": "enterprise-demo",
-  "initialRelease": "0.21.2",
+  "initialRelease": "0.21.3",
   "name": "汇能综合企业演示站",
-  "frontendVersion": "0.21.2",
-  "backendVersion": "0.21.1",
+  "frontendVersion": "0.21.3",
+  "backendVersion": "0.21.3",
   "managementApi": "v1",
   "schemaVersion": "1",
   "webSource": "projects/enterprise-demo/build",
