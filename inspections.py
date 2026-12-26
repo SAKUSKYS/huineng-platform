@@ -144,7 +144,7 @@ class InspectionStore:
                 """, (active, plan["id"]))
             return self.plan_data(self.get_plan(db, plan["id"]))
 
-    def execute(self, body, now):
+    def execute(self, body, now, *, actor=OPERATOR):
         result = body.get("result")
         if result not in ("normal", "abnormal"):
             raise OperationsError(400, "请选择有效的巡检结果。")
@@ -161,7 +161,7 @@ class InspectionStore:
             record_id = db.execute("""
                 INSERT INTO ops_inspection_record(plan_id, device, plan_name, checklist, due_at, executed_at, result, note, actor)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (plan_id, plan["device"], plan["name"], plan["checklist"], due, now, result, note, OPERATOR)).lastrowid
+            """, (plan_id, plan["device"], plan["name"], plan["checklist"], due, now, result, note, actor)).lastrowid
             db.execute("""
                 UPDATE ops_inspection_plan SET next_due = ?, last_run = ?, revision = revision + 1 WHERE id = ?
             """, (next_due, now, plan_id))

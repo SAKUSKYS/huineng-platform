@@ -852,7 +852,7 @@ class Handler(health.LocalHandler):
         elif path == "/api/alarm":
             result = operations.alarm(self.query_identifier(query, required=True))
         elif path.startswith("/api/inspection"):
-            self.serve_inspections(path, query)
+            self.serve_inspections(path, query, account)
             return
         elif path in OPERATOR_ROUTES:
             self.serve_operations(operations, path, query, account)
@@ -1435,6 +1435,9 @@ class Handler(health.LocalHandler):
         body = self.read_json()
         now = time.time_ns() // 1_000_000
         if path == "/api/workorders":
+            if (body.get("inspectionRecordId") is not None and account is not None
+                    and "inspections.view" not in account["permissions"]):
+                raise RequestError(403, "从巡检记录创建工单需要巡检查看权限。")
             if not self.server.receiver and (self.server.telemetry.ingest or isinstance(self.server.telemetry, UnboundStation)) and body.get("alarmId") is not None:
                 raise RequestError(409, "设备上报模式不能关联工况告警。")
             order, created = operations.create_order(body, now, actor=actor)
@@ -1446,7 +1449,7 @@ class Handler(health.LocalHandler):
             kind = path.rsplit("/", 1)[-1]
             self.send_json(operations.update_order(kind, body, now, actor=actor))
 
-    def serve_inspections(self, path, query):
+    def serve_inspections(self, path, query, account):
         inspections = self.server.inspections
         if self.command == "GET":
             record_id = self.query_identifier(query)
@@ -1459,7 +1462,8 @@ class Handler(health.LocalHandler):
         elif path == "/api/inspections/status":
             self.send_json(inspections.change_status(body))
         else:
-            self.send_json(inspections.execute(body, time.time_ns() // 1_000_000), 201)
+            actor = account["username"] if account is not None else OPERATOR
+            self.send_json(inspections.execute(body, time.time_ns() // 1_000_000, actor=actor), 201)
 
     def redirect_station_account(self, query):
         # Old bookmarks used /accounts.html?return=/%23/display. The new SPA

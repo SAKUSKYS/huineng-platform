@@ -142,6 +142,71 @@ class CustomerAccountTests(unittest.TestCase):
             ("create", first), ("assignment", first), ("assignment", second),
             ("status", first), ("note", second), ("status", first)])
 
+    def test_inspection_actor_and_abnormal_order_permissions(self):
+        def post(session, path, body, expected=201):
+            payload = dict(body, actor="冒名")
+            if session is None:
+                response = self.request("POST", path, payload, headers={"X-Role": "operator"})
+            else:
+                response = self.signed(session, "POST", path, payload)
+            self.assertEqual(response[0], expected, response[1])
+            return response[1]
+
+        plan = post(None, "/api/inspections", dict(device="照明回路", name="机柜巡检", checklist="检查通风",
+                                                   intervalDays=7, nextDue=now_ms()))
+        execute = "/api/inspections/execute"
+        initial = post(None, execute, dict(id=plan["id"], revision=plan["revision"], result="normal"))
+        admin = self.setup_admin()
+        user = self.create_account(admin, username="inspector", grants=["inspections.manage"])
+        inspector = self.change_password(self.log_in(user["username"], INITIAL_PASSWORD))
+        payload = dict(id=plan["id"], revision=initial["plan"]["revision"], result="abnormal", note="风扇异响")
+        result = post(inspector, execute, payload)
+        record = result["record"]
+        self.assertEqual(record["actor"], user["username"])
+        post(admin, execute, payload, 409)
+
+        form = dict(inspectionRecordId=record["id"], title="检查风扇", description=record["note"])
+        post(inspector, "/api/workorders", form, 403)
+        order = post(admin, "/api/workorders", form)
+        self.assertEqual(order["records"][0]["actor"], ADMIN["username"])
+        self.assertEqual(post(admin, "/api/workorders", form, 200), order)
+        status, history, _ = self.signed(admin, "GET", "/api/inspection-records")
+        self.assertEqual(status, 200)
+        self.assertEqual(history["records"], [dict(record, workOrderId=order["id"]), initial["record"]])
+        self.assertEqual(initial["record"]["actor"], "本机运维")
+
+    def test_inspection_workorder_requires_record_access_and_current_site(self):
+        admin = self.setup_admin()
+        user = self.create_account(admin, groupId="operator", denials=["inspections.view"])
+        worker = self.change_password(self.log_in(user["username"], INITIAL_PASSWORD))
+        fields = dict(device="1号进线", name="配电巡检", checklist="检查设备", intervalDays=7, nextDue=now_ms())
+        status, plan, _ = self.signed(admin, "POST", "/api/inspections", fields)
+        self.assertEqual(status, 201)
+        payload = dict(id=plan["id"], revision=plan["revision"], result="abnormal", note="设备异响")
+        status, execution, _ = self.signed(admin, "POST", "/api/inspections/execute", payload)
+        self.assertEqual(status, 201)
+        record = execution["record"]
+        self.assertEqual(record["actor"], ADMIN["username"])
+
+        def create(**source):
+            body = dict(title="检查设备", description="复查", **source)
+            return self.signed(worker, "POST", "/api/workorders", body)
+
+        def grant_inspections(scope):
+            status, _, _ = self.signed(admin, "PUT", "/api/accounts", dict(user, denials=[], siteScope=scope))
+            self.assertEqual(status, 200)
+
+        linked = dict(inspectionRecordId=record["id"])
+        self.assertEqual(create(device=plan["device"])[0], 201)
+        self.assertEqual(create(**linked)[0], 403)
+        grant_inspections([])
+        status, data, _ = create(**linked)
+        self.assertEqual((status, data.get("code")), (403, "site_scope_denied"))
+        grant_inspections([SITE])
+        status, order, _ = create(**linked)
+        self.assertEqual(status, 201)
+        self.assertEqual(order["inspectionRecordId"], record["id"])
+
     def test_asset_records_station_positions_revisions_and_audit(self):
         endpoint = "/api/assets"
         positions = "/api/asset-site-positions"
