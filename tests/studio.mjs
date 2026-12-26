@@ -115,16 +115,28 @@ async function pickTrendPoint(page, id, name, device) {
 
 async function testStableSidebar(browser, url) {
   const destinations = [
-    ['实时测点', '实时监测'], ['我的看板', '实时监测'], ['历史趋势', '数据分析'],
-    ['用能分析', '数据分析'], ['负荷分析', '数据分析'], ['告警中心', '告警运维'], ['联动规则', '告警运维'],
+    ['运行总览', '实时监测'], ['实时测点', '实时监测'], ['我的看板', '实时监测'], ['历史趋势', '数据分析'],
+    ['用能分析', '用能与碳排'], ['负荷分析', '用能与碳排'], ['告警中心', '告警运维'], ['联动规则', '告警运维'],
   ]
   for (const viewport of [{ width: 1920, height: 960 }, { width: 1366, height: 768 }, { width: 1024, height: 768 }, { width: 390, height: 844 }]) {
     const context = await browser.newContext({ viewport, reducedMotion: 'reduce' })
     try {
       const page = watchPage(await context.newPage())
       await page.goto(url)
-      await heading(page, '运行总览').waitFor()
+      await heading(page, '企业总览').waitFor()
+      assert.equal(new URL(page.url()).hash, '#/project-hub')
       const menu = navigation(page)
+      if (viewport.width === 390) await button(page, '展开导航').click()
+      const home = menu.getByRole('link', { name: '企业总览', exact: true })
+      assert.equal(await home.getAttribute('aria-current'), 'page')
+      // The enterprise shell starts collapsed. Compare the same fully expanded tree on every route.
+      const toggles = menu.locator('.nav-group-toggle')
+      assert.ok(await toggles.count() > 0)
+      for (const toggle of await toggles.all()) {
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+        await toggle.click()
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+      }
       const layout = async () => {
         if (await page.locator('.topbar-toggle').getAttribute('aria-expanded') === 'false') await button(page, '展开导航').click()
         return menu.locator('.nav-group').evaluateAll(groups => groups.map(group => Array.from(group.querySelectorAll('a')).map(link => {
@@ -140,6 +152,7 @@ async function testStableSidebar(browser, url) {
       }
       const expected = await layout()
       for (const group of expected) {
+        assert.ok(group.length > 0 && group[0].height > 0)
         assert.ok(group.every(item => item.x === group[0].x && item.height === group[0].height && item.font === group[0].font && item.indent === group[0].indent))
       }
       for (const [name, group] of destinations) {
@@ -164,8 +177,8 @@ async function testStableSidebar(browser, url) {
         return { nav: nav.width, row: row.height, header: header.height, selected: fill !== base && fill !== 'rgba(0, 0, 0, 0)' }
       })
       assert.deepEqual(dimensions, viewport.width === 390
-        ? { nav: 272, row: 40, header: 60, selected: true }
-        : { nav: viewport.width <= 1500 ? 224 : 240, row: 40, header: 64, selected: true })
+        ? { nav: 272, row: 44, header: 60, selected: true }
+        : { nav: viewport.width <= 1500 ? 224 : 240, row: 38, header: 64, selected: true })
       await noOverflow(page, `新版导航 ${viewport.width}px`, false)
       await screenshot(page, `navigation-refresh-dark-${viewport.width}.png`)
 
@@ -195,23 +208,34 @@ async function testStableSidebar(browser, url) {
       } else {
         const toggle = button(page, '收起导航')
         await toggle.focus()
-        await page.keyboard.press('Tab')
-        const inbox = button(page, '站内消息')
-        assert.equal(await inbox.evaluate(element => element === document.activeElement), true)
-        await page.keyboard.press('Tab')
-        const home = menu.getByRole('link', { name: '运行总览', exact: true })
-        assert.equal(await home.evaluate(element => element === document.activeElement), true)
+        for (const target of [
+          page.locator('.topbar').getByRole('link', { name: '项目中心', exact: true }),
+          button(page, '站内消息'),
+          page.locator('.topbar').getByRole('link', { name: '登录', exact: true }),
+          menu.getByRole('textbox', { name: '搜索菜单' }), home,
+        ]) {
+          await page.keyboard.press('Tab')
+          assert.equal(await target.evaluate(element => element === document.activeElement), true, String(target))
+        }
         await page.keyboard.press('Tab')
         const group = menu.getByRole('button', { name: '实时监测', exact: true })
         assert.equal(await group.evaluate(element => element === document.activeElement), true)
         await page.keyboard.press('Space')
         assert.equal(await group.getAttribute('aria-expanded'), 'false')
         await active.waitFor({ state: 'hidden' })
-        await navigate(page, '运行总览')
+        await navigate(page, '企业总览')
+        await heading(page, '企业总览').waitFor()
+        await page.reload()
+        await heading(page, '企业总览').waitFor()
+        assert.equal(await group.getAttribute('aria-expanded'), 'false', '首页刷新后应保留折叠偏好')
         await page.goto(`${url}#/points`)
         await page.reload()
         await heading(page, '实时测点').waitFor()
-        assert.equal(await group.getAttribute('aria-expanded'), 'false', '打开直链和刷新时应保留分组折叠偏好')
+        assert.equal(await group.getAttribute('aria-expanded'), 'true', '直链和刷新应临时展开当前分组')
+        assert.ok(await page.evaluate(() => localStorage.getItem('huineng.enterpriseGroups').split('|').includes('实时监测')),
+          '临时展开不得覆盖用户的折叠偏好')
+        await group.press('Space')
+        await active.waitFor({ state: 'hidden' })
         await group.press('Space')
         await active.waitFor()
         await active.press('Enter')
