@@ -31,9 +31,28 @@ async function station(profile,port,code,expected) {
   const data=await (await page.request.get(root(port)+'api/telemetry')).json()
   assert.ok(data.delivery.connected)
   assert.equal(data.points.length,expected)
-  assert.ok(data.points.every(p=>p.id.startsWith(code+'.')))
-  const history=await (await page.request.get(root(port)+'api/energy-history?hours=24')).json()
-  assert.ok(history.samples.length>10 && history.samples.every(x=>!((profile==='solar'?'batteryKw':'solarKw') in x)))
+  let samples = 0
+  if (profile === 'solar') {
+    assert.deepEqual(data.site.bindings,spec.inventory.bindings)
+    assert.deepEqual(data.delivery.channels.map(c=>c.gatewayId),['pv-east','pv-west'])
+    for (const {deviceId,gatewayId} of data.site.bindings) {
+      const points = data.points.filter(p=>p.id.startsWith(deviceId+'.'))
+      assert.equal(points.length,18)
+      assert.ok(points.every(p=>p.gatewayId===gatewayId))
+      const history=await (await page.request.get(root(port)+'api/history?hours=24&point='+deviceId+'.p')).json()
+      assert.equal(history.gatewayId,gatewayId)
+      assert.ok(history.samples.some(s=>s.value!=null))
+      samples+=history.samples.length
+    }
+  } else {
+    assert.ok(data.points.every(p=>p.id.startsWith(code+'.')))
+    const history=await (await page.request.get(root(port)+'api/energy-history?hours=24')).json()
+    // A recently restarted site may only have the latest reading after an offline interval.
+    assert.ok(history.samples.length>0)
+    assert.ok(history.samples.every((x,i)=>!('solarKw' in x) && Number.isFinite(x.batteryKw)
+      && Number.isFinite(x.soc) && (i===0 || x.timestamp>history.samples[i-1].timestamp)))
+    samples=history.samples.length
+  }
   await shot(page,profile)
   await shot(page,profile+'-mobile',390)
   await page.setViewportSize({width:1600,height:940})
@@ -45,7 +64,7 @@ async function station(profile,port,code,expected) {
     if(found||text.length<60) errors.push([profile,route,found,text.slice(-120)])
     if(['twin','screen','model-library','display','my-dashboard','solar-analysis','storage-analysis','points','devices','sites'].includes(route))await shot(page,profile+'-'+route)
   }
-  console.log(profile,expected+' points',spec.modules.length+' modules',history.samples.length+' samples')
+  console.log(profile,expected+' points',spec.modules.length+' modules',samples+' samples')
   await page.close()
 }
 async function hub() {
@@ -71,7 +90,7 @@ async function hub() {
   await page.close()
 }
 try {
-  await Promise.all([hub(),station('solar',18751,'pv1',18),station('storage',18761,'ess1',22)])
+  await Promise.all([hub(),station('solar',18751,'pv1',36),station('storage',18761,'ess1',22)])
   assert.deepEqual(errors,[])
   console.log('Independent scopes and combination preview checked.')
 } finally {await browser.close()}

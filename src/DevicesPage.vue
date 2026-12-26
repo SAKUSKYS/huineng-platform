@@ -104,7 +104,7 @@ const devices = computed(() => {
     const reasons = [...reasonCounts(points)]
     return {
       name,
-      code,
+      code, gatewayId: points[0]?.gatewayId,
       status: deviceHealth(points, props.delivery, props.telemetryError),
       valid: points.filter(isLivePoint).length,
       reasons: reasons.map(([reason,n]) => reasonLabel(reason) + ' ' + n).join(' · '),
@@ -123,7 +123,7 @@ const visibleDevices = computed(() => {
   return devices.value.filter(device =>
     (status.value === 'all' || status.value === device.status) &&
     matches(device.name) && (!favoritesOnly.value || favorites.value.has(device.code)) &&
-    `${device.name} ${device.code}`.toLowerCase().includes(needle))
+    `${device.name} ${device.code} ${device.gatewayId ?? ''}`.toLowerCase().includes(needle))
     .sort((a, b) => {
       const key = sortKey.value
       const order = key === 'lastValid' ? a.lastValid - b.lastValid : a[key].localeCompare(b[key], 'zh-CN', { numeric: true })
@@ -193,7 +193,7 @@ function setSort(key: typeof sortKey.value) {
                 </button>
                 <div>
                   <a class="detail-link" :href="detailHref(device.code)" @click="followLink($event, detailHref(device.code), { returnTo: listHref })"><strong><SearchHit :text="device.name" :query="search" /></strong></a>
-                  <small><SearchHit :text="device.code" :query="search" /> · {{ device.points.length }} 项测点</small>
+                  <small><SearchHit :text="device.code" :query="search" /> · {{ device.points.length }} 项测点<template v-if="device.gatewayId"> · {{ device.gatewayId }}</template></small>
                 </div>
               </div>
             </th>

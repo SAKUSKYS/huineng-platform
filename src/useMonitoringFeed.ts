@@ -5,7 +5,8 @@ export { useMonitorQuery } from './navigation'
 
 export type BackfillRange = { start: number; end: number; count: number; receivedAt: number }
 export type HistorySample = { time: number; value: number | null; backfilled?: boolean; receivedAt?: number }
-export type HistoryFeed = { point: string; unit: string; source: 'simulation' | 'ingest'; samples: HistorySample[]; stepMs?: number; recent?: HistorySample[]; transport?: 'push'; backfillRanges?: BackfillRange[] }
+export type DayGeneration = { energyKwh: number | null; coverage: number }
+export type HistoryFeed = { gatewayId?: string; today?: DayGeneration; yesterday?: DayGeneration; point: string; unit: string; source: 'simulation' | 'ingest'; samples: HistorySample[]; stepMs?: number; recent?: HistorySample[]; transport?: 'push'; backfillRanges?: BackfillRange[] }
 export type AlarmLevel = 1 | 2 | 3
 export type AlarmEvent = {
   id: string

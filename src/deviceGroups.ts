@@ -80,7 +80,7 @@ export function unresolvedDevice(code: string): MonitoredDevice {
 }
 
 export function summarizeGroup(devices: MonitoredDevice[], telemetryError: boolean, converter?: string) {
-  const branches = devices.filter(device => (converter ? device.code === converter : /^out\d+$/.test(device.code)) && device.power?.unit === 'kW')
+  const branches = devices.filter(device => (converter === 'solar' ? /^pv\d+$/.test(device.code) : converter ? device.code === converter : /^out\d+$/.test(device.code)) && device.power?.unit === 'kW')
   const powers = telemetryError ? [] : branches.map(device => device.power).filter(isReadable)
   return {
     online: devices.filter(device => device.status === 'online').length,

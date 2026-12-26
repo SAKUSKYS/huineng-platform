@@ -63,7 +63,7 @@ const enabled = (route: PageRoute) => canOpen(route) && compositionIncludes(rout
 const canInspect = computed(() => enabled('points'))
 const canConfigure = (id: Section): boolean => {
   switch (id) {
-    case 'point-table': return canConfigure('edge') && allows('devices.view') && project.modules.includes('devices') && props.telemetry?.delivery?.mode === 'simulation'
+    case 'point-table': return canConfigure('edge') && allows('devices.view') && project.modules.includes('devices') && props.telemetry?.delivery?.mode === 'simulation' && !props.telemetry.delivery.channels?.length
     case 'api':
     case 'edge':
     case 'runtime': {

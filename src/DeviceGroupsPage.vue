@@ -31,7 +31,7 @@ const groupLabel = computed(() => activeGroup.value?.name ?? (groupId.value === 
 const groupDevices = computed(() => activeGroup.value
   ? activeGroup.value.members.map(code => devicesByCode.value.get(code) ?? unresolvedDevice(code))
   : groupId.value === 'ungrouped' ? catalogue.value.filter(device => !assigned.value.has(device.code)) : catalogue.value)
-const summary = computed(() => summarizeGroup(groupDevices.value, props.telemetryError, isEnergyProject ? primaryDevice : undefined))
+const summary = computed(() => summarizeGroup(groupDevices.value, props.telemetryError, isSolarProject ? 'solar' : isEnergyProject ? primaryDevice : undefined))
 const powerLabel = isEnergyProject ? (isSolarProject ? '光伏出力' : '充放电功率') : '组内支路功率'
 const kinds: GroupKind[] = ['area', 'purpose']
 const filters = { all: '全部状态', online: '在线', offline: '离线', alarm: '异常', unknown: '未知' } as const
@@ -297,7 +297,7 @@ async function submit() {
             <span>离线设备</span><strong :class="{ warning: summary.offline }">{{ summary.offline }}</strong><small v-if="summary.unknown">状态未知 {{ summary.unknown }} 台</small></button>
           <button type="button" :aria-pressed="status === 'alarm'" @click="status = status === 'alarm' ? 'all' : 'alarm'">
             <span>异常设备</span><strong :class="{ danger: summary.alarms }">{{ summary.alarms }}</strong></button>
-          <div><span>{{ powerLabel }}</span><strong>{{ summary.branchPower === null ? '—' : summary.branchPower.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) }}
+          <div><span>{{ powerLabel }}{{ isSolarProject && summary.branchesRead < summary.branches ? '（有效小计）' : '' }}</span><strong>{{ summary.branchPower === null ? '—' : summary.branchPower.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) }}
             <small v-if="summary.branchPower !== null">kW</small></strong><small v-if="summary.branchesRead < summary.branches">可读 {{ summary.branchesRead }}/{{ summary.branches }} {{ isEnergyProject ? '台设备' : '条独立支路' }}</small></div>
         </section>
 

@@ -6,7 +6,6 @@ import CompareChart from './CompareChart.vue'
 import ReportPdfButton from './ReportPdfButton.vue'
 import SolarSiteContext from './SolarSiteContext.vue'
 import SolarPlant from './SolarPlant.vue'
-import { useGatewayDevice } from './GatewayEnergyStrip.vue'
 import { isSolarProject } from './projectProfile'
 import SiteSolarForecast from './SiteSolarForecast.vue'
 import SolarPerformancePanel from './SolarPerformancePanel.vue'
@@ -25,8 +24,7 @@ import { defaultSolarOptions, useSolarOptions } from './solarSettings'
 
 const panel = useSolarSite(false)
 const { demo, site, query, synthetic, canRead, position } = panel
-const { usePlant, delivery, plantView } = panel
-const gateway = useGatewayDevice(computed(() => site.value?.id), 'pv1')
+const { usePlant, delivery, plantView, inverters } = panel
 const modelSite = computed(() => demoWeatherLocation(site.value?.id ?? renewablesDemoSiteId, position.value))
 const forecastSite = computed(() => site.value ? { id: site.value.id, name: site.value.name, latitude: position.value?.latitude,
   longitude: position.value?.longitude, coordinateSystem: position.value?.coordinateSystem } : undefined)
@@ -152,7 +150,7 @@ const pdfReport = computed(() => {
     </header>
 
     <p v-if="!site" class="solar-surface solar-stat-empty" role="status">当前范围没有该站点，请选择可访问的站点。</p>
-    <SolarPlant v-else-if="usePlant" :key="delivery?.gatewayId" :site="site" :delivery="delivery" :gateway="gateway" :view="plantView" analysis />
+    <SolarPlant v-else-if="usePlant" :key="delivery?.gatewayId" :site="site" :delivery="delivery" :devices="inverters" :view="plantView" analysis />
     <div v-else class="solar-content">
       <section class="solar-surface" aria-label="光伏分析条件">
         <div class="solar-card-head solar-analysis-filters">

@@ -35,7 +35,7 @@ const url = computed(() => {
   if (!canReadHistory() || !point.value || outside.value) return ''
   const params = new URLSearchParams({ point: point.value.id, hours: String(hours.value) })
   if (requestEnd.value) params.set('end', String(requestEnd.value))
-  if (!at.value && (hours.value===6 || hours.value===24) && /^(pv1|ess1)\./.test(point.value.id)) params.set('resolution','5m')
+  if (!at.value && (hours.value===6 || hours.value===24) && /^(pv\d+|ess1)\./.test(point.value.id)) params.set('resolution','5m')
   return '/api/history?' + params
 })
 const { data, error, pending } = useMonitoringFeed<HistoryFeed>(url)

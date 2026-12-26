@@ -190,7 +190,7 @@ async function runQuery() {
   request = controller
   pending.value = true
   const params = new URLSearchParams({ point: selected.id, hours: String(hours) })
-  if (isEnergyProject || (hours!==1 && hours!==168 && /^(pv1|ess1)\./.test(selected.id))) params.set('resolution', '5m')
+  if (isEnergyProject || (hours!==1 && hours!==168 && /^(pv\d+|ess1)\./.test(selected.id))) params.set('resolution', '5m')
   try {
     const response = await apiFetch('/api/history?' + params, { cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8500)]) })
     if (!response.ok) throw new Error(response.status === 403 ? '当前账号或站点没有历史数据访问权限。' : '历史数据暂时无法读取，请重试。')

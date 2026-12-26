@@ -51,7 +51,7 @@ export const origin = (entry: { source?: Entry['source'] }) =>
 export const generation = { scheduled: '定时归档', manual: '手工归档', preview: '待归档' }
 export const status = (entry?: Entry) => !entry ? '可预览' : entry.status === 'empty' ? '无数据' :
   entry.status === 'failed' ? '生成失败' : entry.trigger === 'preview' ? '预览' : '已归档'
-export const metric = (id: string) => id === 'ess1.p' ? '净放电量' : id === 'pv1.p' ? '发电量' : '电量'
+export const metric = (id: string) => id === 'ess1.p' ? '净放电量' : /^pv\d+\.p$/.test(id) ? '发电量' : '电量'
 export function choices(index: Catalogue, id: string, month: string): Choice[] {
   const byDate = new Map<string, Entry>()
   for (const row of index.items) if (row.pointId === id && row.date.startsWith(month)) byDate.set(row.date, row)

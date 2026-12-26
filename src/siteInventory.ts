@@ -97,9 +97,13 @@ export function currentInventory(demo: boolean, snapshot: InventorySnapshot | un
     const code = deviceCode(point)
     if (mapped.has(code)) continue
     mapped.add(code)
-    const area = code.startsWith('hv-') ? highArea : code === 'pv1' || code === 'ess1' ? energyArea : lowArea
+    const area = code.startsWith('hv-') ? highArea : /^pv\d+$/.test(code) || code === 'ess1' ? energyArea : lowArea
     if (!areas.some(row => row.id === area.id)) areas.push(area)
-    devices.push({ id: `@${code}`, name: point.device, areaId: area.id, modelId: null, role: 'device', gatewayId: null, telemetryDeviceCode: code })
+    const gatewayId = point.gatewayId ? '@gateway:' + point.gatewayId : null
+    if (gatewayId && point.gatewayId && !devices.some(d => d.id === gatewayId)) {
+      devices.push({ id: gatewayId, name: point.gatewayId, areaId: area.id, modelId: null, role: 'gateway', gatewayId: null })
+    }
+    devices.push({ id: `@${code}`, name: point.device, areaId: area.id, modelId: null, role: 'device', gatewayId, telemetryDeviceCode: code })
   }
   const sites = [{ ...stored, devices, areas }, ...remoteSites.filter(site => site.id !== referenceId)]
   if (demo && !isSpecialist && !archive) sites.push({ id: 'LOCAL-PARK-02', name: '西区配电站', projectId: localProject, areas: [], devices: [] })

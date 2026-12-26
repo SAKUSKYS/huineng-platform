@@ -14,7 +14,7 @@ import { parkSite } from './siteInventory'
 type Device = 'pv1' | 'ess1'
 type DeviceFrame = { code: Device; points: Map<string, Point>; source: string }
 
-export function gatewayReading(device: DeviceFrame, key: string) {
+export function gatewayReading(device: Pick<DeviceFrame, 'points'>, key: string) {
   const point = device.points.get(key)
   return point?.value == null ? '—' : pointNumber(point.id, point.value)
 }

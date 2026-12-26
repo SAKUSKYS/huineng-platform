@@ -20,7 +20,7 @@ import { useMonitoringFeed, type HistoryFeed } from './useMonitoringFeed'
 
 const props = defineProps<{ point: Point; points: Point[]; telemetryError: boolean; source: 'devices' | 'points' }>()
 const emit = defineEmits<{ choose: [point: Point]; close: [] }>()
-const hours = ref<QueryHours>(props.point.id.startsWith('pv1.') ? 24 : 6)
+const hours = ref<QueryHours>(/^pv\d+\./.test(props.point.id) ? 24 : 6)
 const choices = [1,6,24] as const
 const marker = ref<'min'|'max'>()
 const analog = computed(() => isAnalog(props.point))

@@ -8,8 +8,13 @@ import { equipmentSummary } from './readingEvidence'
 import { isSolarProject, isStorageProject } from './projectProfile'
 
 const props = defineProps<{ points:Point[]; interrupted:boolean; at?:number }>()
-const powerId = isSolarProject ? 'pv1.p' : isStorageProject ? 'ess1.p' : 'in1.p'
-const flow = computed(() => props.points.find(p=>p.id === powerId))
+const flow = computed(() => {
+  if (!isSolarProject) return props.points.find(p => p.id === (isStorageProject ? 'ess1.p' : 'in1.p'))
+  const power = props.points.filter(p => /^pv\d+\.p$/.test(p.id))
+  if (power.length < 2) return power[0]
+  const value = power.every(p => isValidPoint(p) && p.unit === 'kW') ? power.reduce((n, p) => n + p.value!, 0) : null
+  return { ...power[0], id: 'station.p', value }
+})
 const valid = computed(() => props.points.filter(isValidPoint))
 const devices = computed(() => equipmentSummary(props.points))
 </script>

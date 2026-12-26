@@ -10,7 +10,7 @@ import EdgePointReview from './EdgePointReview.vue'
 import { precise, validCounts, type PointCounts, type PointReview } from './edgePointReview'
 
 type Status = {
-  gatewayId: string; mode: 'simulation' | 'ingest' | 'unbound'; canSimulate: boolean
+  gatewayId: string; devices?: string[]; mode: 'simulation' | 'ingest' | 'unbound'; canSimulate: boolean
   serverTime: number; intervalMs: number; connected: boolean
   outbox: null | {
     enabled: boolean; paused: boolean; reportedAt?: number; pending: number; oldestAt: number | null; latestAt: number | null
@@ -23,7 +23,10 @@ type Status = {
     lastGapReview?: PointReview
   }
 }
-const data = shallowRef<Status>()
+const snapshot = shallowRef<Status & { channels?: Status[] }>()
+const selected = ref('')
+const channels = computed(() => snapshot.value?.channels ?? [])
+const data = computed(() => channels.value.find(c => c.gatewayId === selected.value) ?? channels.value[0] ?? snapshot.value)
 const queue = computed(() => data.value?.outbox)
 const paused = computed(() => queue.value?.paused)
 const canSimulate = computed(() => data.value?.canSimulate === true && queue.value?.enabled)
@@ -58,13 +61,13 @@ async function refresh(action?: 'pause' | 'resume') {
     if (session.value?.mode === 'demo') headers.set('X-Role', 'operator')
     if (action) headers.set('Content-Type', 'application/json')
     const response = await apiFetch('/api/edge-collection', {
-      method: action ? 'POST' : 'GET', body: action && JSON.stringify({ action }), headers, cache: 'no-store',
+      method: action ? 'POST' : 'GET', body: action && JSON.stringify({ action, gatewayId: channels.value.length ? data.value?.gatewayId : undefined }), headers, cache: 'no-store',
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
     })
     if (controller.signal.aborted) return
     denied = response.status === 401 || response.status === 403
     if (denied) {
-      data.value = undefined
+      snapshot.value = undefined
       failure.value = '登录已失效或没有操作权限'
       return
     }
@@ -73,7 +76,7 @@ async function refresh(action?: 'pause' | 'resume') {
     if (controller.signal.aborted) return
     if (!Number.isFinite(result?.serverTime) || !Array.isArray(result.backfill?.ranges) ||
         typeof result.connected !== 'boolean' || (result.outbox?.enabled && !Number.isFinite(result.outbox.pending))) throw new Error()
-    data.value = result
+    snapshot.value = result
     failure.value = ''
   } catch {
     if (!controller.signal.aborted) failure.value = action ? '未能确认操作结果，正在核对上报状态' : '暂时无法读取现场采集状态'
@@ -108,8 +111,15 @@ onBeforeUnmount(() => {
       <strong v-if="data" role="status" :class="failure || paused || !data.connected ? 'warning' : 'ok'">
         {{ failure ? '上次快照' : paused ? '上报已暂停' : data.connected ? '实时上报中' : '未收到实时上报' }}
       </strong>
-      <span v-if="data?.gatewayId">{{ data.mode === 'simulation' ? '仿真网关' : '采集网关' }} · {{ data.gatewayId }}</span>
-      <a v-if="canSimulate && canOpen('devices')" :href="routeHref('settings',{tab:'point-table'})">采集模型与点表</a>
+      <label v-if="channels.length">采集网关
+        <select data-native-select :value="data?.gatewayId" :disabled="changing" @change="selected = ($event.target as HTMLSelectElement).value">
+          <option v-for="channel in channels" :key="channel.gatewayId" :value="channel.gatewayId">
+            {{ channel.gatewayId }} · {{ channel.outbox?.paused ? '暂停' : channel.connected ? '在线' : '离线' }}
+          </option>
+        </select>
+      </label>
+      <span v-else-if="data?.gatewayId">{{ data.mode === 'simulation' ? '仿真网关' : '采集网关' }} · {{ data.gatewayId }}</span>
+      <a v-if="canSimulate && !channels.length && canOpen('devices')" :href="routeHref('settings',{tab:'point-table'})">采集模型与点表</a>
       <time v-if="data" :title="stamp(data.serverTime)">更新于 {{ stamp(data.serverTime).slice(11) }}</time>
       <button v-if="failure" type="button" @click="refresh()"><RefreshCw :size="16" />重试</button>
     </header>
@@ -150,7 +160,7 @@ onBeforeUnmount(() => {
         <h3>离线补传记录</h3>
         <span>平台已签收 {{ count(data.backfill.frames) }} 帧 · 北京时间</span>
         <button v-if="records.length > 1" type="button" :aria-pressed="longestFirst" @click="longestFirst = !longestFirst">延迟最长优先</button>
-        <a v-if="canOpen('history')" :href="routeHref('history', { hours: 1 })">历史趋势</a>
+        <a v-if="canOpen('history')" :href="routeHref('history', { hours: 1, point: data.devices?.length ? data.devices[0] + '.p' : undefined })">历史趋势</a>
       </div>
       <EdgePointReview v-if="data.backfill.frames || data.backfill.pointReview || data.backfill.lastGapReview"
         :latest="data.backfill.pointReview" :gap="data.backfill.lastGapReview"
@@ -192,6 +202,7 @@ onBeforeUnmount(() => {
 h2,h3,dl,dd,p { margin:0 }
 h2 { font-size:20px; font-weight:650 }
 h3 { font-size:16px }
+select { color:var(--theme-text); background:var(--theme-surface); font:inherit; padding:6px; border:1px solid var(--theme-input-border) }
 header,.control,.records,.times,.times div { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center }
 header,.control,.records,p,.times { padding:16px var(--pad) }
 header,.control { border-bottom:1px solid var(--business-rule) }

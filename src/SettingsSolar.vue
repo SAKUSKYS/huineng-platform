@@ -10,12 +10,12 @@ import { canOpen } from './permissions'
 import { platformRouteRestriction } from './platformAuthorization'
 import { demoSolarBuckets } from './solarEnergy'
 import { solarSchemeBuckets, solarSchemeLimits } from './solarPerformance'
-import { gatewayPlant, pvStep, reusableSolarInputs, solarDecimal as fmt, summarizePlant, type PvSamples } from './solarPlant'
-import { apiFetch } from './session'
-import type { HistoryFeed } from './useMonitoringFeed'
+import { reusableSolarInputs, solarDecimal as fmt, summarizePlant, type PvSamples } from './solarPlant'
+import { readSolarHistory } from './useSolarHistory'
+import { solarHistory } from './solarFleet'
 import { defaultSolarOptions, projectedGeneration, solarOptionsError, useSolarOptions } from './solarSettings'
 
-const { key, source, site, label, ready, read } = useSolarOptions()
+const { key, source, site, label, devices, rating, ready, read } = useSolarOptions()
 const legacy = computed(() => source.value === 'legacy')
 const names = { simulation: '网关仿真', ingest: '设备上报', legacy: '园区历史仿真' }
 const schemeFields = [
@@ -27,7 +27,7 @@ const saved = ref('')
 const raw = ref<string | null>(null)
 const error = ref('')
 const message = ref('')
-const validation = computed(() => solarOptionsError(draft.value, source.value))
+const validation = computed(() => solarOptionsError(draft.value, source.value, rating.value.dc ?? ''))
 const dirty = computed(() => JSON.stringify(draft.value) !== saved.value)
 const analysis = computed(() => routeHref('solar-analysis', { site: site.value, view: legacy.value ? 'scheme' : null }))
 const canMonitor = computed(() => canOpen('solar-monitoring') && !platformRouteRestriction('solar-monitoring'))
@@ -41,7 +41,7 @@ function load() {
 }
 watch(key, load, { immediate: true })
 function reset() {
-  draft.value = defaultSolarOptions(source.value)
+  draft.value = defaultSolarOptions(source.value, rating.value.dc ?? '')
   message.value = dirty.value ? '默认值待保存' : '已是默认设置'
 }
 function save() {
@@ -52,7 +52,7 @@ function save() {
       return
     }
     const value = JSON.stringify(draft.value)
-    if (value === JSON.stringify(defaultSolarOptions(source.value))) {
+    if (value === JSON.stringify(defaultSolarOptions(source.value, rating.value.dc ?? ''))) {
       localStorage.removeItem(key.value)
       raw.value = null
     } else {
@@ -99,18 +99,12 @@ async function fetchHistory() {
   cancel()
   const request = controller = new AbortController()
   waiting.value = true
-  async function fetchSeries(point: string, unit: string) {
-    const response = await apiFetch('/api/history?point=pv1.' + point + '&hours=24&resolution=5m', {
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
-    })
-    if (!response.ok) throw new Error()
-    const data = await response.json() as HistoryFeed
-    if (data.source !== source.value || data.transport !== 'push' || data.point !== 'pv1.' + point ||
-      data.unit !== unit || data.stepMs !== pvStep || !Array.isArray(data.samples) || !Number.isFinite(data.samples.at(-1)?.time)) throw new Error()
-    return data.samples
-  }
   try {
-    const [p, irr] = await Promise.all([fetchSeries('p', 'kW'), fetchSeries('irr', 'W/m²')])
+    const list = devices.value
+    const { history, error } = await readSolarHistory(list, 24, request.signal, ['p','irr'])
+    const p = solarHistory(list, history, 'p').samples
+    const irr = solarHistory(list, history, 'irr').samples
+    if (error || !p.length || !irr.length) throw new Error()
     if (!request.signal.aborted) samples.value = { p, irr, pdc: [] }
   } catch {
     if (!request.signal.aborted) historyError.value = '网关历史不可用，请重试。'
@@ -151,8 +145,8 @@ function adopt() {
       <label>上网电价（元/kWh）<input v-model.number="draft.exported" type="number" min="0" max="100" step=".01" /></label>
     </div>
     <div v-else class="fields">
-      <label>直流装机（kWp）<input v-model.number="draft.installed" :readonly="source === 'simulation'" type="number" min=".1" max="100000" step=".1" placeholder="按铭牌填写" />
-        <small>{{ source === 'simulation' ? '网关固定 · 交流 ' + gatewayPlant.ac + ' kW' : '0.1 – 100,000 kWp' }}</small></label>
+      <label>直流装机（kWp）<input v-model.number="draft.installed" :readonly="source === 'simulation' && !!rating.dc" type="number" min=".1" max="100000" step=".1" placeholder="按铭牌填写" />
+        <small>{{ source === 'simulation' && rating.dc && rating.ac ? '网关固定 · 交流 ' + rating.ac + ' kW' : '0.1 – 100,000 kWp' }}</small></label>
       <label>峰值日照（h）<input v-model.number="draft.hours" type="number" min="0" max="24" step=".1" placeholder="按单日填写" /><small>0 – 24 h</small></label>
       <label>性能比（%）<input v-model.number="draft.pr" type="number" min="0" max="100" step=".1" placeholder="按本期统计" /><small>0 – 100%</small></label>
       <label>综合电价（元/kWh）<input v-model.number="draft.price" type="number" min="0" max="100" step=".01" placeholder="留空不估算收益" /><small>0 – 100 元/kWh</small></label>

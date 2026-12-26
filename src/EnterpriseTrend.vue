@@ -2,7 +2,7 @@
 import { ChartSpline, Download, TableProperties } from 'lucide-vue-next'
 import { downloadReportCsv } from './energy'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { clock, fmt, linePath, meta, step, type StationSeries, signedValue, siteHistory, mainPoint, type Site } from './enterpriseOperations'
+import { clock, fmt, linePath, meta, step, type StationSeries, signedValue, siteHistory, siteUrl, mainPoint, type Site } from './enterpriseOperations'
 import { sceneNames } from './projectScenes'
 
 const props = defineProps<{ sites: Site[]; timestamp: number; series: StationSeries[]; focus: Site; canViewHistory: boolean }>()
@@ -35,7 +35,12 @@ const values = computed(() => traces.value.flatMap(l => l.data.flatMap(x => x.po
 const rows = computed(() => Array.from({ length: count.value }, (_, i) => ({
   time: end.value - step * i, readings: lines.value.map(l => l.data[count.value - i - 1].powerKw),
 })))
-const history = computed(() => props.canViewHistory && siteHistory(target.value, mainPoint[target.value.profile], hours.value, pinned.value))
+const solarFleet = computed(() => target.value.profile === 'solar' && (target.value.totalDevices ?? 0) > 1)
+const history = computed(() => {
+  if (!props.canViewHistory || target.value.status !== 'online') return ''
+  if (solarFleet.value) return siteUrl(target.value, '#/solar-analysis?pvDays=' + (hours.value > 24 ? 7 : 'rolling'))
+  return siteHistory(target.value, mainPoint[target.value.profile], hours.value, pinned.value)
+})
 watch(() => props.focus.id, id => {
   if (muted.value.includes(id)) muted.value = muted.value.filter(item => item !== id)
 })
@@ -227,7 +232,7 @@ onUnmounted(() => resize?.disconnect())
         :title="'与昨日同一时段相差最大的功率，保留正负号 · 可比区间 ' + active.pairs" @click="emit('interact'); compare = true; pinned = active.deviation?.time">
         较昨日最大偏差 <strong>{{ signedValue(active.deviation?.value) }}</strong></button>
       <span v-else>均值 <strong>{{ fmt(active.mean) }}</strong></span>
-      <a v-if="history" :href="history" target="_blank" rel="noopener noreferrer">{{ pinned ? '时点追溯' : '测点趋势' }}</a>
+      <a v-if="history" :href="history" target="_blank" rel="noopener noreferrer">{{ solarFleet ? '全站发电分析' : pinned ? '时点追溯' : '测点趋势' }}</a>
     </div>
   </section>
 </template>

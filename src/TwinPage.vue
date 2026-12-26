@@ -11,7 +11,7 @@ import { platformRouteRestriction } from './platformAuthorization'
 import { livePins, sampleClock, selection, viewedDevice, zones } from './twin/catalog'
 import { instrumentPins } from './twin/instruments'
 import { allows, canOpen } from './permissions'
-import { isSpecialist, stationName } from './projectProfile'
+import { isSolarProject, isSpecialist, stationName } from './projectProfile'
 import { previewId } from './distributionRoom'
 import TwinViewport from './twin/TwinViewport.vue'
 import TwinReadings from './twin/TwinReadings.vue'
@@ -21,7 +21,12 @@ const props = defineProps<{ points: Point[]; telemetry?: Telemetry; telemetryErr
 const control = useSimulationSwitch()
 defineEmits<{ 'toggle-fullscreen': [] }>()
 const query = useMonitorQuery('twin')
-const view = computed(() => selection(query.value.get('zone'), query.value.get('device')))
+const view = computed(() => {
+  if (!isSolarProject) return selection(query.value.get('zone'), query.value.get('device'))
+  const requested = query.value.get('device') ?? query.value.get('point')?.split('.')[0]
+  const list = readings.value.devices
+  return selection('solar', list.find(d => d.id === requested)?.id ?? list[0]?.id)
+})
 const library = computed(() => canOpen('model-library') && menuVisible('model-library') && !platformRouteRestriction('model-library')
   ? routeHref('model-library', { model: view.value.device || view.value.zone }) : undefined)
 const readings = computed(() => livePins(props.points, props.telemetry, props.telemetryError))
@@ -90,15 +95,15 @@ function revealDevice() {
 }
 function choose(id: string) {
   const next = Object.hasOwn(zones, id) ? selection(id) : selection(null, id)
-  if (view.value.zone === next.zone && view.value.device === next.device) return
-  updateRouteQuery({ zone: next.zone !== 'campus' ? next.zone : null, device: next.device ?? null, point: null }, { replace: false })
+  if (view.value.zone === next.zone && viewedDevice(view.value) === viewedDevice(next)) return
+  updateRouteQuery({ zone: next.zone !== 'campus' ? next.zone : null, device: next.instance ?? next.device ?? null, point: null }, { replace: false })
 }
 function pick(id: string) {
   if (!props.points.some(p => p.id === id)) return
   const next = selection(null, id.split('.')[0])
   const target = viewedDevice(next)
   if (!target) return
-  updateRouteQuery({ zone: next.zone, device: next.device ?? null, point: id }, { replace: device.value === target })
+  updateRouteQuery({ zone: next.zone, device: next.instance ?? next.device ?? null, point: id }, { replace: device.value === target })
 }
 watch([device, expanded, () => readings.value.devices.length], () => nextTick(() => { measure(); revealDevice() }))
 onMounted(() => {
@@ -130,7 +135,7 @@ onBeforeUnmount(() => observer?.disconnect())
       </header>
       <div class="twin-main">
         <TwinViewport :view="view" :pins="pins" :switches="readings.switches" :points="points" :frame="readings" :point="selectedPoint" @choose="choose" @pick="pick"/>
-        <TwinReadings :points="points" :frame="readings" :telemetry="telemetry" :telemetry-error="telemetryError" :zone="view.zone" :device="view.device" :point="selectedPoint" @pick="pick" />
+        <TwinReadings :points="points" :frame="readings" :telemetry="telemetry" :telemetry-error="telemetryError" :zone="view.zone" :device="view.instance ?? view.device" :point="selectedPoint" @pick="pick" />
       </div>
       <section class="twin-rack" aria-label="设备浏览">
         <div class="twin-rack-head">

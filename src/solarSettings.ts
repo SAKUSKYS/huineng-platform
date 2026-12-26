@@ -2,6 +2,7 @@ import { computed, inject, type Ref } from 'vue'
 import type { Telemetry } from './model'
 import { currentStation, demoStation, isSolarProject, projectName, stationName } from './projectProfile'
 import { session } from './session'
+import { plantRating, solarDevices } from './solarFleet'
 import { gatewayPlant, solarNumber } from './solarPlant'
 import { baselineSolarScheme, solarSchemeLimits, validateSolarScheme } from './solarPerformance'
 
@@ -11,14 +12,14 @@ export type SolarOptions = {
   scheme: typeof baselineSolarScheme; selfUsed: number; exported: number
 }
 
-export function defaultSolarOptions(source?: SolarSource): SolarOptions {
+export function defaultSolarOptions(source?: SolarSource, dc: number | '' = gatewayPlant.dc): SolarOptions {
   return {
-    installed: source === 'simulation' ? gatewayPlant.dc : '', hours: '', pr: '', price: '',
+    installed: source === 'simulation' ? dc : '', hours: '', pr: '', price: '',
     scheme: { ...baselineSolarScheme }, selfUsed: 0.8, exported: 0.38,
   }
 }
 
-export function solarOptionsError(value: SolarOptions, source?: SolarSource) {
+export function solarOptionsError(value: SolarOptions, source?: SolarSource, fixedDc: number | '' = gatewayPlant.dc) {
   if (!value || typeof value !== 'object') return '参数格式无效'
   if (source === 'legacy') {
     if (!value.scheme || Object.values(value.scheme).some(n => !Number.isFinite(n)) || !validateSolarScheme(value.scheme)) {
@@ -27,7 +28,7 @@ export function solarOptionsError(value: SolarOptions, source?: SolarSource) {
     if (![value.selfUsed, value.exported].every(n => Number.isFinite(n) && n >= 0 && n <= 100)) return '电价须在 0 至 100 元/kWh 之间'
   } else {
     const dc = solarSchemeLimits.installedKwp
-    if (source === 'simulation' && value.installed !== gatewayPlant.dc) return '仿真装机由网关模型确定'
+    if (source === 'simulation' && fixedDc && value.installed !== fixedDc) return '仿真装机由网关模型确定'
     if (value.installed !== '' && (!Number.isFinite(value.installed) || value.installed < dc.min || value.installed > dc.max)) {
       return '直流装机须在 0.1 至 100,000 kWp 之间'
     }
@@ -48,6 +49,8 @@ export function projectedGeneration(capacity: number | undefined, hours: number 
 
 export function useSolarOptions() {
   const received = inject<Readonly<Ref<Telemetry | undefined>>>('receivedTelemetry')
+  const devices = computed(() => solarDevices(received?.value))
+  const rating = computed(() => plantRating(devices.value))
   const source = computed<SolarSource | undefined>(() => {
     const frame = received?.value
     if (!frame) return
@@ -64,17 +67,17 @@ export function useSolarOptions() {
       site.value, frame?.site?.id, user, source.value, frame?.delivery?.gatewayId])
   })
   function read() {
-    const fallback = defaultSolarOptions(source.value)
+    const fallback = defaultSolarOptions(source.value, rating.value.dc ?? '')
     let raw: string | null = null
     try {
       raw = key.value ? localStorage.getItem(key.value) : null
       if (raw === null) return { value: fallback, raw, error: '' }
       const value = JSON.parse(raw) as SolarOptions
-      if (solarOptionsError(value, source.value)) return { value: fallback, raw, error: '本机配置无效，已使用默认值。' }
+      if (solarOptionsError(value, source.value, rating.value.dc ?? '')) return { value: fallback, raw, error: '本机配置无效，已使用默认值。' }
       return { value, raw, error: '' }
     } catch {
       return { value: fallback, raw, error: raw === null ? '读取本机配置失败，请检查浏览器存储。' : '本机配置损坏，可重新保存默认值。' }
     }
   }
-  return { key, source, site, label, read, ready: computed(() => Boolean(received?.value)) }
+  return { key, source, site, label, devices, rating, read, ready: computed(() => Boolean(received?.value)) }
 }

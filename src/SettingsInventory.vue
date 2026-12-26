@@ -58,7 +58,7 @@ const mappings = computed(() => {
   catch { return [] }
 })
 function mapping(p: Point) {
-  const item = mappings.value.find(m => m.point === p.id && m.gateway === delivery.value?.gatewayId && m.unit === p.unit)
+  const item = mappings.value.find(m => m.point === p.id && m.gateway === (p.gatewayId ?? delivery.value?.gatewayId) && m.unit === p.unit)
   return item ? item.field + ' × ' + item.factor + ' + (' + item.offset + ')' : '无匹配的本机映射'
 }
 function errorText(error: unknown) {
@@ -134,11 +134,11 @@ const devices = computed(() => [...byDevice.value].map(([code, rows]) => {
   const area = location?.areas.find(a => a.id === device?.areaId)
   const cabinet = roomCabinet(code)
   const model = device?.modelId && modelById.get(device.modelId)
-  const category = cabinet?.model || (model && model.category) || (code === 'pv1' ? '光伏逆变器' : code === 'ess1' ? '储能系统' : '未登记')
+  const category = cabinet?.model || (model && model.category) || (/^pv\d+$/.test(code) ? '光伏逆变器' : code === 'ess1' ? '储能系统' : '未登记')
   return {
     code, rows, name: rows[0].device, state: deviceStatus(rows, unavailable.value),
     preview: loadPreview(rows, draft.value.devices[code], unavailable.value),
-    area: area?.name, category, cabinet: cabinet?.code, model: device?.modelId,
+    area: area?.name, category, cabinet: cabinet?.code, model: site.value?.bindings?.find(b => b.deviceId === code)?.model ?? device?.modelId,
     assets: canReadAssets.value && location && device ? linkedAssets(assets.value, location, device) : [],
   }
 }))
@@ -171,8 +171,8 @@ const stamp = (time?: number | null) => time ? siteDateTime(time, true) : '—'
         <div><dt>站点编号</dt><dd>{{ stationId || '未声明' }}</dd></div>
         <div><dt>项目 / 实例</dt><dd>{{ site?.projectId || '未声明' }} / {{ site?.instanceId || '未声明' }}</dd></div>
         <div><dt>发布版本</dt><dd>{{ site?.release || '未声明' }}</dd></div>
-        <div><dt>点表来源 · {{ source }}</dt><dd>{{ delivery?.gatewayId || '未声明网关' }}</dd></div>
-        <div><dt>网关状态</dt><dd>{{ !delivery ? '未声明' : unavailable ? '未连接或失效' : '在线' }}</dd></div>
+        <div><dt>点表来源 · {{ source }}</dt><dd>{{ delivery?.channels?.map(c => c.gatewayId).join('、') || delivery?.gatewayId || '未声明网关' }}</dd></div>
+        <div><dt>网关状态</dt><dd>{{ delivery?.channels?.length ? delivery.channels.filter(c => c.connected).length + ' / ' + delivery.channels.length + ' 在线' : !delivery ? '未声明' : unavailable ? '未连接或失效' : '在线' }}</dd></div>
         <div><dt>快照时间（北京时间）</dt><dd>{{ stamp(frame.timestamp) }}</dd></div>
         <div><dt>采样间隔 / 失效时限</dt><dd>{{ delivery?.intervalMs || '—' }} / {{ delivery?.staleMs || '—' }} ms</dd></div>
         <div><dt>在线设备 / 总数</dt><dd>{{ devices.filter(d => d.state === 'online').length }} / {{ devices.length }}</dd></div>
@@ -240,7 +240,7 @@ const stamp = (time?: number | null) => time ? siteDateTime(time, true) : '—'
                 </tr>
                 <tr v-if="expanded === d.code" class="detail"><td colspan="7">
                   <div class="edit">
-                    <p class="wide">所在区域 {{ d.area || '未登记' }} · 产品型号 <SearchHit :text="d.model || '未登记'" :query="search" /> · 通信网关 {{ delivery?.gatewayId || '未声明' }}<template v-if="d.cabinet"> · 柜号 <SearchHit :text="d.cabinet" :query="search" /></template></p>
+                    <p class="wide">所在区域 {{ d.area || '未登记' }} · 产品型号 <SearchHit :text="d.model || '未登记'" :query="search" /> · 通信网关 {{ d.rows[0].gatewayId || delivery?.gatewayId || '未声明' }}<template v-if="d.cabinet"> · 柜号 <SearchHit :text="d.cabinet" :query="search" /></template></p>
                     <p v-for="a in d.assets" :key="a.id" class="wide">{{ demo ? '演示台账' : '资产台账' }} · <SearchHit :text="a.code" :query="search" /> · {{ a.category }} · {{ a.name }} · 投运 {{ a.commissionedOn || '未声明' }}</p>
                     <label>额定电压 (V)<input v-model.number="draft.devices[d.code].voltage" type="number" min="0" step="any" placeholder="未设置"></label>
                     <label>额定电流 (A)<input v-model.number="draft.devices[d.code].current" type="number" min="0" step="any" placeholder="未设置"></label>
@@ -266,7 +266,7 @@ const stamp = (time?: number | null) => time ? siteDateTime(time, true) : '—'
                 <tr v-if="expanded === p.id" class="detail"><td colspan="7">
                   <div class="edit">
                     <div class="actions wide">
-                      <span>采样时间 {{ stamp(p.time) }} · 单位 {{ p.unit || '无' }} · 通信网关 {{ delivery?.gatewayId || '未声明' }} · 本机调试映射 {{ mapping(p) }}</span>
+                      <span>采样时间 {{ stamp(p.time) }} · 单位 {{ p.unit || '无' }} · 通信网关 {{ p.gatewayId || delivery?.gatewayId || '未声明' }} · 本机调试映射 {{ mapping(p) }}</span>
                       <a class="link" :href="routeHref('points', { point: p.id })">查看测点</a>
                       <a v-if="canOpen('history') && !platformRouteRestriction('history')" class="link" :href="routeHref('history', { point: p.id })">历史曲线</a>
                     </div>

@@ -8,7 +8,8 @@ import type { Point } from './model'
 import RenewableFlow from './RenewableFlow.vue'
 
 const props = defineProps<{
-  solar?: boolean; points?: Map<string,Point>; source:string; time?:number|null; interval?:number
+  solar?: boolean; code?: string; points?: Map<string,Point>; source:string; time?:number|null; interval?:number
+  fleet?: { id: string; name: string; gateway: string; status: string; power: string; day: string; coverage: string }[]
   summary: string[][]; status:string; note?:string
 }>()
 const read = (key:string) => props.points?.get(key)?.value
@@ -16,7 +17,7 @@ const show = (key:string) => {
   const point = props.points?.get(key)
   return point?.value == null ? '—' : pointNumber(point.id,point.value)
 }
-const prefix = computed(() => props.solar ? 'pv1.' : 'ess1.')
+const prefix = computed(() => props.solar ? (props.code ?? 'station') + '.' : 'ess1.')
 const gauge = computed(() => props.solar ? 'eff' : 'soc')
 const fraction = computed(() => Math.min(100,Math.max(0,read(gauge.value) ?? 0)))
 const alarms = computed(() => [...(props.points?.values() ?? [])].filter(p=>p.quality==='alarm'))
@@ -61,7 +62,7 @@ const flow = computed(() => [[props.solar ? '光伏阵列' : '电池组','pdc'],
         </aside>
       </section>
       <section class="panel conversion">
-        <h2><Gauge/>{{ solar?'逆变转换':'变流器 · PCS' }}<small>{{ solar?'PV1':'ESS1' }}</small></h2>
+        <h2><Gauge/>{{ solar?'逆变转换':'变流器 · PCS' }}<small><slot name="devices">{{ solar ? code?.toUpperCase() : 'ESS1' }}</slot></small></h2>
         <div class="dial" :data-gateway-point="prefix+gauge">
           <svg viewBox="0 0 120 120" aria-hidden="true">
             <circle cx="60" cy="60" r="54" fill="none" stroke="#4783a7" stroke-width="5" stroke-dasharray="1 4.65"/>
@@ -83,8 +84,15 @@ const flow = computed(() => [[props.solar ? '光伏阵列' : '电池组','pdc'],
         </div></dl>
       </section>
       <section v-for="(group,index) in groups" :key="group.title" class="panel" :class="index?'grid':'sensors'">
-        <h2><component :is="group.icon"/>{{ group.title }}</h2>
-        <dl>
+        <h2><component :is="group.icon"/>{{ fleet ? (index ? '分机发电量 · 今日' : '逆变器实时出力') : group.title }}</h2>
+        <dl v-if="fleet" class="wall-fleet">
+          <div v-for="device in fleet" :key="device.id">
+            <dt>{{ device.name }}<small>{{ index ? device.coverage : device.gateway }}</small></dt>
+            <dd :class="{ warn: !index && device.status !== '在线' }">{{ index ? device.day : device.power }}
+              <small>{{ index ? 'kWh' : 'kW' }}</small><span v-if="!index">{{ device.status }}</span></dd>
+          </div>
+        </dl>
+        <dl v-else>
           <div v-for="[key,label] of group.fields" :key="key" :data-gateway-point="prefix+key" :class="{warn:points?.get(key)?.quality==='alarm'}">
             <dt>{{ label }}</dt><dd>{{ show(key) }} <small>{{ points?.get(key)?.unit }}</small></dd>
           </div>
@@ -133,7 +141,7 @@ aside b {color:#57e1c6; flex:none}
 .dial svg { position:absolute; height:98%; width:96% }
 .dial div { display:grid; justify-items:center; font-size:clamp(12px,min(1cqw,1.8cqh),22px) }
 .dial strong {font-size:1.45em}
-.conversion:has([data-gateway-point="pv1.eff"]) .dial strong {font-size:2em}
+.conversion:has([data-gateway-point$=".eff"]) .dial strong {font-size:2em}
 .dial small {font-size:.68em}
 .daily {grid-area:daily}
 .sensors {grid-area:sensors}
@@ -145,6 +153,11 @@ dl>div+div { border-top:1px solid var(--line) }
 dd { margin:0; font-size:1.15em; font-weight:600; text-align:right }
 dd small {font-size:.8em}
 .daily dd { color:var(--cyan) }
+.wall-fleet { overflow:auto; grid-auto-rows:minmax(62px,1fr) }
+.wall-fleet dt { color:var(--theme-text); overflow-wrap:anywhere }
+.wall-fleet dt small,.wall-fleet dd span { display:block; margin-top:6px; font-size:.85em; font-weight:400 }
+.wall-fleet dd { white-space:nowrap }
+.conversion:has(select) h2 { flex-wrap:wrap }
 .conversion dl { flex:1.2 }
 .conversion dl:has(div:nth-child(4)) { flex:3.5 }
 nav { display:flex; gap:4px; flex-wrap:wrap }

@@ -16,9 +16,14 @@ export type Reading = { time: number; value: number }
 export type Point = {
   id: string; name: string; device: string; unit: string; value: number | null
   quality: 'good' | 'stale' | 'alarm'; time: number
+  gatewayId?: string
   lastValid?: Reading | null; staleReason?: StaleReason | null
 }
+export type DeviceBinding = {
+  deviceId: string; model: string; gatewayId: string; address: string; name: string; ratedKw?: number; dcKwp?: number
+}
 export type Delivery = {
+  channels?: (Delivery & { devices: string[] })[]
   pointTableVersion?: number
   gatewayId: string; mode: 'simulation' | 'ingest'; intervalMs: number; staleMs: number; freshMs?: number
   connected: boolean; sentAt: number | null; frames: number
@@ -30,7 +35,7 @@ export type EnergyFrame = {
 }
 export type Telemetry = {
   scenario: Scenario; timestamp: number; points: Point[]; delivery?: Delivery; source?: string
-  site?: { id: string | null; name: string | null; instanceId: string; projectId: string; release: string }
+  site?: { id: string | null; name: string | null; instanceId: string; projectId: string; release: string; bindings?: DeviceBinding[] }
   energy?: EnergyFrame | null
 }
 

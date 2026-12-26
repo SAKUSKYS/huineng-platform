@@ -308,13 +308,14 @@ try {
   assert.equal(await rows.count(),0)
   auth=undefined
   mock=undefined
-  // Load each project's actual manifest in this test tab without changing any packaged files.
+  // The single-inverter edition supports station automation. The two-channel demo does not.
   for (const [project,ids] of [
     ['power-room',['in1.p','in1.i','in1.u']],
     ['solar-station',['pv1.p','pv1.panel','pv1.irr']],
     ['storage-station',['ess1.soc','ess1.p','ess1.tmax']],
   ]) {
-    const {home,modules,profile:kind}=JSON.parse(await readFile('projects/'+project+'/project.json','utf8'))
+    const path = project === 'solar-station' ? 'tests/fixtures/solar-single.json' : 'projects/'+project+'/project.json'
+    const {home,modules,profile:kind}=JSON.parse(await readFile(path,'utf8'))
     profile={home,modules,profile:kind}
     await page.goto(origin+'/#/automation?tab=station')
     await page.reload()

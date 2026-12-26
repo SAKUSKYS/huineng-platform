@@ -31,6 +31,8 @@ export function readingReason(point: Point, delivery?: Delivery, telemetryError 
   if (telemetryError || point.staleReason === 'requestFailed') return 'requestFailed'
   if (point.staleReason === 'clockSkew') return 'clockSkew'
   if (delivery?.connected === false) return delivery.sentAt == null ? 'waiting' : 'gatewayTimeout'
+  const channel = point.gatewayId && delivery?.channels?.find(item => item.gatewayId === point.gatewayId)
+  if (channel && !channel.connected) return channel.sentAt == null ? 'waiting' : 'gatewayTimeout'
   if (isLivePoint(point)) return null
   const key = point.staleReason
   return key && Object.hasOwn(reasons, key) ? key : 'unknown'
@@ -90,7 +92,10 @@ function pointDeadline(point: Point, freshMs?: number) {
 export function nextDeadline(frame: Telemetry) {
   const link = frame.delivery
   if (!link?.connected || link.sentAt == null || !Number.isFinite(link.staleMs)) return Infinity
-  let deadline = link.sentAt + link.staleMs
+  let deadline = link.channels?.length ? Infinity : link.sentAt + link.staleMs
+  for (const channel of link.channels ?? []) {
+    if (channel.connected && channel.sentAt != null) deadline = Math.min(deadline, channel.sentAt + channel.staleMs)
+  }
   for (const point of frame.points) deadline = Math.min(deadline, pointDeadline(point, link.freshMs))
   return deadline
 }
@@ -98,12 +103,22 @@ export function nextDeadline(frame: Telemetry) {
 export function expireReadings(frame: Telemetry, now: number): Telemetry {
   const link = frame.delivery
   if (!link?.connected || link.sentAt == null) return frame
-  if (now >= link.sentAt + link.staleMs) return invalidateFrame(frame, 'gatewayTimeout')
+  if (!link.channels?.length && now >= link.sentAt + link.staleMs) return invalidateFrame(frame, 'gatewayTimeout')
   if (now < nextDeadline(frame)) return frame
+  const expired = new Set<string>()
+  const channels = link.channels?.map(channel => {
+    if (!channel.connected || channel.sentAt == null || now < channel.sentAt + channel.staleMs) return channel
+    expired.add(channel.gatewayId)
+    return { ...channel, connected: false }
+  })
+  if (channels?.length && channels.every(c => !c.connected)) return invalidateFrame(frame, 'gatewayTimeout')
   return {
     ...frame,
-    points: frame.points.map(point => pointDeadline(point, link.freshMs) > now ? point : {
-      ...point, quality: 'stale', value: null, staleReason: 'sampleExpired', lastValid: lastReading(point),
+    delivery: channels ? { ...link, channels } : link,
+    points: frame.points.map(point => {
+      const offline = point.gatewayId && expired.has(point.gatewayId)
+      if (!offline && pointDeadline(point, link.freshMs) > now) return point
+      return { ...point, quality: 'stale', value: null, staleReason: offline ? 'gatewayTimeout' : 'sampleExpired', lastValid: lastReading(point) }
     }),
   }
 }
@@ -112,7 +127,8 @@ export function expireReadings(frame: Telemetry, now: number): Telemetry {
 export function invalidateFrame(frame: Telemetry, reason: 'requestFailed' | 'gatewayTimeout'): Telemetry {
   return {
     ...frame, energy: null,
-    delivery: frame.delivery && { ...frame.delivery, connected: false },
+    delivery: frame.delivery && { ...frame.delivery, connected: false,
+      ...(frame.delivery.channels && { channels: frame.delivery.channels.map(c => ({ ...c, connected: false })) }) },
     points: frame.points.map(point => ({
       ...point, quality: 'stale', value: null, staleReason: reason, lastValid: lastReading(point),
     })),

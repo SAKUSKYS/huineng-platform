@@ -22,7 +22,7 @@ import { useSolarSite } from './useSolarSite'
 
 defineProps<{ display?: boolean }>()
 const panel = useSolarSite()
-const { usePlant, delivery, plantView } = panel
+const { usePlant, delivery, plantView, inverters } = panel
 const { site, query, demo, synthetic, pending, error, refresh, canRead, localAssets, devices, position } = panel
 const modelSite = computed(() => demoWeatherLocation(site.value?.id ?? renewablesDemoSiteId, position.value))
 const { current: frame, readings, standalone, source } = useEnergyFrames(synthetic, modelSite)
@@ -107,8 +107,8 @@ const bindingLabel = (deviceId: string | null) => deviceId ? deviceNames.value.g
       </div>
     </header>
     <p v-if="!site" class="solar-surface solar-stat-empty" role="status">当前范围没有该站点，请选择可访问的站点。</p>
-    <SolarPlant v-else-if="usePlant && !requested" :key="delivery?.gatewayId" :site="site" :delivery="delivery" :gateway="gateway"
-      :view="display ? undefined : plantView" :display="display" />
+    <SolarPlant v-else-if="usePlant && !requested" :key="delivery?.gatewayId" :site="site" :delivery="delivery" :devices="inverters"
+      :view="plantView" :display="display" />
     <p v-else-if="requested && !selectedName" class="solar-surface solar-stat-empty" role="status">
       {{ pending ? '正在读取逆变器档案…' : error ? '逆变器档案暂时无法读取。' : !canRead ? '当前账号没有逆变器档案查看权限。' : '该站点没有此逆变器档案。' }}
       <button v-if="error" type="button" class="button outline" @click="refresh">重试</button>

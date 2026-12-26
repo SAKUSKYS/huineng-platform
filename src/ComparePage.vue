@@ -6,7 +6,7 @@ import { CircleAlert, RefreshCw, Search } from 'lucide-vue-next'
 import TrendReview from './TrendReview.vue'
 import { trendRanges as ranges, trendUrl } from './trendReview'
 import type { Point } from './model'
-import { isEnergyProject } from './projectProfile'
+import { isEnergyProject, isSolarProject } from './projectProfile'
 import { primaryDevice, primaryPower } from './stationDefaults'
 import { updateRouteQuery } from './navigation'
 import { useMonitorQuery, type HistoryFeed } from './useMonitoringFeed'
@@ -36,7 +36,9 @@ const unit = computed(() => {
 })
 const selected = computed(() => {
   const valid = requested.value.filter(point => point.unit === unit.value).slice(0, 5)
-  const defaults = unit.value === 'kW' ? powerPoints.filter(id => byId.value.get(id)?.unit === unit.value) : []
+  const inverters = isSolarProject && unit.value === 'kW'
+    ? analog.value.filter(p => /^pv\d+\.p$/.test(p.id) && p.unit === unit.value).slice(0, 5).map(p => p.id) : []
+  const defaults = inverters.length > 1 ? inverters : unit.value === 'kW' ? powerPoints.filter(id => byId.value.get(id)?.unit === unit.value) : []
   if (!query.value.has('points') && valid.length === 1) {
     const companion = companionPoints(valid[0]!)[0]
     if (companion) valid.push(companion)

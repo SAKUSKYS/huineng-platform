@@ -5,7 +5,7 @@ import OpsDialog from './OpsDialog.vue'
 import { siteDateTime } from './energyCalendar'
 import type { Point, Telemetry } from './model'
 import { allows } from './permissions'
-import { stationName } from './projectProfile'
+import { isEnergyProject, stationName } from './projectProfile'
 import { readingReason, reasonLabel } from './readingEvidence'
 import { session } from './session'
 import { controlLabel, fetchControls, pendingControl, sendControl, switchList, switchState, SwitchError,
@@ -15,8 +15,8 @@ const props = defineProps<{ points: Point[]; telemetry?: Telemetry; telemetryErr
 const emit = defineEmits<{ refresh: [] }>()
 const { selected, available, writable, open } = useSimulationSwitch()!
 const delivery = computed(() => props.telemetry?.delivery)
-const supported = computed(() => props.enabled && ['live', 'twin', 'model-library', 'device', 'overview'].includes(props.route)
-  && delivery.value?.mode === 'simulation' && allows('devices.view'))
+const supported = computed(() => props.enabled && !isEnergyProject && ['live', 'twin', 'model-library', 'device', 'overview'].includes(props.route)
+  && delivery.value?.mode === 'simulation' && !delivery.value.channels?.length && allows('devices.view'))
 const state = shallowRef<StationControl>()
 const record = shallowRef<ControlRecord>()
 const confirmation = shallowRef<SwitchRequest>()

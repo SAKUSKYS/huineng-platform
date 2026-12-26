@@ -10,7 +10,7 @@ export function canCompare(point: Point, points: Point[]) {
 }
 
 export function pointPrecision(id: string) {
-  return /\.(pf|f|vmin|vmax|soc|q|kva|idc|pdc)$|^(pv1|ess1)\.(p|i[abc]?)$/.test(id) ? 3 : 2
+  return /\.(pf|f|vmin|vmax|soc|q|kva|idc|pdc)$|^(pv\d+|station|ess1)\.(p|i[abc]?)$/.test(id) ? 3 : 2
 }
 
 const regular = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
@@ -22,12 +22,12 @@ export function pointNumber(id: string, value: number, showDecimal = false) {
 }
 
 export function energyHighlights(code: string) {
-  if (code === 'pv1') return ['p', 'irr', 'udc', 'eff']
+  if (/^pv\d+$/.test(code)) return ['p', 'irr', 'udc', 'eff']
   if (code === 'ess1') return ['p', 'soc', 'udc', 'tmax']
 }
 
 export function highlightName(point: Point) {
-  if (point.id === 'pv1.p') return '交流输出功率'
+  if (/^pv\d+\.p$/.test(point.id)) return '交流输出功率'
   if (point.id === 'ess1.p') return '充放电功率'
   return point.name
 }
