@@ -11,19 +11,30 @@ final class StationPolicy {
     static final String LOGIN = SESSION + "/login";
     static final String LOGOUT = SESSION + "/logout";
     static final String PASSWORD = SESSION + "/password";
+    static final String ALARMS = "/api/alarms";
+    static final String ACK = ALARMS + "/acknowledge";
+    static final String NOTE = ALARMS + "/notes";
+    static final String DETAIL = "/api/alarm?id=";
+    static final Pattern ALARM_ID = Pattern.compile("simulation-[0-9]{1,15}");
+
+    static boolean alarmWrite(String path) {
+        return ACK.equals(path) || NOTE.equals(path);
+    }
+
     // Customer point IDs are ASCII device.measure pairs. encodeURIComponent leaves them unchanged.
     private static final Pattern HISTORY = Pattern.compile(
             "/api/history\\?point=([A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)&hours=(?:1|6|24)");
 
     static boolean allowed(String method, String path) {
         if ("GET".equals(method)) {
-            if (SESSION.equals(path) || "/api/telemetry".equals(path) || "/api/alarms".equals(path)) return true;
+            if (SESSION.equals(path) || "/api/telemetry".equals(path) || ALARMS.equals(path)) return true;
             if (path == null) return false;
+            if (path.startsWith(DETAIL)) return ALARM_ID.matcher(path.substring(DETAIL.length())).matches();
             Matcher history = HISTORY.matcher(path);
             return history.matches() && history.end(1) - history.start(1) <= 64;
         }
         return "POST".equals(method)
-                && (LOGIN.equals(path) || LOGOUT.equals(path) || PASSWORD.equals(path));
+                && (LOGIN.equals(path) || LOGOUT.equals(path) || PASSWORD.equals(path) || alarmWrite(path));
     }
 
     static String origin(String value, boolean debug) {

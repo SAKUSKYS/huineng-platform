@@ -549,6 +549,7 @@ function alarmRow(a, keyword) {
   head.append(message,meta)
   const state = el('div','alarm-state')
   state.append(el('strong','level'+a.level,levels[a.level] || '未知'),el('small','',states[stateOf(a)]))
+  if (!a.acknowledgedAt && !sample) meta.append(el('span','ack-pending','待确认'))
   row.append(head,state,icon('next'))
   return row
 }
@@ -627,6 +628,10 @@ $('favorite').onclick = toggleFavorite
 $('close').onclick = closeSheet
 $('detailBack').onclick = detailBack
 $('overlay').onclick = e => { if (e.target === $('overlay')) closeSheet() }
+function localOperator() {
+  return station.debug && !sample && session && session.mode === 'demo' &&
+    /^http:\/\/(?:127\.0\.0\.1|localhost|10\.0\.2\.2):\d+$/.test(origin) && frame().source === 'simulation'
+}
 function source() {
   if (sample) return '离线样例'
   if (frame().source === 'simulation') return '网关上报'

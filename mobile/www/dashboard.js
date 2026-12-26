@@ -345,6 +345,10 @@ function detailPoint(panel,p) {
   mountTrend($('detailTrend'),p,'detail')
 }
 function detailAlarm(panel,a) {
+  // Keep the editor mounted while telemetry and status rows are refreshed.
+  if (!$('alarmFacts')) panel.append(block('alarmFacts'),block('alarmLog'))
+  window.alarmLog.mount($('alarmLog'),a)
+  panel = $('alarmFacts')
   panel.textContent = ''
   if (alarmFeed.error) panel.append(el('p','warn','缓存记录 · '+date(alarmFeed.at,true)))
   panel.append(el('strong','',a.message),fields([
@@ -413,7 +417,7 @@ function profile() {
   const head = el('div','device-head')
   const name = el('div')
   name.append(el('h3','',sample ? '离线样例' : user ? user.name || user.username : '访客'),
-    el('small','',sample ? '本机快照' : user ? user.username : '只读访问'))
+    el('small','',sample ? '本机快照' : user ? user.username : localOperator() ? '本站运维' : '只读访问'))
   head.append(icon('user'),name)
   const group = el('div','group account')
   group.append(head,fields([

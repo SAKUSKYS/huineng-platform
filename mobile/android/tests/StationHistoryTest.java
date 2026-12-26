@@ -85,6 +85,49 @@ public final class StationHistoryTest {
         return data;
     }
 
+    private void alarmChecks() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        AtomicInteger writes = new AtomicInteger();
+        server.createContext("/api/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            String response;
+            if (path.equals(StationPolicy.SESSION)) response = "{\"mode\":\"demo\"}";
+            else if (path.equals("/api/telemetry")) response = "{\"source\":\"simulation\",\"points\":[{\"id\":\"in1.p\"}]}";
+            else if (path.equals(StationPolicy.ALARMS)) response = "{\"events\":[{\"id\":\"simulation-1\"}]}";
+            else {
+                if ("POST".equals(exchange.getRequestMethod())) {
+                    check("operator".equals(exchange.getRequestHeaders().getFirst("X-Role")), "wrong role");
+                    writes.incrementAndGet();
+                }
+                response = "{\"id\":\"simulation-1\",\"records\":[]}";
+            }
+            byte[] out = response.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, out.length);
+            try (OutputStream stream = exchange.getResponseBody()) { stream.write(out); }
+        });
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            JSONObject ack = new JSONObject().put("id", "simulation-1");
+            send(port, 70, StationPolicy.SESSION); expect(70, 200);
+            send(port, 71, StationPolicy.ALARMS); expect(71, 200);
+            send(port, 72, StationPolicy.ACK, ack); expect(72, 403);
+            send(port, 73, "/api/telemetry"); expect(73, 200);
+            check(bridge.setFavorites(FAVORITE), "expected visible points");
+            send(port, 74, StationPolicy.DETAIL + "simulation-1"); expect(74, 200);
+            send(port, 75, StationPolicy.ACK, ack); expect(75, 200);
+            send(port, 76, StationPolicy.NOTE, ack.put("message","检查完成")); expect(76, 200);
+            send(port, 77, StationPolicy.NOTE, ack.put("actor","invalid")); expect(77, 0);
+            send(port, 78, StationPolicy.ACK, new JSONObject().put("id","simulation-2")); expect(78, 403);
+            check(writes.get() == 2 && FAVORITE.equals(bridge.favorites()), "alarm write isolation");
+            bridge.clearSession();
+            send(port, 79, StationPolicy.DETAIL + "simulation-1"); expect(79, 403);
+            saved.clear();
+            System.out.println("Alarm visibility, notes, acknowledgment and session isolation passed.");
+        } finally { server.stop(0); }
+    }
+
     private void sessionChecks() throws Exception {
         // The runner passes one ephemeral fixture via stdin. Never accept account data in argv.
         String input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)).readLine();
@@ -301,6 +344,7 @@ public final class StationHistoryTest {
         StationPolicyTest.main(new String[0]);
         StationHistoryTest test = new StationHistoryTest();
         try {
+            test.alarmChecks();
             test.favoriteChecks();
             test.localChecks();
             if (Arrays.asList(args).contains("--session")) test.sessionChecks();

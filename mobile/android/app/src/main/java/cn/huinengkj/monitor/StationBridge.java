@@ -60,6 +60,10 @@ public final class StationBridge {
         boolean verified;
         String favoritesKey;
         Set<String> visiblePoints;
+        boolean simulation;
+        boolean manageAlarms;
+        long pendingId = -1;
+        final Set<String> alarmIds = new HashSet<>();
 
         Session(String origin) {
             this(origin, null, null, Long.MAX_VALUE);
@@ -221,6 +225,18 @@ public final class StationBridge {
         workers.shutdownNow();
     }
 
+    // Local previews may use the same operator role as the Web client, on these hosts only.
+    private boolean preview(Session s) {
+        return debug && s.cookie == null && s.simulation
+                && s.origin.matches("http://(?:127[.]0[.]0[.]1|localhost|10[.]0[.]2[.]2):[0-9]+");
+    }
+
+    private boolean mayAct(Session s, String path, JSONObject body) {
+        if (!s.verified || s.favoritesKey == null || s.changing || s.pendingId >= 0) return false;
+        return alarmWrite(path) && (s.manageAlarms || preview(s)) && body != null
+                && s.alarmIds.contains(body.optString("id"));
+    }
+
     @JavascriptInterface
     public synchronized void request(String input) {
         if (closed || input == null || input.length() > 16384) return;
@@ -235,7 +251,6 @@ public final class StationBridge {
             String method = req.getString("method");
             if (!allowed(method, path)) throw new IllegalArgumentException();
             String origin = origin(req.getString("origin"), debug);
-            byte[] payload = payload(path, req);
             if (active == null || !origin.equals(active.origin) || active.expires <= SystemClock.elapsedRealtime()) {
                 active = new Session(origin);
             }
@@ -249,7 +264,18 @@ public final class StationBridge {
                 reply(id, 401, error("请先登录。"));
                 return;
             }
-            if (payload != null) {
+            boolean operation = alarmWrite(path);
+            if (operation && !mayAct(previous, path, req.optJSONObject("body"))) {
+                reply(id, 403, error("请核对操作权限和最新记录，或等待当前请求完成。"));
+                return;
+            }
+            if (path.startsWith(DETAIL) && !previous.alarmIds.contains(path.substring(DETAIL.length()))) {
+                reply(id, 403, error("请刷新告警列表。"));
+                return;
+            }
+            byte[] payload = payload(path, req);
+            if (operation) previous.pendingId = id;
+            else if (payload != null) {
                 // Invalidate outstanding reads before sending a mutation. Logout clears even offline.
                 active = logout ? new Session(origin)
                         : new Session(origin, previous.cookie, previous.csrf, previous.expires);
@@ -261,7 +287,8 @@ public final class StationBridge {
             try {
                 workers.execute(() -> exchange(requestId, ticket, previous, path, payload, until));
             } catch (RejectedExecutionException busy) {
-                ticket.changing = false;
+                if (operation) ticket.pendingId = -1;
+                else ticket.changing = false;
                 if (payload != null) Arrays.fill(payload, (byte) 0);
                 fail(id, "请求过多，请稍后重试。");
             }
@@ -278,6 +305,13 @@ public final class StationBridge {
             String second = LOGIN.equals(path) ? "password" : "newPassword";
             if (body.length() != 2 || !(body.get(first) instanceof String)
                     || !(body.get(second) instanceof String)) throw new IllegalArgumentException();
+        } else if (alarmWrite(path)) {
+            boolean note = NOTE.equals(path);
+            if (body.length() != (note ? 2 : 1) || !(body.get("id") instanceof String)
+                    || !ALARM_ID.matcher(body.getString("id")).matches()
+                    || (note && (!(body.get("message") instanceof String)
+                    || body.getString("message").trim().isEmpty()
+                    || body.getString("message").length() > 1000))) throw new IllegalArgumentException();
         } else if (body.length() != 0) {
             throw new IllegalArgumentException();
         } else if (!LOGOUT.equals(path)) {
@@ -306,6 +340,7 @@ public final class StationBridge {
             conn.setRequestProperty("Origin", ticket.origin);
             conn.setRequestProperty("Accept", "application/json");
             conn.setRequestProperty("Cache-Control", "no-store");
+            if (alarmWrite(path) && preview(previous)) conn.setRequestProperty("X-Role", "operator");
             if (previous.cookie != null) conn.setRequestProperty("Cookie", previous.cookie);
             if (payload != null) {
                 if (previous.csrf != null) conn.setRequestProperty("X-CSRF-Token", previous.csrf);
@@ -361,20 +396,41 @@ public final class StationBridge {
                 }
                 if (!logout) {
                     if (status == 401) {
-                        next.favoritesKey = null;
-                        next.visiblePoints = null;
+                        next = new Session(ticket.origin);
                     } else if (rejectedFeed) {
                         next.visiblePoints = null;
+                        next.simulation = false;
                     } else if (status == 200 && path.startsWith(SESSION)) {
                         next.verified = true;
                         next.favoritesKey = favoritesKey(next.origin, data);
+                        next.manageAlarms = false;
+                        next.simulation = false;
+                        next.alarmIds.clear();
+                        JSONObject user = data.optJSONObject("user");
+                        JSONArray permissions = user == null ? null : user.optJSONArray("permissions");
+                        if (next.csrf != null && permissions != null && !user.optBoolean("sso")) {
+                            for (int i = 0; i < permissions.length(); i++) {
+                                if ("alarms.manage".equals(permissions.optString(i))) next.manageAlarms = true;
+                            }
+                        }
                         next.visiblePoints = null;
                     } else if (status == 200 && TELEMETRY.equals(path) && next.favoritesKey != null) {
                         next.visiblePoints = visiblePoints(data.optJSONArray("points"));
+                        next.simulation = next.visiblePoints != null && "simulation".equals(data.optString("source"));
+                    } else if (ALARMS.equals(path)) {
+                        next.alarmIds.clear();
+                        JSONArray alarms = data.optJSONArray("events");
+                        if (status == 200 && next.favoritesKey != null && alarms != null) {
+                            for (int i = 0; i < alarms.length(); i++) {
+                                JSONObject alarm = alarms.optJSONObject(i);
+                                if (alarm != null) next.alarmIds.add(alarm.optString("id"));
+                            }
+                        }
                     }
                     active = next;
                 }
-                ticket.changing = false;
+                if (ticket.pendingId == id && payload != null) ticket.pendingId = -1;
+                if (payload != null && !alarmWrite(path)) ticket.changing = false;
                 reply(id, status, data);
                 return;
             }
@@ -389,7 +445,10 @@ public final class StationBridge {
         } finally {
             if (payload != null) {
                 Arrays.fill(payload, (byte) 0);
-                synchronized (this) { ticket.changing = false; }
+                synchronized (this) {
+                    if (ticket.pendingId == id) ticket.pendingId = -1;
+                    if (!alarmWrite(path)) ticket.changing = false;
+                }
             }
             if (conn != null) conn.disconnect();
         }

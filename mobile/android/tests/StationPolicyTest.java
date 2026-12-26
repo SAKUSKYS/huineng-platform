@@ -28,13 +28,23 @@ public final class StationPolicyTest {
         }
         for (String path : new String[]{"/api/history", "/api/history?hours=1&point=in1.p",
                 "/api/history/?point=in1.p&hours=1", "/api/history?point=in1.p", "/api/telemetry?x=1",
-                "/api/alarms/acknowledge", "/api/session/setup", "/api/session/exchange", "/api/control"}) {
+                "/api/alarm?id=simulation-1&extra=1", "/api/session/setup", "/api/session/exchange", "/api/control"}) {
             expect(false, "GET", path);
             expect(false, "POST", path);
         }
         for (String path : new String[]{"/api/session", "/api/telemetry", "/api/alarms"}) {
             expect(true, "GET", path);
             expect(false, "POST", path);
+        }
+        for (String write : new String[]{"/api/alarms/acknowledge", "/api/alarms/notes"}) {
+            expect(false, "GET", write);
+            expect(true, "POST", write);
+            expect(false, "POST", write + "/");
+        }
+        expect(true, "GET", "/api/alarm?id=simulation-42");
+        expect(false, "POST", "/api/alarm?id=simulation-42");
+        for (String suffix : new String[]{"", "-1", "1&", "../", "1234567891234567"}) {
+            expect(false, "GET", "/api/alarm?id=simulation-" + suffix);
         }
         for (String part : new String[]{"login", "logout", "password"}) {
             expect(true, "POST", "/api/session/" + part);

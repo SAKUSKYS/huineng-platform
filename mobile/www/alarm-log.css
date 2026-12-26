@@ -1,0 +1,14 @@
+.ack-pending { color:var(--alarm); margin-left:8px; white-space:nowrap }
+#alarmLog:not(:empty) { margin-top:6px; border-top:1px solid var(--rule) }
+#alarmLog .section-title { margin:4px 0 }
+.log-actions { display:flex; gap:10px; margin-bottom:12px }
+.log-actions button { flex:1; color:var(--accent); background:var(--field); border-radius:9px }
+.log-actions button:first-child { color:white; background:#1965ce }
+.log-editor textarea { padding:12px; resize:vertical; font:inherit; border:0; width:100%; color:inherit; background:var(--field); border-radius:8px }
+.log-feedback { color:var(--alarm); font-size:13px }
+.log-history small { color:var(--muted); font-size:12px }
+.log-line { padding:10px 0 10px 17px; position:relative; font-size:14px }
+.log-line::before { content:''; width:7px; height:7px; border-radius:50%; background:var(--accent); position:absolute; left:0; top:17px }
+.log-line small { display:block; margin:2px 0 }
+.log-line p { white-space:pre-wrap }
+@media(prefers-reduced-motion:no-preference) { .log-editor:not([hidden]),.log-line:first-child { animation:hn-fade .18s ease-out } }
