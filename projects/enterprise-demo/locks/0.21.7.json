@@ -1,0 +1,9 @@
+{
+  "projectId": "enterprise-demo",
+  "release": "0.21.7",
+  "digest": "1fe4149aee4f48d49b2c564b52dd340880373c8563b67da520603cee7603acf0",
+  "schemaVersion": "1",
+  "managementApi": "v1",
+  "frontendVersion": "0.21.7",
+  "backendVersion": "0.21.5"
+}
