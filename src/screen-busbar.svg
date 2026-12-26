@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 80" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="under" x2="0" y2="1">
+      <stop stop-color="#062045" stop-opacity=".4"/><stop offset=".8" stop-color="#09467a" stop-opacity=".74"/>
+      <stop offset="1" stop-color="#0884b7" stop-opacity=".85"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#1379aa" stop-opacity=".14"/><stop offset=".23" stop-color="#2279c7"/>
+      <stop offset=".43" stop-color="#4ecaff"/><stop offset=".5" stop-color="#d6ffff"/>
+      <stop offset=".57" stop-color="#4ecaff"/><stop offset=".77" stop-color="#2279c7"/><stop offset="1" stop-color="#1379aa" stop-opacity=".14"/>
+    </linearGradient>
+    <radialGradient id="flare"><stop stop-color="#ccffff"/><stop offset=".17" stop-color="#58ebff" stop-opacity=".9"/><stop offset="1" stop-color="#1287ff" stop-opacity="0"/></radialGradient>
+    <g id="wing">
+      <path d="M0 53H295L331 21H446L508 66H582L591 74H800" stroke="#237fd0" stroke-opacity=".62"/>
+      <path d="M0 56H299L335 24H443L506 70H580" stroke="#237fd0" stroke-opacity=".58"/>
+      <path d="M305 56L338 28H417L457 56H358L349 64H0V60H314L320 54" fill="#208bd9" opacity=".12"/>
+      <path d="M345 32H406L441 56H318Z" fill="#4eb1ea" opacity=".15"/>
+      <path d="M414 32L447 56H469L436 32Z" fill="#158de7" opacity=".65"/>
+      <path d="M440 32L473 56" stroke="#52e0ff" stroke-width="3"/>
+      <path d="M420 16H450L514 62H636" stroke="#30bafd" stroke-opacity=".5"/>
+      <path d="M470 20L523 58H549L496 20Z" fill="#279ff0" opacity=".18"/>
+      <path d="M482 20L535 58M493 20L546 58" stroke="#318ece" stroke-width="5" opacity=".45"/>
+      <path d="M331 21H444L462 33M110 53H292L303 43" stroke="#6cdbff" stroke-width="1.5"/>
+      <path d="M275 52L308 23M264 52L297 23M253 52L286 23" stroke="#159bee" opacity=".42" stroke-width="5"/>
+    </g>
+  </defs>
+  <path d="M430 0H1170L1086 62H1010L1000 71H600L590 62H514Z" fill="url(#under)"/>
+  <use href="#wing"/><use href="#wing" transform="translate(1600) scale(-1 1)"/>
+  <path d="M455 0L524 54H584L601 67H999L1016 54H1076L1145 0" stroke="#3cbeff" stroke-opacity=".39"/>
+  <path d="M514 62H590L600 71H1000L1010 62H1086" stroke="url(#edge)" stroke-width="2"/>
+  <ellipse cx="800" cy="71" rx="208" ry="9" fill="url(#flare)"/>
+  <path d="M615 72H985" stroke="url(#edge)" stroke-width="1.5"/>
+</svg>

@@ -3,8 +3,12 @@ import { onBeforeUnmount, ref } from 'vue'
 import { ArrowLeft, Copy, Maximize, Minimize, MonitorPlay } from 'lucide-vue-next'
 import { isSolarProject, project } from './projectProfile'
 import ScreenTitle from './ScreenTitle.vue'
+import ScreenThemeToggle from './ScreenThemeToggle.vue'
+import { useScreenTheme } from './screenTheme'
+import './screen-electric.css'
 defineProps<{display: boolean, fullscreen: boolean}>()
 defineEmits<{toggleFullscreen: []}>()
+const screenTheme = useScreenTheme()
 const status = ref('')
 const link = '#/display'
 let clearMessage:number|undefined
@@ -21,12 +25,13 @@ async function copy() {
 }
 </script>
 <template>
-  <div class="renewable-wall">
+  <div class="renewable-wall" :data-screen-theme="screenTheme">
     <header class="wall-tools">
       <a :href="display ? '#/screen' : '#/' + project.home"><ArrowLeft :size="15"/>{{ display ? '退出值守' : '返回监控' }}</a>
       <ScreenTitle name="汇能智能" :subject="isSolarProject ? '光伏' : '储能'" />
       <nav>
         <a v-if="!display" :href="link"><MonitorPlay :size="15"/>进入值守</a>
+        <ScreenThemeToggle v-model="screenTheme" />
         <button type="button" @click="copy" aria-label="复制值守地址" title="复制值守地址"><Copy :size="15" /></button>
         <button type="button" @click="$emit('toggleFullscreen')" :aria-label="fullscreen ? '退出全屏' : '全屏显示'" :title="fullscreen ? '退出全屏' : '全屏显示'"><component :is="fullscreen ? Minimize : Maximize" :size="15" /></button>
       </nav>

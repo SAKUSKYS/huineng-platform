@@ -54,7 +54,7 @@ html[data-shape="flat"] .workbench .business-page {
   --business-control-radius: 0px;
 }
 
-html[data-shape="flat"] :is(.business-surface, .run-kpis, .run-paper, .ov-panel, .kpi, .detail-metrics article, .diagram-panel) {
+html[data-shape="flat"] :is(.business-surface, .run-kpis, .run-paper, .ov-panel, .kpi, .detail-metrics article, .diagram-panel:not(:where([data-screen-theme="electric"] *))) {
   border: 0;
   border-radius: 0;
   box-shadow: none;
@@ -79,7 +79,7 @@ html[data-shape="flat"] .run-content { --run-reading-font: system-ui, "Segoe UI"
 html[data-shape="flat"] .run-paper > .run-section-head { min-height: 42px; padding: 8px 16px; background: var(--theme-surface-muted); }
 html[data-shape="flat"] .run-kpi .run-value strong { font-size: clamp(25px, 3.4cqi, 36px); }
 
-html[data-shape="flat"] :is(.business-page, .run-overview, .overview-screen, .route-missing, .appearance-dialog) :is(h1, h2, h3),
+html[data-shape="flat"] :is(.business-page, .run-overview, .overview-screen:not(:where([data-screen-theme="electric"])), .route-missing, .appearance-dialog) :is(h1, h2, h3),
 html[data-shape="flat"] .platform-nav :is(.nav-home, .nav-group-links a[aria-current]),
 html[data-shape="flat"] :is(.brand-titles strong, .site-name, .board-reading, .run-value strong, .kpi-info strong, .appearance-trigger) {
   font-weight: 700;

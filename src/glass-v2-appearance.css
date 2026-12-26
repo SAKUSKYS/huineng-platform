@@ -99,7 +99,7 @@
     background-repeat: no-repeat;
   }
 
-  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.topbar, .platform-nav, .run-overview, .overview-screen) {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.topbar, .platform-nav, .run-overview, .overview-screen:not(:where([data-screen-theme="electric"]))) {
     -webkit-backdrop-filter: var(--glass-v2-backdrop);
     backdrop-filter: var(--glass-v2-backdrop);
   }
@@ -117,7 +117,7 @@
 
   :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .run-overview { background: transparent; }
   :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .run-content { --run-border: var(--glass-v2-border); }
-  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.run-kpis, .run-paper, .overview-screen .kpi, .overview-screen .ov-panel) {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.run-kpis, .run-paper, .overview-screen:not(:where([data-screen-theme="electric"])) .kpi, .overview-screen:not(:where([data-screen-theme="electric"])) .ov-panel) {
     background: var(--glass-v2-fill);
     border: 1px solid var(--glass-v2-border);
     border-radius: var(--glass-v2-radius);
@@ -132,7 +132,7 @@
   :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .run-energy-strip .run-section-head h2 { font-size: 16px; font-weight: 650; }
   :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.run-tabs, .run-control, .run-table th) { background: var(--glass-v2-soft); }
 
-  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen:not(:where([data-screen-theme="electric"])) {
     --ov-bg: var(--glass-v2-field);
     --ov-panel: var(--glass-v2-fill);
     --ov-inset: var(--glass-v2-soft);
@@ -147,29 +147,29 @@
     color-scheme: inherit;
     background: transparent;
   }
-  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.screen-title h1, .station-foot b, .kpi.blue strong, .kpi.muted:not([data-alarm-level]) strong) {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen:not(:where([data-screen-theme="electric"])) :is(.screen-title h1, .station-foot b, .kpi.blue strong, .kpi.muted:not([data-alarm-level]) strong) {
     color: var(--theme-text);
   }
-  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.site-label, .updated b, .kpi-info > span, .chart-stat > span, .metric-cell > span, .level-list > div, .alarm-rank-row, .rank-num, .alarm-time) {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen:not(:where([data-screen-theme="electric"])) :is(.site-label, .updated b, .kpi-info > span, .chart-stat > span, .metric-cell > span, .level-list > div, .alarm-rank-row, .rank-num, .alarm-time) {
     color: var(--theme-text-muted);
   }
-  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.metric-cell, .range-picker, .ov-control, .station-icon, .alarm-table th) {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen:not(:where([data-screen-theme="electric"])) :is(.metric-cell, .range-picker, .ov-control, .station-icon, .alarm-table th) {
     background: var(--glass-v2-soft);
     border-color: var(--glass-v2-border);
     color: var(--theme-text-muted);
   }
-  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.range-picker button, .chart-source) { color: var(--theme-text-muted); }
-  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.range-picker button[aria-pressed="true"], .range-picker button:hover, .ov-control:hover) {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen:not(:where([data-screen-theme="electric"])) :is(.range-picker button, .chart-source) { color: var(--theme-text-muted); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen:not(:where([data-screen-theme="electric"])) :is(.range-picker button[aria-pressed="true"], .range-picker button:hover, .ov-control:hover) {
     background: var(--glass-v2-raised);
     color: var(--theme-link);
   }
-  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.screen-control svg, .ov-control svg, .metric-cell > span svg, .chart-stat.current strong, .station-icon svg) {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen:not(:where([data-screen-theme="electric"])) :is(.screen-control svg, .ov-control svg, .metric-cell > span svg, .chart-stat.current strong, .station-icon svg) {
     color: var(--theme-link);
   }
-  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.station-percent strong) { color: var(--theme-success); }
-  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.station-track, .rank-track, .alarm-table tbody tr:hover) { background: var(--glass-v2-soft); }
-  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.alarm-rank-row, .alarm-table th, .alarm-table td, .chart-stat) { border-color: var(--glass-v2-border); }
-  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen .simulation {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen:not(:where([data-screen-theme="electric"])) :is(.station-percent strong) { color: var(--theme-success); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen:not(:where([data-screen-theme="electric"])) :is(.station-track, .rank-track, .alarm-table tbody tr:hover) { background: var(--glass-v2-soft); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen:not(:where([data-screen-theme="electric"])) :is(.alarm-rank-row, .alarm-table th, .alarm-table td, .chart-stat) { border-color: var(--glass-v2-border); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen:not(:where([data-screen-theme="electric"])) .simulation {
     color: var(--theme-warning);
     background: var(--glass-v2-soft);
     border-color: var(--glass-v2-border);

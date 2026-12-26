@@ -11,7 +11,7 @@ defineProps<{ name: string; subject: string }>()
 <style scoped>
 .screen-title { position:relative; justify-self:center; min-width:0; max-width:43cqw; }
 .screen-title::after,.screen-title::before {
-  content:""; position:absolute; top:50%; width:clamp(36px,5.5cqw,112px); height:12px;
+  content:""; pointer-events:none; position:absolute; top:50%; width:clamp(36px,5.5cqw,112px); height:12px;
   transform:translateY(-50%) skew(24deg);
   background:linear-gradient(90deg,transparent,var(--rule,#38749b)) left center / calc(100% - 20px) 1px no-repeat,
     linear-gradient(var(--rule,#38749b) 0 0) right 9px center / 4px 100% no-repeat,

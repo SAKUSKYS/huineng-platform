@@ -24,8 +24,8 @@
   padding:var(--workspace-padding-block,8px) var(--workspace-padding-inline,12px);
   background:var(--ov-bg); color:var(--ov-fg); font-size:var(--small);
 }
-:global(html[data-theme="light"] .overview-screen) { color-scheme:light; }
-:global(html[data-theme="light"] .overview-screen .overview-inner) {
+:global(html[data-theme="light"] .overview-screen:not(:where([data-screen-theme="electric"]))) { color-scheme:light; }
+:global(html[data-theme="light"] .overview-screen:not(:where([data-screen-theme="electric"])) .overview-inner) {
   --ov-bg:#e5f0f8; --ov-panel:#f7fbff; --ov-inset:#e9f4fd; --ov-line:#c2d8e7; --ov-fg:#102f49; --ov-sub:#40627d;
   --blue:#006c9a; --green:#007761; --amber:#9f5703; --red:#bc3944; --idle:#859eb2; --pulse:#00cbfa;
   --halo:#70c9f13b; --light:#69baed21; --rule:#75aacc;

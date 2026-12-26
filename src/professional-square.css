@@ -78,16 +78,16 @@
   :root:is([data-shape="square"], [data-shape="flat"]) .run-circuit .run-section-head { padding: 0; border: 0; background: transparent; }
 }
 
-:root:is([data-shape="square"], [data-shape="flat"]) .overview-screen :is(.ov-control, .simulation, .notice, .kpi, .kpi-icon, .ov-panel, .range-picker, .range-picker button, .station-icon, .station-track, .metric-cell, .rank-track, .rank-track i, .chart-tooltip) {
+:root:is([data-shape="square"], [data-shape="flat"]) .overview-screen:not(:where([data-screen-theme="electric"])) :is(.ov-control, .simulation, .notice, .kpi, .kpi-icon, .ov-panel, .range-picker, .range-picker button, .station-icon, .station-track, .metric-cell, .rank-track, .rank-track i, .chart-tooltip) {
   border-radius: 0;
 }
 
-:root:is([data-shape="square"], [data-shape="flat"]) .overview-screen .panel-head { background: var(--ov-inset); }
-:root:is([data-shape="square"], [data-shape="flat"]) .overview-screen .alarm-table td { height: 34px; }
+:root:is([data-shape="square"], [data-shape="flat"]) .overview-screen:not(:where([data-screen-theme="electric"])) .panel-head { background: var(--ov-inset); }
+:root:is([data-shape="square"], [data-shape="flat"]) .overview-screen:not(:where([data-screen-theme="electric"])) .alarm-table td { height: 34px; }
 
 @container monitor-screen (min-width: 761px) and (max-height: 800px) {
-  :root:is([data-shape="square"], [data-shape="flat"]) .overview-screen .table-scroll { max-height: 164px; }
-  :root:is([data-shape="square"], [data-shape="flat"]) .overview-screen .panel-head { min-height: 38px; }
+  :root:is([data-shape="square"], [data-shape="flat"]) .overview-screen:not(:where([data-screen-theme="electric"])) .table-scroll { max-height: 164px; }
+  :root:is([data-shape="square"], [data-shape="flat"]) .overview-screen:not(:where([data-screen-theme="electric"])) .panel-head { min-height: 38px; }
 }
 
 :root:is([data-shape="square"], [data-shape="flat"]) .drawing-shell :is(.button, .icon-button, .zoom-number, .version-pill, .diagram-panel, .diagram-version, .canvas-banner, .symbol-grid button, .search-field, .point-filters button, .point-row, .layer-row, .binding-choice, .metric-grid div, .property-input, .voltage-field, .coordinate-form label, .binding-card, .object-icon, .inspector-hint, .scenario-chooser, .scenario-chooser button, .alarm-toggle, .alarm-popover, .alarm-row, .toast, .dialog, .issue-list button) {

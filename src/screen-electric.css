@@ -1,0 +1,244 @@
+:root :is(.overview-screen,.renewable-wall)[data-screen-theme="electric"] {
+  --blue:#64e1ff; --ov-sub:#b3cfe5; --panel-stroke:rgba(71,169,240,.27);
+  --wall-rail:linear-gradient(90deg,transparent,#44c1ffad 18%,transparent 21% 79%,#44c1ffad 82%,transparent) center 76% / 100% 1px no-repeat,url('./screen-busbar.svg') center top / 84% 100% no-repeat;
+  color-scheme:dark;
+  background:
+    linear-gradient(to bottom,#00132e98,#02183d55 27%,#011a3b68 52%,#02152d63 67%,#000d2626),
+    url('/grid-valley.webp') right top / 125% 100% no-repeat, #04152c;
+}
+@media (max-width:940px) {
+  :root :is(.overview-screen,.renewable-wall)[data-screen-theme="electric"] { background-position:0 0,69% 0; background-size:100% 100%,max(110%,160vh) 100%; }
+}
+/* The wallpaper belongs to the viewport, so tall boards scroll over a single scene. */
+:root .overview-screen[data-screen-theme="electric"] .overview-inner {
+  --ov-bg:#020c1d; --ov-panel:#071c36; --ov-inset:#10345a; --ov-line:#225176;
+  --ov-fg:#f0f9ff; --ov-sub:#b3cfe5; --blue:#64e1ff; --green:#5fefbe; --pulse:#efffff;
+  --light:#008aff33; --amber:#ffc479; --red:#ff909a; --rule:#3085bb; --idle:#85a6c5;
+  --load-trace:#4fe5ff; --load-fill:#009bfc; --load-area-opacity:.32;
+  --gap:clamp(10px,1.5cqh,20px);
+  --pad:clamp(12px,1.22cqw,25px);
+  --panel-heading:clamp(15px,1.22cqw,26px);
+  --value:clamp(18px,min(1.9cqw,3.04cqh),38px);
+  position:relative; isolation:isolate;
+  padding:0 clamp(10px,1.05cqw,30px) clamp(10px,1.5cqh,25px);
+  background:transparent;
+  backdrop-filter:blur(.85px);
+  color:var(--ov-fg);
+  color-scheme:dark;
+}
+:root [data-screen-theme="electric"] .overview-inner::before {
+  content:""; pointer-events:none; position:absolute; inset:0; z-index:-1;
+  background:radial-gradient(ellipse 37% 10% at 50% 0,#1268c061,transparent),linear-gradient(to bottom,#369fe917 1px, transparent 1px) 0 0/36px 36px, linear-gradient(to right,#369fe917 1px, transparent 1px) 0 0/36px 36px;
+  mask-image:linear-gradient(#000,transparent 25%,transparent 65%,#0008);
+}
+:root [data-screen-theme="electric"] :is(.screen-masthead,.wall-tools) {
+  background:var(--wall-rail);
+  margin:0 0 -.3cqh;
+}
+:root [data-screen-theme="electric"] .screen-head {
+  padding:0 0 clamp(12px,1.5cqh,18px); min-height:clamp(60px,8.4cqh,104px);
+}
+:root [data-screen-theme="electric"] .screen-title {max-width:36cqw}
+:root [data-screen-theme="electric"] .screen-title h1 {
+  letter-spacing:.095em; font-size:clamp(21px,2.04cqw,44px); font-weight:730;
+  text-shadow:0 2px 2px #03234e,0 0 18px #24afffb0;
+}
+:root [data-screen-theme="electric"] .screen-title::before,:root [data-screen-theme="electric"] .screen-title::after {display:none}
+:root [data-screen-theme="electric"] :is(.ov-control,.wall-tools a,.wall-tools button) {
+  color:#d0eaff; background:linear-gradient(#0c3056cd,#09203cab); border:1px solid #4ba5eb63;
+  border-radius:2px; min-height:clamp(30px,3.5cqh,42px); padding-inline:.56em;
+  font-size:clamp(12px,.93cqw,18px);
+}
+:root [data-screen-theme="electric"] :is(.ov-control,.wall-tools a,.wall-tools button):hover { background-color:#175799; border-color:var(--blue) }
+:root [data-screen-theme="electric"] .board>section {
+  border:0; border-radius:0;
+  background:linear-gradient(110deg,#031a37ad,#02173087 70%,#061e3891);
+  box-shadow:inset 0 0 0 1px var(--panel-stroke),inset 0 -1px 19px #1355a322;
+}
+:root [data-screen-theme="electric"] .board>section::after {
+  content:""; position:absolute; inset:0; pointer-events:none; width:auto; height:auto; border:0;
+  background:linear-gradient(90deg,#3ab3ff,#186bba22) bottom left / 15% 2px no-repeat,
+    linear-gradient(to top,#4cc5ff,transparent) bottom left / 2px 1.6em no-repeat,
+    linear-gradient(270deg,#3ab3ff,#186bba22) bottom right / 15% 2px no-repeat,
+    linear-gradient(to top,#4cc5ff,transparent) bottom right / 2px 1.6em no-repeat;
+  opacity:.64;
+}
+:root [data-screen-theme="electric"] .board :is(.panel-head,.panel>h2) {
+  position:relative; min-height:clamp(36px,5.05cqh,62px); border:0; border-radius:0;
+  background:
+    linear-gradient(90deg,#65e1ffcc 0%,#118eedb0 20%,#40a4ff42 63%,#51c5ff21) top left/100% 1px no-repeat,
+    linear-gradient(118deg,#0d67b040 8%,#0b59a532 32%,transparent 32.3%),
+    linear-gradient(105deg,#084989a8,#08356678 42%,#08295036 85%);
+  color:var(--ov-sub);
+}
+:root [data-screen-theme="electric"] :is(.panel-head,.panel>h2)::before {
+  content:""; position:absolute; inset:18% auto 18% 0; width:3px; height:auto;
+  background:linear-gradient(#87faff,#2896ff);
+  box-shadow:0 0 10px #008df9;
+}
+:root [data-screen-theme="electric"] :is(.panel-head h2,.panel>h2) {
+  font-weight:650; letter-spacing:.055em;
+  text-shadow:0 1px 4px #001635,0 0 8px #2fa9ff55;
+}
+:root [data-screen-theme="electric"] :is(.panel-head h2,.panel>h2) svg {color:var(--blue); filter:drop-shadow(0 0 5px #00baff4a)}
+:root [data-screen-theme="electric"] .panel-head h2::after {
+  content:""; transform:skew(-26deg); width:17px; height:.63em; flex:none; margin-left:.19em;
+  background:linear-gradient(90deg,#32b7ffab 0 3px,transparent 3px 6px,#32b7ff70 6px 9px,transparent 9px 12px,#32b7ff3b 12px 15px,transparent 15px);
+}
+:root [data-screen-theme="electric"] .board .flow-panel {background:linear-gradient(180deg,#02275140,#0326522e 19%,#01153733 43%,#0318328a)}
+:root [data-screen-theme="electric"] .flow-panel .feed::before {box-shadow:0 0 8px currentColor}
+:root [data-screen-theme="electric"] .map-scene {
+  isolation:isolate;
+  background:
+    linear-gradient(to bottom,#03255205,transparent 35%,#08264e12 57%,#00133077 100%);
+}
+:root [data-screen-theme="electric"] .map-scene::before {
+  content:""; position:absolute; inset:0; pointer-events:none; z-index:-1;
+  background:
+    radial-gradient(ellipse 53% 48% at 50% 90%,#007bd426,transparent),
+    radial-gradient(ellipse 40% 55% at 50% 37%,#08244947,transparent);
+}
+:root [data-screen-theme="electric"] .wires .ground {color:#56aeed; opacity:.42; mask-image:linear-gradient(transparent 36%,black 85%,#0006)}
+:root [data-screen-theme="electric"] .power-map .wires .flowing .trace {filter:drop-shadow(0 0 3px #018dff)}
+:root [data-screen-theme="electric"] .power-map .wires .channel {stroke:#031834;opacity:.63}
+:root [data-screen-theme="electric"] .wires .flowing .pulse {filter:drop-shadow(0 0 4px #62e7ff)}
+:root [data-screen-theme="electric"] .map-scene .incoming {
+  top:6%; left:2.4%; padding:.24em .66em; text-shadow:0 1px 4px #001229;
+  background:linear-gradient(90deg,#031e3cc2,#041f3973 70%,transparent);
+}
+:root [data-screen-theme="electric"] .map-scene .incoming[aria-pressed=true] {
+  background:linear-gradient(90deg,#052549f2,#072e55ba 58%,transparent);
+  box-shadow:inset 2px 0 #65eaff;
+}
+:root [data-screen-theme="electric"] .incoming b {color:#83f2ff; text-shadow:0 0 12px #10c2ff70}
+:root [data-screen-theme="electric"] .map-scene .contact {
+  top:7%;right:2.5%;padding:.23em .6em;
+  background:#031a36bf;border:1px solid #62e8fc54;color:#cee4ff;
+}
+:root [data-screen-theme="electric"] .map-scene .contact.flowing {color:var(--green);border-color:#5fefbe63}
+:root [data-screen-theme="electric"] .map-scene .substation img,
+:root [data-screen-theme="electric"] .assets svg:not(.inactive) {
+  filter:drop-shadow(0 6px 5px #000c21b0) drop-shadow(0 0 6px #278fee69);
+}
+:root [data-screen-theme="electric"] .map-scene .assets svg.inactive {opacity:1;filter:saturate(.38) brightness(.77) drop-shadow(0 4px 3px #010b16a8)}
+:root [data-screen-theme="electric"] .map-scene .substation:hover img,
+:root [data-screen-theme="electric"] .map-scene .substation[aria-pressed=true] img,
+:root [data-screen-theme="electric"] .assets svg.selected:not(.inactive) {
+  filter:brightness(1.09) drop-shadow(0 6px 5px #021124a6) drop-shadow(0 0 9px #6be6ff8f);
+}
+:root [data-screen-theme="electric"] .branch-labels {background:linear-gradient(#00133062,#031733a6)}
+:root [data-screen-theme="electric"] .branch-labels button {padding-bottom:.45em; border:0}
+:root [data-screen-theme="electric"] .branch-labels button+button {border-image:linear-gradient(transparent,#4a99d77a,transparent) 1; border-left:1px solid}
+:root [data-screen-theme="electric"] .branch-labels button:hover,:root [data-screen-theme="electric"] .branch-labels button[aria-pressed=true] {
+  box-shadow:inset 0 -2px var(--blue);
+  background:linear-gradient(to top,#047fd455,transparent);
+}
+:root [data-screen-theme="electric"] .branch-labels b {font-weight:650;text-shadow:0 0 9px #007afd42}
+
+:root [data-screen-theme="electric"] .board {text-shadow:0 1px 3px #00142ed9}
+:root [data-screen-theme="electric"] .board .station-panel,
+:root [data-screen-theme="electric"] .board .distribution-panel {background:linear-gradient(180deg,#021b388a,#051e3c73)}
+:root [data-screen-theme="electric"] .branch-labels,
+:root [data-screen-theme="electric"] .map-scene .incoming {text-shadow:0 1px 3px #001731,0 0 8px #021733}
+:root [data-screen-theme="electric"] .board .range-picker {background:#02152c95; border-radius:1px;}
+:root [data-screen-theme="electric"] .range-picker button {border-radius:1px;padding:0 .6em;line-height:1.8}
+:root [data-screen-theme="electric"] .range-picker button:hover {background:#0b72a66b; color:white}
+:root [data-screen-theme="electric"] .range-picker button[aria-pressed=true] {color:#c8f6ff; background:linear-gradient(#1d79b851,#149eee82);box-shadow:inset 0 -2px #43cdff}
+:root [data-screen-theme="electric"] .gauge svg,:root [data-screen-theme="electric"] .donut svg {filter:drop-shadow(0 0 6px #00b8ff47)}
+:root [data-screen-theme="electric"] .gauge circle:last-child {stroke-linecap:round}
+:root [data-screen-theme="electric"] .gauge::before,:root [data-screen-theme="electric"] .donut::before {
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle closest-side,#031e4a03 38%, #0b9bfa23 64%,#0e83cd57 65%,transparent 67%);
+}
+:root [data-screen-theme="electric"] .chart-area .trace {filter:drop-shadow(0 0 4px #00c5ff88)}
+:root [data-screen-theme="electric"] .board :is(.phase-bar,.rank-track) {
+  height:6px;background:#4784b047;border-radius:0;mask-image:repeating-linear-gradient(90deg,black 0 6px,transparent 6px 8px);
+}
+:root [data-screen-theme="electric"] .board :is(.phase-bar,.rank-track) i {
+  background:linear-gradient(90deg,color-mix(in srgb,var(--phase,var(--blue)) 45%,#0d4888),var(--phase,var(--blue)));
+}
+:root [data-screen-theme="electric"] .load-chart :is(.gridline, .baseline) {stroke:#6bade14d}
+@container (max-width:1350px) {
+  :root [data-screen-theme="electric"] .screen-title {max-width:40cqw}
+  :root [data-screen-theme="electric"] :is(.ov-control,.wall-tools a,.wall-tools button) {font-size:12px}
+  :root [data-screen-theme="electric"] .screen-head .head-actions {gap:5px}
+  :root [data-screen-theme="electric"] .screen-title h1 {letter-spacing:.045em}
+  :root [data-screen-theme="electric"] .panel-head h2::after {display:none}
+}
+@container (max-width:940px) {
+  :root .overview-screen[data-screen-theme="electric"] .overview-inner {
+    height:auto; backdrop-filter:none; background:#041a3026;
+  }
+  :root [data-screen-theme="electric"] :is(.screen-masthead,.wall-tools) {background-size:100% 1px,96% 100%}
+  :root [data-screen-theme="electric"] .screen-title {max-width:48cqw}
+  :root [data-screen-theme="electric"] .screen-title h1 {font-size:clamp(18px,2.35cqw,22px)}
+  :root [data-screen-theme="electric"] .board .range-picker button {padding-inline:4px}
+}
+@container (max-width:720px) {
+  :root .overview-screen[data-screen-theme="electric"] .overview-inner {
+    padding-inline:8px; --gap:9px;
+  }
+  :root [data-screen-theme="electric"] :is(.screen-masthead,.wall-tools) {background: url(./screen-busbar.svg) no-repeat center top/158% 46px}
+  :root [data-screen-theme="electric"] .screen-title {max-width:100%;padding:.3em 0 .62em;}
+  :root [data-screen-theme="electric"] .screen-head {padding:0;gap:9px;}
+  :root [data-screen-theme="electric"] .screen-title h1 {font-size:clamp(16px,4.9cqw,22px)}
+  :root [data-screen-theme="electric"] .power-map .incoming {padding:.17em .28em;left:1.9%}
+  :root [data-screen-theme="electric"] .power-map .contact {right:2%;padding:.15em .3em}
+}
+
+/* Solar and storage share the distribution palette but keep their own grid. */
+.renewable-wall[data-screen-theme="electric"] .wall-tools {
+  margin-inline:1cqw;
+  min-height:clamp(60px,8.4cqh,104px);
+  padding:0 0 clamp(12px,1.5cqh,18px);
+}
+:root .renewable-wall[data-screen-theme="electric"] .board-space {
+  --cyan:#64e1ff; --line:#418bc056; --muted:#bdd8ef;
+  background:transparent; backdrop-filter:blur(.85px);
+}
+.renewable-wall[data-screen-theme="electric"] .board-space .board {
+  gap:clamp(10px,1.6cqh,20px);
+  padding:clamp(7px,1cqh,16px) clamp(10px,1.05cqw,30px) clamp(10px,1.5cqh,25px);
+}
+.renewable-wall[data-screen-theme="electric"] .board .scene {
+  background:linear-gradient(180deg,#02275140,#05234047 32%,#041d3dba 85%);
+}
+.renewable-wall[data-screen-theme="electric"] .scene .flow-stage {
+  background:radial-gradient(ellipse at 50% 70%,#0e4c8645,transparent 70%);
+}
+.renewable-wall[data-screen-theme="electric"] .scene aside {background:#11497d52}
+.renewable-wall[data-screen-theme="electric"] .board .panel>h2 {
+  color:#effaff; letter-spacing:.02em; flex-wrap:wrap; padding-inline:clamp(12px,1.16cqw,24px);
+}
+.renewable-wall[data-screen-theme="electric"] .panel h2 nav button[aria-pressed=true] {
+  background:#197fbd63; border:1px solid #59beea7d; color:#bef8ff;
+}
+.renewable-wall[data-screen-theme="electric"] .panel .dial svg {filter:drop-shadow(0 0 6px #00b8ff47)}
+.renewable-wall[data-screen-theme="electric"] .board .trend {background-color:#0419345c}
+.renewable-wall[data-screen-theme="electric"] .board .converters {text-shadow:0 1px 4px #03152b}
+.renewable-wall[data-screen-theme="electric"] .pv-wall-device {background:#092544;color:#e7f7ff; border-color:#377bb1}
+:root [data-screen-theme="electric"] .diagram-panel .room-line {background:#02163056}
+
+/* Leave enough room for the centered title in embedded and full-screen views. */
+@container monitor-screen (max-width:1830px) {
+  .overview-screen .screen-head :is(.copy-display,.screen-fullscreen) span {display:none}
+}
+@container monitor-screen (max-width:1150px) and (min-width:721px) {
+  .overview-screen .screen-head .head-actions {gap:4px}
+  .overview-screen .screen-head .ov-control {font-size:12px;padding-inline:5px}
+  .overview-screen .screen-head .screen-title {max-width:35cqw}
+}
+@container wall (max-width:720px) {
+  .renewable-wall[data-screen-theme="electric"] .wall-tools {padding:0 4px; gap:8px}
+  :root .renewable-wall[data-screen-theme="electric"] .board-space {backdrop-filter:none}
+}
+@container (max-width:720px) {
+  :root [data-screen-theme] :is(.screen-head,.wall-tools) :is(a,button) {
+    font-size:12px; min-height:38px; padding-inline:6px;
+  }
+}
+@container (max-width:365px) {
+  :root [data-screen-theme] :is(.screen-head,.wall-tools) :is(a,button) {font-size:11px; padding-inline:4px}
+  :root [data-screen-theme] :is(.screen-head,.wall-tools) a svg {display:none}
+  :root [data-screen-theme] :is(.head-actions,.wall-tools nav) {gap:2px}
+}

@@ -27,9 +27,13 @@ import { isDistributionProject, projectName, stationName } from './projectProfil
 import { roomCabinet, transformerKva } from './distributionRoom'
 import ScreenPowerFlow from './ScreenPowerFlow.vue'
 import ScreenTitle from './ScreenTitle.vue'
+import ScreenThemeToggle from './ScreenThemeToggle.vue'
+import { useScreenTheme } from './screenTheme'
+import './screen-electric.css'
 import DistributionDiagram from './DistributionDiagram.vue'
 
 const props = defineProps<{ delivery?: Delivery; points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean; display?: boolean; screenReturn?: string; fullscreen?: boolean }>()
+const screenTheme = useScreenTheme()
 const vReveal = createWorkspaceReveal()
 const entryVisit = ref(0)
 watch(() => props.screen, () => { entryVisit.value++ })
@@ -641,7 +645,7 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
       </details>
     </div>
   </main>
-  <main v-else class="overview overview-screen" data-route-motion="off" :class="{ 'screen-expanded': fullscreen }">
+  <main v-else class="overview overview-screen" :data-screen-theme="screenTheme" data-route-motion="off" :class="{ 'screen-expanded': fullscreen }">
     <div class="overview-inner">
       <div class="screen-masthead">
         <header class="screen-head">
@@ -650,6 +654,7 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
           <ScreenTitle :name="projectName" subject="配电" />
           <div class="head-actions">
             <a v-if="!display" class="ov-control" :href="displayLink"><Monitor :size="15" />进入值守</a>
+            <ScreenThemeToggle v-model="screenTheme" />
             <button class="ov-control copy-display" type="button" aria-live="polite" :aria-label="copied ? '已复制值守地址' : '复制值守地址'"
               :title="copied ? '已复制值守地址' : '复制值守地址'" @click="copyDisplayAddress">
               <Check v-if="copied" :size="15" /><Copy v-else :size="15" /><span>{{ copied ? '已复制' : '复制值守地址' }}</span>

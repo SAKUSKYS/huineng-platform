@@ -63,9 +63,23 @@ for(const [type,port] of [['solar',18751],['storage',18761]]){
   }
   await page.goto(origin+'/#/screen')
   await page.locator('.board [data-series] path').first().waitFor()
+  const theme = async expected => {
+    const wall = page.locator('.renewable-wall')
+    assert.equal(await wall.getAttribute('data-screen-theme'), expected)
+    assert.equal(await wall.evaluate(el => getComputedStyle(el).backgroundImage.includes('grid-valley.webp')), expected === 'electric')
+  }
+  await theme('electric')
+  await page.getByRole('button',{name:'切换到原版主题'}).click()
+  await theme('classic')
+  await page.reload()
+  await page.locator('.board [data-series] path').first().waitFor()
+  await theme('classic')
+  await page.getByRole('button',{name:'切换到电气主题'}).click()
+  await theme('electric')
   await save('screen')
   await page.getByRole('link',{name:'进入值守',exact:true}).click()
   await page.locator('.board [data-series] path').first().waitFor()
+  await theme('electric')
   await save('display')
   assert.equal(await page.locator('.flow-stage svg').getAttribute('data-direction'),solar?'1':'-1')
   await page.setViewportSize({width:1920,height:1080})

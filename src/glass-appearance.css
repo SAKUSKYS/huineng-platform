@@ -138,14 +138,14 @@
   :root[data-shape="glass"] .run-energy-strip .run-section-head h2 { font-size: 16px; font-weight: 650; }
   :root[data-shape="glass"] .run-circuit > summary { border-radius: var(--glass-radius); }
   :root[data-shape="glass"] :is(.run-control, .run-tabs) { border-radius: var(--shape-component-radius); }
-  :root[data-shape="glass"] .overview-screen {
+  :root[data-shape="glass"] .overview-screen:not(:where([data-screen-theme="electric"])) {
     --ov-bg: var(--theme-bg);
     --ov-panel: var(--glass-fill);
     --ov-line: var(--glass-border);
     background-color: var(--theme-bg);
     background-image: var(--glass-background);
   }
-  :root[data-shape="glass"][data-theme="light"] .overview-screen {
+  :root[data-shape="glass"][data-theme="light"] .overview-screen:not(:where([data-screen-theme="electric"])) {
     --ov-bg: #142735;
     --ov-panel: #223a4c;
     --ov-line: #4a687d;
@@ -169,7 +169,7 @@
     --glass-bar: var(--glass-opaque);
     --glass-shadow: none;
   }
-  :root[data-shape="glass"][data-theme] .overview-screen { background-image: none; }
+  :root[data-shape="glass"][data-theme] .overview-screen:not(:where([data-screen-theme="electric"])) { background-image: none; }
   :root[data-shape="glass"] .platform-nav :is(.nav-home, .nav-settings, .nav-group-links a)[aria-current] { background-image: none; }
 }
 
