@@ -82,8 +82,6 @@
     --theme-warning: #ffd183;
     border-block-end: 2px solid #288f99;
   }
-  html[data-ui="industrial"] .workbench .topbar-toggle { border: 0; background: transparent; }
-  html[data-ui="industrial"] .workbench .topbar-toggle:hover { background: var(--theme-topbar-hover); }
   html[data-ui="industrial"] .brand-titles strong { font-size: 18px; letter-spacing: .06em; }
   html[data-ui="industrial"] .brand-titles small { font-size: 11px; letter-spacing: .03em; }
   html[data-ui="industrial"] .topbar-site svg { color: var(--theme-nav-accent); }

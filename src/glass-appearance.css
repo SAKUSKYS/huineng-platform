@@ -104,7 +104,6 @@
     backdrop-filter: var(--glass-backdrop);
   }
   :root[data-shape="glass"] .topbar { box-shadow: inset 0 1px 0 var(--glass-highlight), 0 3px 14px #0b192924; }
-  :root[data-shape="glass"] .topbar-toggle { border-color: var(--glass-border); }
   :root[data-shape="glass"] .platform-nav { box-shadow: inset -1px 0 var(--glass-highlight); }
   :root[data-shape="glass"] .nav-scroll { padding-inline: 8px; }
   :root[data-shape="glass"] .platform-nav :is(.nav-home, .nav-settings, .nav-group-links a)[aria-current] {

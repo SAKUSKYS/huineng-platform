@@ -9,7 +9,7 @@ import {
   OperationsHandoverPage, SparePartsPage, DeviceTopologyPage, StationMonitoringPage, MeteringPage,
   SettingsPage,
 } from './asyncPages'
-import { Activity, AlignCenterHorizontal, AlignCenterVertical, ArrowLeft, Bell, Building2, Check, ChevronRight, CircleAlert, Copy, Eye, Focus, Hand, Maximize, Menu, Minimize, Minus, Network, PanelLeftClose, PanelLeftOpen, PencilRuler, MousePointer2, Plus, Redo2, RefreshCw, Save, Send, SquareDashedMousePointer, ToggleRight, Trash2, Undo2, X } from 'lucide-vue-next'
+import { Activity, AlignCenterHorizontal, AlignCenterVertical, ArrowLeft, Bell, Building2, Check, ChevronRight, CircleAlert, Copy, Eye, Focus, Hand, IndentDecrease, IndentIncrease, Maximize, Menu, Minimize, Minus, Network, PencilRuler, MousePointer2, Plus, Redo2, RefreshCw, Save, Send, SquareDashedMousePointer, ToggleRight, Trash2, Undo2, X } from 'lucide-vue-next'
 import AccountAccess from './AccountAccess.vue'
 import SimulationSwitchHost from './SimulationSwitchHost.vue'
 import { provideSimulationSwitch } from './simulationSwitch'
@@ -392,8 +392,8 @@ onBeforeUnmount(() => {
         <button ref="navButton" type="button" class="topbar-toggle" :aria-label="navOpen ? '收起导航' : '展开导航'" :title="navOpen ? '收起导航' : '展开导航'" :aria-expanded="navOpen" aria-controls="platform-sidebar" @click="toggleNavigation">
           <X v-if="drawer && navOpen" :size="20" aria-hidden="true" />
           <Menu v-else-if="drawer" :size="20" aria-hidden="true" />
-          <PanelLeftClose v-else-if="navOpen" :size="20" aria-hidden="true" />
-          <PanelLeftOpen v-else :size="20" aria-hidden="true" />
+          <IndentDecrease v-else-if="navOpen" :size="22" aria-hidden="true" />
+          <IndentIncrease v-else :size="22" aria-hidden="true" />
         </button>
       </div>
       <IndustrialReadings v-if="industrial && route !== 'project-hub' && canReadTelemetry() && points.length"

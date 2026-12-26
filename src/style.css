@@ -91,8 +91,12 @@ html[data-shape="round"] .workbench { --workspace-padding-inline: 16px; --worksp
 .topbar { position: relative; z-index: 15; grid-area: 1 / 1 / 2 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-inline: 24px; color: var(--theme-topbar-text); background: var(--theme-topbar-bg); border-bottom: 1px solid var(--theme-topbar-border); }
 .identity, .brand, .design-actions { display: flex; align-items: center; min-width: 0; }
 .identity { flex: 0 0 calc(var(--sidebar-width) - 36px); justify-content: space-between; gap: 16px; }
-.topbar-toggle { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: var(--theme-topbar-muted); background: var(--theme-topbar-hover); border: 1px solid transparent; border-radius: var(--shape-component-radius, 8px); }
-.topbar-toggle:hover { color: var(--theme-topbar-text); background: var(--theme-topbar-hover); }
+.topbar-toggle { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: var(--theme-topbar-muted); background: transparent; border: 0; border-radius: var(--shape-component-radius, 8px); }
+.topbar-toggle:is(:focus-visible, :active) { color: var(--theme-topbar-text); background-color: var(--theme-topbar-hover); }
+.topbar-toggle:focus-visible { outline-offset: -2px; }
+@media (hover: hover) {
+  .topbar-toggle:hover { color: var(--theme-topbar-text); background-color: var(--theme-topbar-hover); }
+}
 .brand { color: var(--theme-topbar-text); white-space: nowrap; }
 .brand-titles { display: grid; gap: 3px; min-width: 0; line-height: 1.15; }
 .brand-titles :is(strong, small) { overflow: hidden; text-overflow: ellipsis; }
@@ -110,7 +114,6 @@ html[data-shape="round"] .workbench { --workspace-padding-inline: 16px; --worksp
 .topbar-health.good { color: var(--theme-success); }
 .topbar-health.alarm { color: var(--theme-warning); }
 .topbar svg { stroke-width: 1.6; }
-html[data-shape="square"] .topbar-toggle { border: 1px solid var(--theme-topbar-border); }
 .navigation-scrim { position: fixed; z-index: 13; inset: var(--topbar-height) 0 0; background: #080b1280; }
 .workbench > .platform-nav.navigation-drawer { position: fixed; z-index: 14; inset: var(--topbar-height) auto 0 0; width: min(272px, 82vw); box-shadow: 12px 0 32px #080b1238; }
 .draft-state, .version-pill { display: inline-flex; align-items: center; gap: 7px; margin-right: 5px; white-space: nowrap; font-size: 11px; }
