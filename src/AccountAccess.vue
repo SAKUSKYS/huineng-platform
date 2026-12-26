@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import './business-page.css'
 import { computed, ref } from 'vue'
-import { ArrowLeft, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-vue-next'
 import { navigateTo, routeHref } from './navigation'
 import { platformTitle, projectName } from './projectProfile'
 import { session, updateSession } from './session'
@@ -53,13 +53,10 @@ async function submit() {
 </script>
 
 <template>
-  <component :is="sectionOnly ? 'div' : 'main'" class="account-access" :class="{ 'business-page': embedded && !sectionOnly, embedded }" :aria-labelledby="sectionOnly ? 'account-access-section' : 'account-access-title'">
-    <header v-if="!embedded" class="access-landscape">
+  <component :is="sectionOnly ? 'div' : 'main'" class="account-access" :class="{ 'business-page': embedded && !sectionOnly, embedded, 'access-entry': !embedded }" :aria-labelledby="sectionOnly ? 'account-access-section' : 'account-access-title'">
+    <header v-if="!embedded" class="access-masthead">
       <span class="access-brand">汇能智能</span>
-      <div class="access-project">
-        <span v-if="projectName !== '汇能智能'">{{ projectName }}</span>
-        <strong>{{ platformTitle }}</strong>
-      </div>
+      <span class="access-platform">{{ platformTitle }}</span>
     </header>
     <header v-if="embedded && !sectionOnly" class="account-access-heading">
       <h1 id="account-access-title">{{ heading }}</h1>
@@ -68,22 +65,23 @@ async function submit() {
       <header class="account-access-panel-header">
         <h2 v-if="embedded" id="account-access-section">{{ mode === 'setup' ? '创建本站管理员' : '修改密码' }}</h2>
         <template v-else>
-          <h1 id="account-access-title">{{ heading }}</h1>
+          <h1 id="account-access-title" :aria-label="heading">{{ mode === 'login' ? '账号登录' : heading }}</h1>
+          <p v-if="projectName !== '汇能智能' && mode === 'login'" class="access-site">{{ projectName }}</p>
         </template>
         <p v-if="mode === 'setup'">{{ standalone ? '在本站创建首个管理员。密码至少 12 位。' : '创建后，本站所有用户都需登录。演示账号仅保存在当前浏览器。' }}</p>
         <p v-else-if="mode === 'login' && session?.mode === 'login' && session.canSetup">首次使用，请先创建本站管理员。</p>
         <p v-else-if="forced">请更新初始密码后继续使用。</p>
         <p v-else-if="mode === 'password'">{{ session?.user?.name }} · {{ session?.user?.username }} · {{ session?.user?.administrator ? '本站管理员' : '成员账号' }}</p>
       </header>
-      <form class="account-access-form" @submit.prevent="submit">
+      <form class="account-access-form" :class="{ 'is-login': mode === 'login' }" @submit.prevent="submit">
         <div class="account-access-fields" :class="{ 'is-setup': mode === 'setup' }">
-          <label v-if="mode !== 'password'" class="account-input">账号
+          <label v-if="mode !== 'password'" class="account-input"><span :class="{ 'sr-only': mode === 'login' }">账号</span>
             <input v-model.trim="username" autocomplete="username" autocapitalize="none" :spellcheck="false" :placeholder="mode === 'login' ? '请输入账号' : undefined" minlength="3" maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,39}" title="以英文字母或数字开头，允许点、下划线和连字符" required />
             <UserRound v-if="mode === 'login'" :size="18" :stroke-width="1.6" aria-hidden="true" />
           </label>
           <label v-if="mode === 'setup'">姓名<input v-model.trim="name" autocomplete="name" maxlength="48" required /></label>
           <div class="password-input">
-            <label for="access-password" class="account-input">{{ mode === 'password' ? '当前密码' : '密码' }}
+            <label for="access-password" class="account-input"><span :class="{ 'sr-only': mode === 'login' }">{{ mode === 'password' ? '当前密码' : '密码' }}</span>
               <input id="access-password" v-model="password" :type="showPassword ? 'text' : 'password'" :placeholder="mode === 'login' ? '请输入密码' : undefined" :autocomplete="mode === 'setup' ? 'new-password' : 'current-password'" :minlength="mode === 'setup' ? 12 : undefined" maxlength="128" required />
               <LockKeyhole v-if="mode === 'login'" :size="18" :stroke-width="1.6" aria-hidden="true" />
             </label>
@@ -100,9 +98,11 @@ async function submit() {
           <a v-if="mode === 'setup'" class="button outline" :href="standalone ? '#/login' : '#/accounts'"><ArrowLeft :size="14" :stroke-width="1.5" aria-hidden="true" />{{ standalone ? '返回登录' : '返回账号管理' }}</a>
           <button v-if="forced" class="button outline" type="button" @click="updateSession('/logout', {}).catch(() => error = '暂时无法退出，请重试。')">退出登录</button>
           <button :disabled="busy" type="submit" class="button primary">{{ busy ? '请稍候…' : mode === 'login' ? '登录' : mode === 'setup' ? '创建管理员' : '保存新密码' }}</button>
-          <a v-if="mode === 'login' && session?.mode === 'demo'" class="button outline" href="#/">进入演示站</a>
         </div>
-        <a v-if="mode === 'login' && session?.canSetup" class="access-setup" href="#/account-setup">{{ session.mode === 'demo' ? '启用本站账号' : '创建本站管理员' }}</a>
+        <div v-if="mode === 'login' && (session?.canSetup || session?.mode === 'demo')" class="access-options">
+          <a v-if="session.canSetup" class="access-setup" href="#/account-setup">{{ session.mode === 'demo' ? '启用本站账号' : '创建本站管理员' }}</a>
+          <a v-if="session.mode === 'demo'" href="#/" class="access-demo">进入演示站<ArrowRight :size="16" :stroke-width="1.75" aria-hidden="true" /></a>
+        </div>
       </form>
     </section>
     <footer v-if="!embedded" class="access-filing">
@@ -131,84 +131,162 @@ async function submit() {
 .account-access-form .account-access-error { color: var(--theme-danger); }
 .account-access-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .embedded .account-access-actions { justify-content: flex-start; padding-block-start: 8px; border-block-start: 1px solid var(--business-rule); }
-.account-access:not(.embedded) {
-  --access-bg: #101b2a;
-  --access-text: #f2f6fc;
-  --access-label: #b0c0d3;
-  --access-border: #41536a;
-  --access-accent: #85baff;
+.account-access.access-entry {
+  --access-ink: #f5f9ff;
+  --access-subtle: #bbccdf;
+  --access-accent: #80c5ff;
+  --access-panel: rgb(10 29 53 / 79%);
+  --access-edge: rgb(190 218 251 / 23%);
+  --access-input: rgb(197 221 255 / 7%);
+  --access-danger: #ffafa3;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(448px, 41vw, 820px);
-  grid-template-rows: 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
   height: 100dvh;
-  background: var(--access-bg);
-  color: var(--access-text);
+  color: var(--access-ink);
+  background:
+    linear-gradient(180deg, rgb(0 12 31 / 40%), transparent 30%, transparent 65%, rgb(0 11 27 / 76%)),
+    url('/access-campus.webp') center 46% / cover no-repeat #09192f;
 }
-html[data-theme="light"] .account-access:not(.embedded) {
-  --access-bg: #fff;
-  --access-text: #132c48;
-  --access-label: #50637a;
-  --access-border: #b7c6d5;
-  --access-accent: #165ebc;
+html[data-theme="light"] .account-access.access-entry {
+  --access-ink: #102943;
+  --access-subtle: #495f77;
+  --access-accent: #095ab4;
+  --access-panel: rgb(247 251 255 / 94%);
+  --access-edge: rgb(95 119 147 / 37%);
+  --access-input: rgb(255 255 255 / 80%);
+  --access-danger: #ae2522;
 }
-.access-landscape {
+.access-masthead {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: clamp(32px, 4vw, 80px) clamp(32px, 5vw, 96px) clamp(56px, 10vh, 124px);
-  background: linear-gradient(180deg, #0d1d3d66, transparent 35%, transparent 52%, #051429a8), url('/glass-v2-wind.jpg') 73% 50% / cover;
-  color: white;
+  align-items: center;
+  gap: 20px;
+  padding: max(env(safe-area-inset-top), clamp(24px, 4.8vh, 64px)) 4.5vw 0;
+  line-height: 1.25;
+  color: #fff;
 }
-.access-brand { font-size: clamp(22px, 1.65vw, 32px); letter-spacing: .06em; font-weight: 700; }
-.access-project { display: grid; gap: 12px; overflow-wrap: anywhere; }
-.access-project span { font-size: clamp(16px, 1.4vw, 26px); }
-.access-project strong { font-size: clamp(32px, 3.2vw, 64px); line-height: 1.25; letter-spacing: .04em; }
-.account-access:not(.embedded) .account-access-panel { width: min(100% - 80px, 376px); place-self: center; padding: 48px 0; }
-.account-access:not(.embedded) h1 { margin: 0; font-size: 30px; font-weight: 650; line-height: 1.35; }
-.account-access:not(.embedded) .account-access-form { margin-top: 36px; gap: 20px; }
-.account-access:not(.embedded) .account-access-fields { gap: 20px; }
-.account-access:not(.embedded) label { gap: 8px; font-size: 14px; font-weight: 500; }
-.account-access:not(.embedded) input {
-  height: 46px;
-  background: transparent;
-  border: 1px solid var(--access-border);
-  border-radius: 5px;
+.access-brand { flex: none; font-size: clamp(25px, 2vw, 32px); font-weight: 700; letter-spacing: .035em; }
+.access-platform {
+  padding-left: 20px;
+  border-left: 1px solid rgb(229 243 255 / 46%);
+  font-size: clamp(17px, 1.25vw, 21px);
+  font-weight: 500;
+  color: #e5f0ff;
+}
+.access-entry .account-access-panel {
+  place-self: center end;
+  width: min(100% - 32px, clamp(408px, 28vw, 460px));
+  margin: 32px clamp(48px, 10vw, 240px) 32px 0;
+  padding: clamp(36px, 2.6vw, 44px);
+  border: 1px solid var(--access-edge);
+  border-radius: 14px;
+  background: var(--access-panel);
+  backdrop-filter: blur(24px);
+  box-shadow: 0 20px 60px rgb(1 11 29 / 28%), inset 0 1px rgb(255 255 255 / 6%);
+}
+.access-entry h1 { margin: 0; font-size: 26px; line-height: 1.4; font-weight: 650; color: inherit; }
+.access-entry .account-access-panel p { color: var(--access-subtle); font-size: 14px; }
+.access-entry .account-access-panel .account-access-error { color: var(--access-danger); }
+.access-entry .account-access-form { margin-top: 24px; gap: 18px; }
+.access-entry .account-access-fields { gap: 16px; }
+.access-entry .account-access-fields label { gap: 6px; font-size: 14px; color: var(--access-subtle); }
+.access-entry .account-access-fields input {
+  padding-inline: 14px;
+  min-height: 44px;
+  border: 1px solid var(--access-edge);
+  border-radius: 6px;
+  background: var(--access-input);
   font-size: 15px;
-  padding: 0 14px;
+  color: var(--access-ink);
+  transition: border-color .16s, box-shadow .16s;
 }
-.account-access:not(.embedded) input::placeholder { color: var(--access-label); opacity: .82; }
-.account-access:not(.embedded) input:focus { outline: 2px solid var(--access-accent); outline-offset: -1px; }
-.account-input, .password-input { position: relative; }
-.account-access .account-input:has(svg) input { padding-inline: 42px; }
-.account-input svg { position: absolute; inset: auto auto 14px 14px; color: var(--access-label); pointer-events: none; }
+.access-entry .account-access-fields input::placeholder { color: var(--access-subtle); }
+.access-entry .account-access-fields input:focus {
+  outline: none;
+  border-color: var(--access-accent);
+  box-shadow: 0 0 0 3px rgb(63 156 255 / 18%);
+}
+.access-entry .is-login { margin-top: 30px; gap: 20px; }
+.is-login .account-input, .is-login .password-input { position: relative; }
+.is-login .sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.access-entry .is-login input { padding-left: 44px; min-height: 48px; }
+.access-entry .is-login .password-input input { padding-right: 48px; }
+.is-login .account-input svg { position: absolute; left: 15px; top: calc(50% - 9px); pointer-events: none; }
+.is-login input:focus + svg { color: var(--access-accent); }
 .reveal-password {
-  position: absolute; inset: auto 1px 1px auto; display: grid; place-items: center;
-  width: 44px; height: 44px; padding: 0; color: var(--access-label); background: none; border: 0;
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 2px 2px 2px auto;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--access-subtle);
+  cursor: pointer;
 }
-.reveal-password:hover { color: var(--access-accent); }
-.password-input input::-ms-reveal { display: none; }
-.account-access:not(.embedded) .account-access-actions { flex-direction: column; align-items: stretch; gap: 12px; margin-top: 8px; }
-.account-access:not(.embedded) .button { height: 46px; border-radius: 5px; font-size: 15px; }
-.account-access:not(.embedded) .button.primary { order: -1; background: #226acc; border-color: #226acc; color: white; }
-.account-access:not(.embedded) .button.primary:hover { background: #175dbd; }
-.account-access:not(.embedded) .button.outline { background: transparent; color: var(--access-text); border-color: var(--access-border); }
-.account-access:not(.embedded) .button.outline:hover { border-color: var(--access-accent); }
-.access-setup { justify-self: center; color: var(--access-accent); font-size: 14px; text-decoration: none; }
-.access-filing { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 24px; padding: 14px 12px max(14px, env(safe-area-inset-bottom)); font-size: 12px; }
-.access-filing a { display: inline-flex; align-items: center; gap: 5px; line-height: 20px; color: var(--access-label); text-decoration: none; }
-.access-setup:hover, .access-filing a:hover { text-decoration: underline; }
-@media (max-width: 800px) {
-  .account-access:not(.embedded) { grid-template-columns: 100%; grid-template-rows: auto 1fr auto; }
-  .access-landscape { min-height: clamp(136px, 24dvh, 224px); padding: 20px 24px; background-position: 74% 49%; }
-  .access-brand { font-size: 18px; }
-  .access-project { gap: 4px; }
-  .access-project span { font-size: 14px; }
-  .access-project strong { font-size: clamp(22px, 5.8vw, 30px); }
-  .account-access:not(.embedded) .account-access-panel { width: min(100% - 48px, 400px); padding: 28px 0; }
-  .account-access:not(.embedded) h1 { font-size: 24px; }
-  .account-access:not(.embedded) .account-access-form { gap: 14px; margin-top: 20px; }
-  .account-access:not(.embedded) .account-access-fields { gap: 14px; }
-  .account-access:not(.embedded) input { font-size: 16px; }
+.reveal-password:hover { color: var(--access-ink); }
+.access-entry .account-access-actions .button { min-height: 44px; border-radius: 6px; padding-inline: 16px; font-size: 15px; }
+.access-entry .is-login .button.primary { width: 100%; margin-top: 6px; min-height: 48px; font-size: 17px; letter-spacing: .18em; text-indent: .18em; }
+.access-entry .button.primary { background: #1469df; color: #fff; border: 1px solid rgb(160 209 255 / 18%); }
+.access-entry .button.primary:hover { background: #1b76eb; }
+.access-entry .button.primary:active { background: #115bc2; }
+.access-entry .button.outline { color: var(--access-ink); border-color: var(--access-edge); background: transparent; }
+.access-entry .button.outline:hover { border-color: var(--access-accent); }
+.access-entry :is(a, button):focus-visible { outline: 2px solid var(--access-accent); outline-offset: 3px; }
+.access-options { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+.access-options a { color: var(--access-subtle); text-decoration: none; font-size: 14px; line-height: 24px; }
+.access-options .access-demo { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--access-accent); font-weight: 500; }
+.access-filing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  padding: 12px 12px max(22px, env(safe-area-inset-bottom));
+  font-size: 12px;
+}
+.access-filing a { display: inline-flex; align-items: center; gap: 5px; line-height: 20px; color: #c4d4e5; text-decoration: none; }
+.access-options a:hover, .access-filing a:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 960px) {
+  .access-entry .account-access-panel { margin-right: 5vw; }
+}
+@media (max-width: 760px) {
+  .account-access.access-entry { background-position: center, 17% center; }
+  .access-masthead { gap: 12px; padding-inline: 6vw; }
+  .access-brand { font-size: 22px; }
+  .access-platform { padding-left: 12px; font-size: 15px; }
+  .access-entry .account-access-panel { justify-self: center; margin: 28px 0; padding: 28px 24px; }
+  .access-entry h1 { font-size: 23px; }
+  .access-entry .account-access-fields input { font-size: 16px; }
+  .access-entry .account-access-form { margin-top: 20px; gap: 16px; }
+  .access-entry .account-access-fields { gap: 12px; }
+  .access-filing { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 360px), (max-height: 560px) {
+  .access-masthead { gap: 10px; padding-top: max(16px, env(safe-area-inset-top)); }
+  .access-brand { font-size: 20px; }
+  .access-platform { padding-left: 10px; font-size: 14px; }
+  .access-entry .account-access-panel { padding: 20px 18px; margin-block: 18px; }
+  .access-entry .account-access-actions .button { padding-inline: 10px; font-size: 14px; }
+  .access-options a { font-size: 13px; }
+}
+@media (min-width: 660px) and (max-height: 500px) {
+  .account-access.access-entry {
+    grid-template-columns: 1fr minmax(340px, min(51vw, 408px));
+    grid-template-rows: 1fr auto;
+    padding-inline: 4vw;
+    gap: 0 16px;
+    background-position: center;
+  }
+  .access-masthead { align-self: start; flex-wrap: wrap; padding: 14px 0; }
+  .access-entry .account-access-panel { grid-area: 1 / 2 / 3; margin: 12px 0; padding: 18px 22px; width: 100%; }
+  .access-entry .account-access-form { margin-top: 14px; gap: 12px; }
+  .access-entry h1 { font-size: 21px; }
+  .access-entry .account-access-fields { gap: 10px; }
+  .access-entry .account-access-fields input, .access-entry .is-login .button.primary { min-height: 44px; margin: 0; }
+  .access-entry form:not(.is-login) .account-access-fields:not(.is-setup) label { grid-template-columns: 64px 1fr; align-items: center; }
+  .access-filing { align-items: flex-start; flex-direction: column; padding: 10px 0 14px; }
 }
 @container account-panel (min-width: 600px) {
   .embedded .account-access-fields.is-setup { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 652px; }
