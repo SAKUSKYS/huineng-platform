@@ -18,12 +18,18 @@ await mkdir(output, { recursive: true })
 async function exercise(width, height, debug) {
   const page = await browser.newPage({ viewport: { width, height }, isMobile: true, hasTouch: true })
   page.setDefaultTimeout(4500)
+  const reduced = width === 320
+  if (reduced) await page.emulateMedia({reducedMotion:'reduce'})
   const requests = []
   let state = 'login'
   const id = selector => page.locator('#' + selector)
   const tab = name => page.locator('nav [data-tab="' + name + '"]').click()
   async function check(name) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name)
+    await page.evaluate(async () => {
+      const finite = document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity)
+      await Promise.all(finite.map(a=>a.finished.catch(()=>{})))
+    })
     await page.screenshot({ path: fileURLToPath(new URL(width + '-' + name + '.png', output)) })
   }
   page.on('pageerror', e => errors.push(e.message))
@@ -197,6 +203,8 @@ async function exercise(width, height, debug) {
     await page.locator('#pointList .point-row').first().click()
     await page.getByRole('dialog').waitFor()
     await id('favorite').click()
+    const motion = await page.locator('#favorite svg').evaluate(node => getComputedStyle(node).animationName)
+    assert.equal(motion,reduced ? 'none' : 'hn-star')
     assert.equal(await id('favorite').getAttribute('aria-pressed'),'true')
     await check('point')
     assert.equal(await page.evaluate(() => window.onHuinengBack()), true)

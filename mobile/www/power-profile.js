@@ -72,7 +72,7 @@ window.powerProfile = (() => {
     if (extra) item.append(el('small','',extra))
     return item
   }
-  function renderData(view,summary) {
+  function renderData(view,summary,refresh) {
     const root = view.body
     root.textContent = ''
     const {energy,mean,high,low,buckets,coverage} = summary
@@ -118,6 +118,12 @@ window.powerProfile = (() => {
       svg.append(bar)
       mark.append(svg)
       chart.append(mark)
+      if (!refresh && b.mean && bar.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        bar.style.transformBox = 'fill-box'
+        bar.style.transformOrigin = b.mean > 0 ? 'center bottom' : 'center top'
+        bar.animate([{transform:'scaleY(.01)'},{transform:'scaleY(1)'}],
+          {duration:380,delay:i*16,easing:'cubic-bezier(.2,.76,.22,1)',fill:'backwards'})
+      }
     }
     const ticks = el('div','lp-axis')
     for (const i of [0,3,6,9,12]) ticks.append(el('span','',date(i === 12 ? summary.to : buckets[i].from).slice(0,5)))
@@ -165,7 +171,7 @@ window.powerProfile = (() => {
       view.body.append(el('p','empty',error || '该时段缺少连续有效采样'))
       return
     }
-    renderData(view,summary)
+    renderData(view,summary,refresh)
   }
 
   function reset() {

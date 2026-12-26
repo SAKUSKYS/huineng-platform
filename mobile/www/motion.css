@@ -1,0 +1,43 @@
+/* Keep section headings stationary. Only mounted controls and user actions animate. */
+nav { position:relative }
+nav button { position:relative; z-index:1 }
+nav button[aria-current]::after {
+  content:""; position:absolute; top:0; left:25%; right:25%; height:2px;
+  border-radius:0 0 2px 2px; background:var(--accent);
+}
+#refresh[disabled] svg { color:var(--accent) }
+@media (prefers-reduced-motion:no-preference) {
+  #content>section:not([hidden]),#activation:not([hidden]),#directory:not([hidden]),
+  #credentials:not([hidden]),#analysis>div:not([hidden]):not(#analysisModes),.ht-inspector:not([hidden]) {
+    animation:hn-fade 180ms ease-out;
+  }
+  #overlay:not([hidden]) { animation:hn-fade 150ms ease-out }
+  #overlay:not([hidden]) #sheet { animation:hn-panel 245ms cubic-bezier(.18,.82,.32,1) }
+  #overlay:not([hidden]) #detail { animation:hn-fade 180ms ease-out }
+  nav button, .hc-periods button, .ht-periods button, #analysisModes button, .lp-periods button,
+  .device-tabs button, #stationModes button, #favorite, #onlyFavorites, .flow-node, .stat-choice {
+    transition:color .16s,background-color .19s,box-shadow .19s,transform .14s;
+  }
+  .shortcut,.key-reading,.pinned-reading,.row,.primary,.choices button,.hp-row {
+    transition:background-color .18s,transform .14s;
+  }
+  .shortcut:active,.key-reading:active,.pinned-reading:active,.row:active,.primary:active,.choices button:active,
+  .flow-node:active,.hp-row:active,.stat-choice:active { transform:scale(.978) }
+  nav button[aria-current] svg { animation:hn-select .25s cubic-bezier(.2,.76,.24,1) }
+  nav button[aria-current]::after { animation:hn-grow .25s ease-out }
+  #favorite[aria-pressed=true] svg,#onlyFavorites[aria-pressed=true] svg { animation:hn-star 310ms ease-out }
+  #alarmStatsToggle svg { transition:transform .22s ease }
+  .flow-track i { transition:flex-grow .52s cubic-bezier(.22,.72,.24,1) }
+  .battery-cells i { transition:background-color .4s ease-out }
+  #refresh[data-manual] svg { animation:hn-spinner .52s ease-in-out }
+  .lp-mark rect { transition:fill .16s }
+  .hp-fill { animation:hn-fill .42s cubic-bezier(.19,.74,.29,1) }
+  .hn-trend .ht-periods button[aria-pressed=true]::before { animation:hn-fade .22s ease-out }
+}
+@keyframes hn-fade { from { opacity:.36 } to { opacity:1 } }
+@keyframes hn-panel { from { opacity:.5; transform:translateY(30px) } to { opacity:1; transform:none } }
+@keyframes hn-select { from { transform:scale(.86) } 65% { transform:scale(1.08) } to { transform:none } }
+@keyframes hn-grow { from { transform:scaleX(.12) } to { transform:none } }
+@keyframes hn-star { from { transform:scale(.76) } 55% { transform:scale(1.26) rotate(9deg) } to { transform:none } }
+@keyframes hn-fill { from { transform:scaleX(0) } }
+@keyframes hn-spinner { to { transform:rotate(360deg) } }

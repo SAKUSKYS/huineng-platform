@@ -51,6 +51,23 @@ function button(cls, text, action) {
   b.onclick = action
   return b
 }
+// Scope chart reveals to the first successful paint or an explicit selection.
+function revealChart(canvas) {
+  if (!canvas.animate || !canvas.clientWidth || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (canvas.reveal) canvas.reveal.cancel()
+  const effect = canvas.animate([
+    {clipPath:'inset(0 94% 0 0)',opacity:.55},
+    {clipPath:'inset(0 0% 0 0)',opacity:1},
+  ],{duration:420,easing:'cubic-bezier(.21,.64,.28,1)'})
+  canvas.reveal = effect
+  const finish = () => {
+    canvas.removeEventListener('pointerdown',cancel)
+    if (canvas.reveal === effect) canvas.reveal = null
+  }
+  const cancel = () => effect.cancel()
+  effect.onfinish = effect.oncancel = finish
+  canvas.addEventListener('pointerdown',cancel)
+}
 function showText(id, text) {
   $(id).hidden = !text
   $(id).textContent = text || ''
@@ -428,7 +445,9 @@ async function refresh() {
   }
 }
 $('interval').onchange = () => { schedule(); render() }
+$('refresh').onanimationend = () => $('refresh').removeAttribute('data-manual')
 $('refresh').onclick = () => {
+  if (!loading && !matchMedia('(prefers-reduced-motion: reduce)').matches) $('refresh').setAttribute('data-manual','')
   if (tab === 'analysis' && !loading) analysisRefresh++
   refresh()
   if (window.monitorTrend && tab === 'overview' && !sample) window.monitorTrend.refresh()

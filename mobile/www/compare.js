@@ -291,6 +291,7 @@ window.monitorCompare = (() => {
     view.canvas.setAttribute('aria-valuemax',end)
     view.canvas.setAttribute('aria-label','近'+view.hours+'小时曲线对比，滑动或用方向键查询')
     draw(view)
+    if (!refresh) revealChart(view.canvas)
   }
 
   function choose(view,primary) {

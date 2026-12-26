@@ -55,6 +55,10 @@ window.alarmStats = (() => {
     const toggle = button('','',() => {
       expanded = !expanded
       details.hidden = !expanded
+      if (expanded && details.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        details.animate([{opacity:.25,height:'0px',overflow:'hidden'},{opacity:1,height:details.scrollHeight+'px',overflow:'hidden'}],
+          {duration:240,easing:'cubic-bezier(.2,.68,.25,1)'})
+      }
       toggle.setAttribute('aria-expanded',String(expanded))
     })
     toggle.id = 'alarmStatsToggle'

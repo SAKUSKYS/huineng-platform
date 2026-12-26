@@ -321,6 +321,7 @@ window.monitorTrend = (() => {
     const {model,error,retry} = result
     if (view.result === result) return
     const selected = view.cursor == null ? null : view.model.rows[view.cursor]
+    const firstPaint = model && !view.model
     view.result = result
     view.model = model
     view.unit.textContent = model ? model.unit : view.options.point.unit || ''
@@ -337,6 +338,7 @@ window.monitorTrend = (() => {
     if (model) view.canvas.setAttribute('aria-valuemax',model.rows.length-1)
     // Rolling windows shift indices. Never silently replace an inspected time with a nearby one.
     select(view,indexOfReading(model,selected))
+    if (firstPaint && typeof revealChart === 'function') revealChart(view.canvas)
   }
 
   async function request(options,hours) {
