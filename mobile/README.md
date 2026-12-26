@@ -1,5 +1,7 @@
 # 汇能智能 Android 客户端
 
+> 本目录保留分仓前的历史版本。最新源码、使用手册与开发记录已移至 [huineng-app](https://github.com/SAKUSKYS/huineng-app)。客户端改动请提交至新仓库的 `dev` 分支。
+
 0.6.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
 
 ## 首次使用

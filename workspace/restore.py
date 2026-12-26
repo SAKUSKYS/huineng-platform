@@ -1,4 +1,4 @@
-"""只读组装六个同级源码仓库，创建独立的汇能智能开发目录。"""
+"""只读组装六仓源码，可选用独立安卓仓，创建新的汇能智能开发目录。"""
 
 import argparse
 from fnmatch import fnmatchcase
@@ -12,11 +12,12 @@ REPOS = ("platform", "ops", "edge", "models", "docs", "site")
 DEFAULT_SOURCE = Path(__file__).resolve().parents[2]
 PLATFORM = Path("汇能智能")
 LAUNCHERS = ("启动汇能智能.bat", "查看官网留言.bat")
+APP_LAUNCHERS = (Path("打开安卓客户端.bat"), Path("连接安卓平板.bat"))
 SKIP_DIRS = {
     ".git", ".github", ".runtime", ".qa", ".cache", ".vite", ".venv", "venv",
     ".pytest_cache", ".mypy_cache", ".ruff_cache", "__pycache__", "node_modules",
     "data", "dist", "build", "release", "releases", "output", "tmp", "coverage",
-    "playwright-report", "test-results", "secrets", ".idea", ".vscode",
+    "playwright-report", "test-results", "secrets", ".idea", ".vscode", ".gradle",
 }
 SKIP_FILES = (
     ".git", ".gitattributes", ".gitmodules", ".ds_store", "thumbs.db", ".env", ".env.*",
@@ -24,6 +25,7 @@ SKIP_FILES = (
     "*.sqlite*", "*.db", "*.db-*", "*.log", "*.log.*", "*.py[cod]", "*.tsbuildinfo",
     "*.bak", "*.tmp", "*.pid", "*.blend[0-9]*", "*.zip", "*.7z", "*.tar*", ".coverage*",
     "credentials*.json", "*secret*.json", ".huineng-instance.*",
+    "local.properties", "*.apk", "*.aab", "*.jks", "*.keystore", "*.dpapi",
 )
 
 
@@ -65,7 +67,7 @@ def sources(repo, allow_plain):
             yield rel
 
 
-def destinations(name, rel):
+def destinations(name, rel, with_app=False):
     if any(part.casefold() in SKIP_DIRS for part in rel.parts[:-1]):
         return
     leaf = rel.name.casefold()
@@ -84,6 +86,13 @@ def destinations(name, rel):
         if name not in ("platform", "site"):
             return
 
+    # 安卓目录整体切换来源。独立仓的根级依赖清单等不能覆盖平台文件。
+    app_file = rel.parts[0] == "mobile" or rel in APP_LAUNCHERS
+    if name == "app" and not app_file:
+        return
+    if with_app and name == "platform" and app_file:
+        return
+
     if name == "platform" and rel.parts[0] == "workspace":
         if rel.parent == Path("workspace") and rel.name in LAUNCHERS:
             yield Path(rel.name)
@@ -95,13 +104,14 @@ def destinations(name, rel):
         yield PLATFORM / rel
 
 
-def plan_copy(root, allow_plain):
+def plan_copy(root, allow_plain, with_app=False):
     plan = {}
-    for name in REPOS:
+    repos = (*REPOS, "app") if with_app else REPOS
+    for name in repos:
         repo = root / f"huineng-{name}"
         before = len(plan)
         for rel in sources(repo, allow_plain):
-            targets = tuple(destinations(name, rel))
+            targets = tuple(destinations(name, rel, with_app))
             if not targets:
                 continue
             src = repo / rel
@@ -114,24 +124,27 @@ def plan_copy(root, allow_plain):
         if len(plan) == before:
             raise ValueError(f"没有可还原的文件：{repo}")
     template = PLATFORM / "deploy/demo.example.json"
-    for required in (template, *map(Path, LAUNCHERS)):
+    required_files = [template, *map(Path, LAUNCHERS)]
+    if with_app:
+        required_files.extend(PLATFORM / rel for rel in (Path("mobile/www/index.html"), *APP_LAUNCHERS))
+    for required in required_files:
         if required not in plan:
             raise ValueError(f"缺少还原所需文件：{required}")
     plan[PLATFORM / "deploy/local.json"] = plan[template]
     return plan
 
 
-def restore(root, output, allow_plain):
+def restore(root, output, allow_plain, with_app=False):
     root = root.expanduser().resolve(strict=True)
     output = output.expanduser()
     if os.path.lexists(output):
         raise ValueError(f"目标已存在，请指定新目录：{output}")
     output = output.resolve()
     if output.is_relative_to(root) or root.is_relative_to(output):
-        raise ValueError("目标目录与六仓源码目录不能互相嵌套")
+        raise ValueError("目标目录与源码目录不能互相嵌套")
     if any((parent / PLATFORM / "platform_stack.py").is_file() for parent in output.parents):
         raise ValueError("请在已有开发工作目录之外选择新目录")
-    plan = plan_copy(root, allow_plain)
+    plan = plan_copy(root, allow_plain, with_app)
     output.mkdir(parents=True, exist_ok=False)
     for rel, src in plan.items():
         dest = output / rel
@@ -145,11 +158,12 @@ def restore(root, output, allow_plain):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="尚不存在的目标目录")
-    parser.add_argument("--source-dir", type=Path, default=DEFAULT_SOURCE, help="六仓共同父目录")
+    parser.add_argument("--source-dir", type=Path, default=DEFAULT_SOURCE, help="源码仓库的共同父目录")
+    parser.add_argument("--with-app", action="store_true", help="从同级 huineng-app 取安卓源码和启动脚本")
     parser.add_argument("--allow-plain", action="store_true", help="允许无 .git 的干净源码目录")
     args = parser.parse_args()
     try:
-        restore(args.source_dir, args.output, args.allow_plain)
+        restore(args.source_dir, args.output, args.allow_plain, with_app=args.with_app)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"还原失败：{exc}\n")
 

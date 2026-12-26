@@ -2,6 +2,8 @@
 
 请准备 Git 和 Python 3.12 或更高版本。已有同一批次的六仓源码时，可直接跳到[已有源码时](#已有源码时)。
 
+复现已发布的六仓快照时，按下方标签步骤操作。开发联调可另选[独立安卓仓](#使用独立安卓仓)，默认组装不会读取它。
+
 ## 按标签取回六仓
 
 在现有开发目录之外选一个位置，确保 `sources` 和 `restored` 两个目录都不存在。根据提示输入六仓已发布的同一标签。标签用于标识一批源码，各软件版本仍以自己的清单为准。
@@ -35,6 +37,22 @@ for part in platform ops edge models docs site; do
 done
 python3 -B -X utf8 sources/huineng-platform/workspace/restore.py restored
 ```
+
+## 使用独立安卓仓
+
+在六仓开发源码旁检出 [huineng-app](https://github.com/SAKUSKYS/huineng-app)，使用支持 `--with-app` 的平台开发分支脚本。例如，已有 `sources/huineng-platform` 等六个兼容的开发分支目录时，在 `sources` 的上一级运行以下命令。macOS 和 Linux 可将 `python` 换成 `python3`。
+
+```sh
+git clone --branch dev --single-branch https://github.com/SAKUSKYS/huineng-app.git sources/huineng-app
+python -B -X utf8 sources/huineng-platform/workspace/restore.py --with-app restored-app
+```
+
+已有同级 `huineng-app` 时只需运行第二条命令。请为每次组装选择新目录。上例中安卓仓提供以下内容。
+
+- `restored-app/汇能智能/mobile/` 下的全部安卓源码，以及 `汇能智能/` 下的 `打开安卓客户端.bat`、`连接安卓平板.bat`。脚本会跳过平台仓的整份安卓目录和这两个脚本。
+- `restored-app/汇能智能/许可文件/huineng-app/` 下的随附许可和声明。平台根目录仍使用平台的许可及依赖清单。
+
+如果指定了 `--with-app`，但缺少独立仓、`mobile/www/index.html` 或任一安卓启动脚本，组装会在创建目标目录前停止。省略该选项时，安卓内容完全按平台仓当前版本还原。复现旧六仓标签无需另取安卓仓。
 
 ## 还原结果
 

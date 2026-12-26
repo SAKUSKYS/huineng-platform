@@ -1,4 +1,4 @@
-"""在临时六仓副本中验证许可文件的组装。"""
+"""在临时源码副本中验证许可文件和安卓客户端的组装。"""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -84,6 +84,52 @@ class RestoreTests(unittest.TestCase):
         self.write("edge", "LICENSE")
         with self.assertRaisesRegex(ValueError, "路径冲突"):
             restore.restore(self.root, self.output, allow_plain=True)
+        self.assertFalse(self.output.exists())
+
+    def test_six_repo_restore_ignores_sibling_app(self):
+        for rel in ("mobile/www/index.html", "打开安卓客户端.bat", "连接安卓平板.bat"):
+            self.write("platform", rel)
+            self.write("app", rel)
+        self.write("app", "LICENSE")
+        self.write("app", "mobile/www/app-only.js")
+        restore.restore(self.root, self.output, allow_plain=True)
+        for rel in ("mobile/www/index.html", "打开安卓客户端.bat", "连接安卓平板.bat"):
+            self.assertEqual((self.platform / rel).read_text(encoding="utf-8"), f"platform 的 {rel}")
+        self.assertFalse((self.platform / "mobile/www/app-only.js").exists())
+        self.assertFalse((self.platform / "许可文件/huineng-app").exists())
+
+    def test_app_replaces_whole_mobile_tree_and_launchers(self):
+        files = ("mobile/www/index.html", "打开安卓客户端.bat", "连接安卓平板.bat")
+        for rel in (*files, "package.json", "LICENSE"):
+            self.write("platform", rel)
+            self.write("app", rel)
+        self.write("platform", "mobile/www/legacy.js")
+        self.write("app", "mobile/android/licenses/THIRD_PARTY_NOTICES.md")
+        self.write("app", "LICENSES/HSL-NC-1.0.md")
+        excluded = ("package-lock.json", "src/model.ts", "mobile/android/.gradle/cache",
+                    "mobile/android/local.properties", "mobile/test.apk", "mobile/test.keystore")
+        for rel in excluded:
+            self.write("app", rel)
+        restore.restore(self.root, self.output, allow_plain=True, with_app=True)
+        for rel in (*files, "mobile/android/licenses/THIRD_PARTY_NOTICES.md"):
+            self.assertEqual((self.platform / rel).read_text(encoding="utf-8"), f"app 的 {rel}")
+        for rel in ("package.json", "LICENSE"):
+            self.assertEqual((self.platform / rel).read_text(encoding="utf-8"), f"platform 的 {rel}")
+        for rel in ("LICENSE", "LICENSES/HSL-NC-1.0.md"):
+            path = self.platform / "许可文件/huineng-app" / rel
+            self.assertEqual(path.read_text(encoding="utf-8"), f"app 的 {rel}")
+        for rel in (*excluded, "mobile/www/legacy.js"):
+            self.assertFalse((self.platform / rel).exists(), rel)
+
+    def test_requested_app_cannot_fall_back_to_platform(self):
+        self.write("platform", "连接安卓平板.bat")
+        with self.assertRaisesRegex(ValueError, "huineng-app"):
+            restore.restore(self.root, self.output, allow_plain=True, with_app=True)
+        self.assertFalse(self.output.exists())
+        self.write("app", "mobile/www/index.html")
+        self.write("app", "打开安卓客户端.bat")
+        with self.assertRaisesRegex(ValueError, "连接安卓平板"):
+            restore.restore(self.root, self.output, allow_plain=True, with_app=True)
         self.assertFalse(self.output.exists())
 
 

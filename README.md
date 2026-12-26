@@ -6,17 +6,18 @@
 
 [平台架构与运行核验](https://github.com/SAKUSKYS/huineng-docs/blob/dev-20261226.4/docs/平台架构与运行核验-20261226.md) · [可选控制中心部署清单](deploy/control.example.json)
 
-[Android 客户端与站点码](mobile/README.md) · [开发日志](https://github.com/SAKUSKYS/huineng-docs/blob/dev/docs/开发日志.md)
+[Android 手机与平板客户端](https://github.com/SAKUSKYS/huineng-app) · [客户端与站点码](https://github.com/SAKUSKYS/huineng-app/blob/dev/mobile/README.md) · [开发日志](https://github.com/SAKUSKYS/huineng-docs/blob/dev/docs/开发日志.md)
 
 ## 从分仓源码还原
 
 **公开开发快照 `dev-20261226.4`**　[下载及还原步骤](https://github.com/SAKUSKYS/huineng-platform/blob/dev-20261226.4/workspace/README.md) · [组装脚本](https://github.com/SAKUSKYS/huineng-platform/blob/dev-20261226.4/workspace/restore.py)
 
-完整开发目录由同一标签下的六个仓库组装。综合平台保留客户站前后端、四个示例项目、部署工具、自动化测试与内嵌官网。请先组装再运行下方的开发命令。
+原有六仓快照仍按相同标签还原。联调新版客户端时，另取移动端仓库并按[独立安卓仓组装说明](workspace/README.md#使用独立安卓仓)执行。综合平台保留客户站前后端、四个示例项目、部署工具、自动化测试与内嵌官网。请先组装再运行下方的开发命令。
 
 | 仓库 | 内容 |
 | --- | --- |
 | [huineng-platform](https://github.com/SAKUSKYS/huineng-platform) | 本仓库，平台主项目与还原入口 |
+| [huineng-app](https://github.com/SAKUSKYS/huineng-app) | Android 手机及平板客户端，使用独立构建和版本管理 |
 | [huineng-ops](https://github.com/SAKUSKYS/huineng-ops) | 服务方主平台、可选控制中心、节点监测 |
 | [huineng-edge](https://github.com/SAKUSKYS/huineng-edge) | 现场采集、仿真网关、离线存储与恢复补传 |
 | [huineng-models](https://github.com/SAKUSKYS/huineng-models) | 三维看板、模型预览和 Blender 源文件 |
