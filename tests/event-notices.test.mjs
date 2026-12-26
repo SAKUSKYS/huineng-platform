@@ -13,7 +13,7 @@ function session() {
   return { getItem: key => entries.get(key), setItem: (key, value) => entries.set(key, value) }
 }
 
-test('first sync leaves history silent and summarizes active alarms only once per tab', () => {
+test('first sync leaves history silent and shows each active alarm once, most urgent first', () => {
   const storage = session()
   const historical = event('past', { start: now - 20_000, end: now - 10_000 })
   const normal = event('active-a', { level: 1 })
@@ -24,11 +24,10 @@ test('first sync leaves history silent and summarizes active alarms only once pe
 
   const newStorage = session()
   const newTab = createEventNoticeTracker(newStorage)
-  const [summary] = newTab.observeAlarms(alarms, now)
-  assert.equal(summary.kind, 'initial')
-  assert.equal(summary.level, 3)
-  assert.match(summary.title, /2 条/)
-  assert.match(summary.message, /进线回路/)
+  const opened = newTab.observeAlarms(alarms, now)
+  assert.deepEqual(opened.map(item => [item.kind, item.alarmId, item.level]), [
+    ['alarm', urgent.id, 3], ['alarm', normal.id, 1],
+  ])
   assert.deepEqual(newTab.observeAlarms(alarms, now + 500), [])
   assert.deepEqual(createEventNoticeTracker(newStorage).observeAlarms(alarms, now + 1_000), [])
 })

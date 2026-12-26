@@ -3,7 +3,7 @@ import type { PopupDisplay } from './popupPreferences'
 
 export type EventNotice = {
   id: string
-  kind: 'alarm' | 'recovery' | 'communication-lost' | 'communication-restored' | 'initial' | 'automation'
+  kind: 'alarm' | 'recovery' | 'communication-lost' | 'communication-restored' | 'automation'
   title: string
   message: string
   level: AlarmLevel
@@ -63,16 +63,6 @@ function alarmNotice(id: string, event: AlarmEvent, pointName?: string): EventNo
   return { ...identity, kind: restored ? 'recovery' : 'alarm', title: event.device, message }
 }
 
-function initialNotice(events: AlarmEvent[], time: number): EventNotice {
-  const mostSevere = events.reduce((left, right) => left.level >= right.level ? left : right)
-  const detail = `${mostSevere.device} · ${mostSevere.message}`
-  return {
-    id: 'initial-alarms', kind: 'initial', title: `首次同步发现 ${events.length} 条未恢复告警`,
-    message: events.length > 1 ? `${detail}等告警` : detail,
-    level: mostSevere.level, time,
-  }
-}
-
 export function createEventNoticeTracker(storage?: SessionStorage) {
   const saved = restore(storage)
   let requestedAt = saved.requestedAt
@@ -89,7 +79,6 @@ export function createEventNoticeTracker(storage?: SessionStorage) {
 
   function observeAlarms(events: AlarmEvent[], time: number, pointName?: (id: string) => string | undefined): EventNotice[] {
     const notices: EventNotice[] = []
-    const active: AlarmEvent[] = []
     for (const event of events) {
       const id = `alarm:${event.id}:${event.start}`
       const previousEnd = alarmEnds.get(id)
@@ -98,14 +87,12 @@ export function createEventNoticeTracker(storage?: SessionStorage) {
       // Remember the closure even across stale polls and reloads. An operator
       // stopping a rule is not a measured recovery and should stay silent.
       if (event.end != null && event.closedManually) continue
-      if (requestedAt === null) {
-        if (event.end === null) active.push(event)
-      } else if (previousEnd === null || event.end === null || event.end >= requestedAt) {
+      if (event.end === null || previousEnd === null || (requestedAt !== null && event.end >= requestedAt)) {
         // A completed event can first appear between two successful polls.
         notices.push(alarmNotice(id, event, event.pointId ? pointName?.(event.pointId) ?? event.pointId : undefined))
       }
     }
-    if (active.length) notices.push(initialNotice(active, time))
+    if (requestedAt === null) notices.sort((a, b) => b.level - a.level || b.time - a.time)
     requestedAt = time
     for (const [id, end] of alarmEnds) {
       if (end !== null && end < time - alarmRetention) alarmEnds.delete(id)

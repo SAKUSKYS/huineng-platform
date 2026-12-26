@@ -37,6 +37,10 @@
 .notification-form-footer p { margin-inline-end: auto; }
 .notification-preview { display: flex; flex-wrap: wrap; gap: 6px; }
 .notification-preview i { width: 8px; height: 8px; border-radius: 50%; background: var(--alarm-level-indicator); }
+@media (max-width: 640px) {
+  .notification-preview { grid-row: 1; }
+  .notification-preview .button { flex: 1; padding-inline: 4px; }
+}
 .notification-panel .button { gap: 6px; font-size: 13px; }
 .notification-popup-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; max-width: 460px; padding-block: 8px; }
 .notification-popup-controls label { display: grid; gap: 4px; min-width: 0; font-size: 13px; }
