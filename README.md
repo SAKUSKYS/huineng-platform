@@ -4,6 +4,8 @@
 
 自有代码及资料按 HSL-NC 1.0 授权个人学习、非商业研究和本地修改。商业使用、对外分发及生产部署须另行取得授权。第三方内容适用原许可。
 
+> HSL 1.1 预备修订：[新版非商业条款](LICENSES/HSL-NC-1.1.md) · [新版商业条款](LICENSES/HSL-Commercial-1.1.md) · [发布切换说明](LICENSES/HSL-1.1-ADOPTION.md) · [贡献指南](CONTRIBUTING.md)。尚未正式生效，当前授权不变。商业许可请通过项目官方联系渠道申请，也可在 Issues 发起不含敏感材料的联系请求。
+
 [平台架构与运行核验](https://github.com/SAKUSKYS/huineng-docs/blob/dev-20261226.4/docs/平台架构与运行核验-20261226.md) · [可选控制中心部署清单](deploy/control.example.json)
 
 ## 从分仓源码还原
