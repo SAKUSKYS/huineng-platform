@@ -1499,7 +1499,7 @@ async function testNavigationAndAppearance(browser, url) {
     await navigate(page, '设置')
     await appearance.getByRole('radio', { name: '浅色', exact: true }).check()
     await appearance.getByRole('radio', { name: '直角', exact: true }).check()
-    assert.equal(await appearance.locator('.appearance-shapes .appearance-choice').count(), 7)
+    assert.equal(await appearance.locator('.appearance-shapes .appearance-choice').count(), 8)
     await screenshot(page, 'theme-shape-settings-light-390.png')
     await page.goBack()
     await heading(page, '曲线对比').waitFor()

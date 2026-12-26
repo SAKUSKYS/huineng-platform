@@ -19,5 +19,6 @@ import '../../../src/glass-v2-appearance.css'
 import '../../../src/glass-v2-business.css'
 import '../../../src/glass-v2-controls.css'
 import '../../../src/glass-v3-appearance.css'
+import '../../../src/electric-appearance.css'
 
 createApp(App).directive('motion-page', pageMotion).use(SearchableSelects).mount('#app')

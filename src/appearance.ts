@@ -10,7 +10,7 @@ export const palettes = [
 export type Appearance = {
   mode: 'light' | 'dark' | 'system'
   accent: typeof palettes[number]['value']
-  shape: 'square' | 'round' | 'flat' | 'industrial' | 'glass' | GlassWallpaperShape
+  shape: 'square' | 'round' | 'flat' | 'industrial' | 'electric-v1' | 'glass' | GlassWallpaperShape
   motion: 'system' | 'reduce'
   glassFrost: 'low' | 'balanced' | 'high'
   glassOpacity: 'clear' | 'balanced' | 'solid'

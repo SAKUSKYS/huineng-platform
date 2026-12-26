@@ -1,0 +1,206 @@
+/* 电气 V1 · one station backdrop, with opaque controls and floating layers. */
+@media screen {
+  :root[data-shape="electric-v1"] {
+    --shape-component-radius: 2px;
+    --shape-panel-radius: 0px;
+    --theme-bg: #071b35;
+    --theme-surface: #092443;
+    --theme-surface-muted: #10355a;
+    --theme-surface-raised: #103253;
+    --theme-row: #0e2e50;
+    --theme-border: #275076;
+    --theme-panel-border: #306491;
+    --theme-input-border: #41709a;
+    --theme-text: #eef9ff;
+    --theme-text-muted: #b7d4ec;
+    --theme-text-subtle: #96bbd9;
+    --theme-link: #68e1ff;
+    --theme-detail-link: #78d6ff;
+    --theme-detail-link-hover: #c8f7ff;
+    --theme-accent: #61dbff;
+    --theme-on-accent: #032445;
+    --theme-accent-soft: #125081;
+    --theme-accent-border: #328ec5;
+    --theme-chart-primary: #53e0ff;
+    --theme-chart-blue: #61bcff;
+    --theme-chart-grid: #325f84;
+    --theme-chart-axis: #b0cee8;
+    --theme-chart-2: #5ce8bb;
+    --theme-chart-3: #ffca75;
+    --theme-chart-4: #bfa5ff;
+    --theme-success: #60edbe;
+    --theme-success-soft: #0b4245;
+    --theme-warning: #ffd180;
+    --theme-warning-soft: #48361e;
+    --theme-danger: #ff97a1;
+    --theme-danger-soft: #522337;
+    --theme-info: #8cd6ff;
+    --theme-info-soft: #0d3c6c;
+    --theme-topbar-bg: #041a36;
+    --theme-topbar-border: #275986;
+    --theme-topbar-hover: #123f69;
+    --theme-nav-bg: #041930eb;
+    --theme-nav-surface: #10437694;
+    --theme-nav-border: #2b557c;
+    --theme-nav-divider: #235077a6;
+    --theme-nav-heading: #e0f2ff;
+    --theme-nav-text: #bad7f2;
+    --theme-nav-muted: #97bfdf;
+    --theme-nav-active-bg: #0b589a;
+    --theme-nav-active: #fff;
+    --electric-wash: linear-gradient(165deg,#00132be8,#061f429c 52%,#0419319c);
+    --electric-paper: #041d3ac7;
+    --electric-heading: #105ea575;
+    --electric-grid: #49a5ec0d;
+    --electric-edge: #44bbff;
+    --electric-overlay: #051d38;
+    --electric-glow: #2fa9ff6b;
+  }
+
+  :root[data-shape="electric-v1"][data-theme="light"] {
+    --theme-bg: #e8f2ff;
+    --theme-surface: #f7fcff;
+    --theme-surface-muted: #deefff;
+    --theme-surface-raised: #fff;
+    --theme-row: #edf7ff;
+    --theme-border: #b6cfe3;
+    --theme-panel-border: #87badb;
+    --theme-input-border: #8fb2cd;
+    --theme-text: #092b4a;
+    --theme-text-muted: #315571;
+    --theme-text-subtle: #466780;
+    --theme-link: #005f9d;
+    --theme-detail-link: #005b99;
+    --theme-detail-link-hover: #00375d;
+    --theme-accent: #0069b3;
+    --theme-on-accent: #fff;
+    --theme-accent-soft: #d1ebff;
+    --theme-accent-border: #52a2d9;
+    --theme-chart-primary: #0072be;
+    --theme-chart-blue: #155995;
+    --theme-chart-grid: #bed3e5;
+    --theme-chart-axis: #315571;
+    --theme-chart-2: #047b62;
+    --theme-chart-3: #984f00;
+    --theme-chart-4: #694198;
+    --theme-success: #006a4f;
+    --theme-success-soft: #daf5ee;
+    --theme-warning: #854900;
+    --theme-warning-soft: #fff3d2;
+    --theme-danger: #aa2139;
+    --theme-danger-soft: #ffe6eb;
+    --theme-info: #195f9d;
+    --theme-info-soft: #d6ecff;
+    --theme-topbar-bg: #f5fbff;
+    --theme-topbar-border: #a4cbea;
+    --theme-topbar-hover: #d8eeff;
+    --theme-nav-bg: #edf8fff0;
+    --theme-nav-surface: #c1e3ff99;
+    --theme-nav-border: #a4cbea;
+    --theme-nav-divider: #b0d0e58f;
+    --theme-nav-heading: #0b345e;
+    --theme-nav-text: #254764;
+    --theme-nav-muted: #375e7b;
+    --theme-nav-active-bg: #a8daff;
+    --theme-nav-active: #053965;
+    --electric-wash: linear-gradient(150deg,#eff9fff5,#d9eeffd4 60%,#bdddf9b8);
+    --electric-paper: #f7fcffdb;
+    --electric-heading: #96d0fa77;
+    --electric-grid: #1554880c;
+    --electric-edge: #0077bc;
+    --electric-overlay: #f7fcff;
+    --electric-glow: transparent;
+  }
+
+  :root[data-shape="electric-v1"] .workbench {
+    --workspace-gap: 10px;
+    background:
+      linear-gradient(90deg,var(--electric-grid) 1px,transparent 1px) 0 0/40px 40px,
+      linear-gradient(var(--electric-grid) 1px,transparent 1px) 0 0/40px 40px,
+      var(--electric-wash), url('/grid-valley.webp') 70% 50%/cover no-repeat, var(--theme-bg);
+  }
+  :root[data-shape="electric-v1"] .topbar {
+    background:
+      linear-gradient(90deg,transparent,var(--electric-edge) 15%,transparent 55%,var(--theme-accent-border) 90%,transparent) bottom/100% 1px no-repeat,
+      linear-gradient(118deg,transparent 195px,var(--electric-heading) 196px,transparent 45%),
+      var(--theme-topbar-bg);
+  }
+  :root[data-shape="electric-v1"] .brand-titles strong {
+    letter-spacing:.045em; text-shadow:0 0 14px var(--electric-glow);
+  }
+  :root[data-shape="electric-v1"] :is(.topbar-toggle,.nav-group-toggle > svg:first-child,.nav-home svg,.nav-settings svg) {
+    color:var(--theme-link);
+  }
+  :root[data-shape="electric-v1"] .platform-nav {
+    background-image:linear-gradient(to bottom,var(--electric-heading),transparent 18%);
+  }
+  :root[data-shape="electric-v1"] .platform-nav.navigation-drawer {
+    background-color:var(--electric-overlay);
+  }
+  :root[data-shape="electric-v1"] .platform-nav :is(.nav-home,.nav-settings,.nav-group-links a)[aria-current],
+  :root[data-shape="electric-v1"] .settings-group a[aria-current] {
+    background:
+      linear-gradient(115deg,transparent 82%,var(--electric-heading) 82% 85%,transparent 85% 87%,var(--electric-heading) 87% 90%,transparent 90%),
+      linear-gradient(90deg,var(--theme-nav-active-bg),var(--theme-nav-surface));
+    color:var(--theme-nav-active);
+    box-shadow:inset 3px 0 var(--theme-link),inset 0 -1px var(--theme-accent-border);
+  }
+  :root[data-shape="electric-v1"] .platform-nav [aria-current]::before { display:none; }
+
+  /* Keep the dedicated wallboard palette independent of the application theme. */
+  :root[data-shape="electric-v1"] .workbench :is(.business-page,.run-overview):not(.renewable-wall *) {
+    --business-card-radius:0px;
+    --business-control-radius:2px;
+    --business-rule:color-mix(in srgb,var(--theme-border) 76%,transparent);
+    --business-bg:transparent;
+    --business-paper:var(--electric-paper);
+    --business-row:color-mix(in srgb,var(--theme-row) 50%,transparent);
+    --business-hover:color-mix(in srgb,var(--theme-accent-soft) 66%,transparent);
+    background:transparent;
+  }
+  :root[data-shape="electric-v1"] .business-page > header h1,
+  :root[data-shape="electric-v1"] .run-overview h1 {
+    color:var(--theme-text); font-weight:700; letter-spacing:.035em;
+    text-shadow:0 0 12px var(--electric-glow);
+  }
+  :root[data-shape="electric-v1"] .workbench :is(.business-surface,.run-paper,.run-kpis,.solar-surface,.solar-metrics,.metering-metrics,.benchmark-metrics,.alarm-analysis-metrics):not(.business-surface *,.renewable-wall *) {
+    background:
+      linear-gradient(90deg,var(--electric-edge),transparent 68%) left top/100% 1px no-repeat,
+      linear-gradient(90deg,var(--electric-edge),transparent) left bottom/70px 2px no-repeat,
+      linear-gradient(270deg,var(--electric-edge),transparent) right bottom/70px 2px no-repeat,
+      var(--electric-paper);
+    border-color:var(--theme-panel-border);
+    border-radius:0;
+  }
+  :root[data-shape="electric-v1"] :is(.points-layout,.device-page,.ops-list-page,.enterprise-trends,.run-paper) {
+    --electric-paper:color-mix(in srgb,var(--theme-surface) 89%,transparent);
+  }
+  :root[data-shape="electric-v1"] :is(.business-surface,.run-paper) > :is(
+    header,.run-section-head,.detail-card-head,.energy-panel-head,.trend-chart-heading,.compare-panel-title,
+    .series-title,.directory-title,.solar-card-head,.asset-workspace-navigation,.group-row
+  ):not(.renewable-wall *) {
+    background:linear-gradient(118deg,var(--electric-heading) min(24%,230px),transparent min(24.2%,231px)),
+      linear-gradient(90deg,var(--electric-heading),transparent 84%);
+    border-bottom-color:var(--business-rule);
+  }
+  :root[data-shape="electric-v1"] .workbench :is(.business-page,.run-overview) thead th:not(.renewable-wall *) {
+    color:var(--theme-text-muted);
+    background-color:var(--theme-surface-muted);
+    border-color:var(--theme-border);
+  }
+  :root[data-shape="electric-v1"] .business-page :is(.business-segments,.business-segments button,.business-option,.ops-button,.alarm-button,.ops-field input,.ops-field textarea) {
+    border-radius:var(--shape-component-radius);
+  }
+  :root[data-shape="electric-v1"] .business-segments button[aria-pressed="true"] {
+    color:var(--theme-text); background:var(--theme-accent-soft);
+    box-shadow:inset 0 -2px var(--theme-link);
+  }
+  :root[data-shape="electric-v1"] :is(.nav-lookup,.find,.directory-search,.alarm-search,.work-search):focus-within {
+    border-color:var(--theme-link);
+  }
+  :root[data-shape="electric-v1"] :is(dialog,.ops-dialog,[role="dialog"],[role="listbox"]) {
+    --business-paper:var(--theme-surface);
+    --business-bg:var(--theme-bg);
+    --electric-paper:var(--theme-surface);
+  }
+}

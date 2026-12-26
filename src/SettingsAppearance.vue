@@ -17,6 +17,7 @@ const shapes = [
   { value: 'glass-v2', label: '毛玻璃 V2' },
   { value: 'glass-v3', label: '毛玻璃 V3' },
   { value: 'industrial', label: '工业风' },
+  { value: 'electric-v1', label: '电气V1' },
 ] as const
 const frostLevels = [
   { value: 'low', label: '低' }, { value: 'balanced', label: '中' }, { value: 'high', label: '高' },
@@ -143,6 +144,10 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
                   <span class="glass-v2-preview-rail"><b /><b /><b /></span>
                   <span class="glass-v2-preview-panel"><b /><i /><i /></span>
                 </span>
+                <span v-else-if="shape.value === 'electric-v1'" class="electric-preview" aria-hidden="true">
+                  <span class="electric-preview-header" />
+                  <span class="electric-preview-rail"><i /><i /><i /></span>
+                </span>
                 <span v-else class="shape-preview" aria-hidden="true">
                   <span class="shape-preview-header" />
                   <span class="shape-preview-sidebar" />
@@ -218,7 +223,7 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
             <p class="glass-background-status" role="status">{{ wallpaper.pending ? '正在处理本机图片…' : wallpaper.message }}</p>
           </div>
         </fieldset>
-        <fieldset v-if="!industrialPreview && preference.shape !== 'industrial'" class="appearance-colors">
+        <fieldset v-if="!industrialPreview && preference.shape !== 'industrial' && preference.shape !== 'electric-v1'" class="appearance-colors">
           <legend>主题色</legend>
           <div class="appearance-options appearance-palettes">
             <label v-for="palette in palettes" :key="palette.value">
@@ -265,14 +270,14 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
 .industrial-preview-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .settings-appearance { container: appearance-options / inline-size; display: grid; gap: 16px; min-width: 0; }
 .settings-appearance-surface { min-width: 0; padding: 16px; }
-.appearance-visuals { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 24px; }
+.appearance-visuals { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 3fr); gap: 24px; }
 .appearance-visuals fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .appearance-visuals legend, .appearance-setting > span { color: var(--theme-text); font-size: 14px; font-weight: 650; }
 .appearance-visuals legend { margin-bottom: 8px; padding: 0; }
 .appearance-colors, .appearance-glass { grid-column: 1 / -1; }
 .appearance-glass { container: glass-material / inline-size; }
 .appearance-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.appearance-shapes { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.appearance-shapes { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 .appearance-shapes .appearance-choice { height: 100%; }
 .appearance-options label { position: relative; min-width: 0; cursor: pointer; }
 .appearance-options input { position: absolute; z-index: 1; inset-inline-start: 50%; inset-block-start: 50%; width: 1px; height: 1px; opacity: 0; }
@@ -320,6 +325,28 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
 }
 .shape-industrial .shape-preview-header { border-bottom: 2px solid #288f99; }
 .shape-industrial .shape-preview-panels i:first-child { border-left: 3px solid var(--theme-accent); }
+.electric-preview {
+  display: grid;
+  grid-template: 7px 1fr / 23% 1fr;
+  height: 48px;
+  border: 1px solid #4779ac;
+  background: #071b35 url('/grid-valley.webp') 68% 26% / cover;
+}
+.electric-preview-header {
+  grid-column: 1 / -1;
+  background: linear-gradient(90deg, #2587ff33, #76eaff 37%, #1691ff 73%, #2587ff33) bottom / 100% 1px no-repeat, #041932d9;
+  box-shadow: 0 2px 5px #007fff8c;
+}
+.electric-preview-rail {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 6px 3px;
+  background: #03162fc7;
+  border-right: 1px solid #61c4ff57;
+}
+.electric-preview-rail i { height: 2px; background: #81b6e2; }
+.electric-preview-rail i:first-child { background: #77e5ff; box-shadow: 0 0 4px #2eaaff; }
 .glass-shape-preview {
   --preview-blur: 3px;
   --preview-alpha: 45%;
@@ -471,14 +498,12 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
 @container glass-material (max-width: 530px) {
   .glass-v3-tuning { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 }
-@container appearance-options (max-width: 1100px) {
+@container appearance-options (max-width: 1170px) {
   .appearance-visuals { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .appearance-modes { max-width: none; }
 }
-@container appearance-options (max-width: 760px) {
-  .appearance-shapes { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-  .appearance-shapes label { grid-column: span 3; }
-  .appearance-shapes label:nth-last-child(-n+3) { grid-column: span 4; }
+@container appearance-options (max-width: 860px) {
+  .appearance-shapes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @container appearance-options (max-width: 695px) {
   .appearance-palettes { grid-template-columns: repeat(3,minmax(0,1fr)); }
@@ -487,18 +512,8 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
   .appearance-shapes .appearance-choice { padding-inline: 4px; font-size: 12px; }
   .appearance-shapes .choice-label svg { width: 12px; }
 }
-@container appearance-options (max-width: 350px) {
-  .appearance-shapes .choice-label { justify-content: center; }
-  .appearance-shapes .choice-label svg {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 16px;
-    height: 16px;
-    padding: 2px;
-    background: var(--theme-link);
-    color: var(--theme-on-accent);
-  }
+@container appearance-options (max-width: 376px) {
+  .appearance-shapes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 1220px) {
   .appearance-visuals { grid-template-columns: minmax(0, 1fr); gap: 16px; }

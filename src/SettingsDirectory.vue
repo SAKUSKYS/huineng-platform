@@ -6,7 +6,7 @@ import { followLink } from './navigation'
 type Link = { id: string; label: string; href: string }
 const props = defineProps<{ links: Link[]; active: string }>()
 const directory: Record<string,[string, typeof Palette, string]> = {
-  appearance: ['个人偏好', Palette, '外观 界面风格 主题 工业风 工业UI industrial 直角 圆角 无框 毛玻璃 颜色 动效 深色 浅色 启动 首页'],
+  appearance: ['个人偏好', Palette, '外观 界面风格 主题 工业风 工业UI industrial 电气V1 electric-v1 直角 圆角 无框 毛玻璃 颜色 动效 深色 浅色 启动 首页'],
   menu: ['个人偏好', List, '菜单 显示 隐藏 目录 导航'],
   'operation-security': ['个人偏好', ShieldCheck, '操作 二次验证 密码 短信 手机号 模板 同步 分合闸 开关'],
   patrol: ['监测业务', Monitor, '企业 总览 巡视 轮播 子站 刷新 趋势 异常 跟踪'],

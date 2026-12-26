@@ -151,6 +151,15 @@ try {
   await page.locator('html[data-shape="round"]').waitFor()
   await readout(page).filter({ hasText: '123.45 kW' }).waitFor()
   const openedAt = await page.evaluate(() => performance.timeOrigin)
+  for (const shape of ['square', 'glass', 'glass-v2', 'glass-v3', 'electric-v1']) {
+    await input(page, 'appearance-shape', shape).check()
+    await page.locator('html[data-shape="' + shape + '"]').waitFor()
+    await readout(page).filter({ hasText: '123.45 kW' }).waitFor()
+    await layout(page, 1366)
+  }
+  assert.equal(JSON.parse(await storedAppearance(page)).accent, 'teal')
+  assert.equal(await page.locator('html').getAttribute('data-accent'), 'blue')
+  assert.match(await page.locator('.workbench').evaluate(el => getComputedStyle(el).backgroundImage), /grid-valley\.webp/)
   await industrial(page).check()
   await expectIndustrial(page)
   await readout(page).filter({ hasText: '123.45 kW' }).waitFor()
