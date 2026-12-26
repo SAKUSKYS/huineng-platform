@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from urllib.request import urlopen
 import webbrowser
 import service_health as health
+from project_probes import push_observation
 from project_runtime import ProjectRuntime, project_info
 from station_dispatch import StationDispatch
 from station_rules import RuleError, change_rule, read_rules
@@ -1911,7 +1912,11 @@ class HuinengServer(health.LocalServer):
             with closing(sqlite3.connect(self.store.path.as_uri() + "?mode=ro", uri=True, timeout=0.5)) as db:
                 db.execute("BEGIN")
                 configured = managed or self.accounts.configured(db)
-                state = self.station_state(db)
+                try:
+                    state = self.station_state(db)
+                    invalid_state = False
+                except (ValueError, IndexError, TypeError, RecursionError):
+                    invalid_state = True
                 document = db.execute("SELECT doc FROM published ORDER BY version DESC LIMIT 1").fetchone()
         except sqlite3.Error:
             components.extend([
@@ -1934,14 +1939,22 @@ class HuinengServer(health.LocalServer):
             # and device catalogue. Never report a healthy or failed gateway.
             return health.report("customer", self, components)
         try:
+            if invalid_state:
+                raise ValueError
             if not self.receiver and not self.telemetry.ingest and (not state or state[1] not in ALL_SCENARIOS):
                 raise ValueError
-            snapshot = self.telemetry.read_at(now_ms(), state)
+            now = now_ms()
+            snapshot = self.telemetry.read_at(now, state)
             points = self.visible_points(snapshot["points"])
+            if self.receiver:
+                last, offline = push_observation(self.receiver, state, points)
+                if state and state["sentAt"] > now:
+                    raise ValueError
             devices = {p["id"].partition(".")[0] for p in points}
             online = {p["id"].partition(".")[0] for p in points if finite_number(p["value"])}
             if not configured and not self.telemetry.ingest:
-                last = max(p["time"] for p in points)
+                if not self.receiver:
+                    last = max((p["time"] for p in points), default=None)
                 sampled_at = health.utc(last / 1000) if last else None
                 summary = {"sites": 1, "devices": len(devices), "onlineDevices": len(online),
                            "lastSampleAt": sampled_at, "simulated": True}
@@ -1956,8 +1969,10 @@ class HuinengServer(health.LocalServer):
                 else:
                     components.append(health.component("collector", "healthy", "设备上报正常"))
             elif self.receiver:
-                if not online:
-                    components.append(health.component("collector", "down", "网关已连接，站点通信中断"))
+                if offline:
+                    components.append(health.component("collector", "down", "网关仿真 · 设备离线场景，已签收空帧，本批无测点读数"))
+                elif not online:
+                    components.append(health.component("collector", "down", "网关仿真 · 已收到推送，本站无有效测点"))
                 elif any(p["quality"] == "stale" for p in points):
                     components.append(health.component("collector", "degraded", "等待网关推送完整测点目录"))
                 else:
@@ -1968,7 +1983,7 @@ class HuinengServer(health.LocalServer):
                 components.append(health.component("collector", "down", "仿真采集通信中断"))
         except GatewayUnavailable:
             components.append(health.component("collector", "down", "采集网关未连接或响应无效"))
-        except (OSError, ValueError, TypeError, OverflowError, KeyError):
+        except (OSError, ValueError, TypeError, OverflowError, KeyError, AttributeError, IndexError):
             components.append(health.component("collector", "down", "采集状态不可用"))
         return health.report("customer", self, components, summary)
 

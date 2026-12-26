@@ -45,6 +45,42 @@ class GatewayPointReviewTests(unittest.TestCase):
         self.queue.append(dict(self.queue.identity, scenario=None, sentAt=at,
                                samples={"in1.p": [at, 10]} if samples is None else samples))
 
+    def assert_replay_recovers(self, at):
+        self.assertEqual(self.queue.status()["oldestAt"], at)
+        self.publisher._sample(None, {"in1.p": [T, 9]})
+        self.assertTrue(self.queue.status()["healthy"])  # A new append cleared the transient I/O flag.
+        self.assertFalse(self.publisher.status()["outbox"]["healthy"])
+        self.assertNotIn("private error", str(self.publisher.status()))
+        with patch("gateway.publisher.now_ms", return_value=T + 1):
+            frame = self.publisher._sample(None, {"in1.p": [T, 9]})
+        self.assertFalse(frame["fieldStatus"]["healthy"])
+        self.receiver.post.return_value = ack(at)
+        self.publisher._replay()
+        self.assertTrue(self.publisher.status()["outbox"]["healthy"])
+        self.assertEqual(self.queue.status()["replayed"], 1)
+
+    def test_replay_batch_read_fault_survives_new_samples_until_retry(self):
+        at = T - 10
+        self.enqueue(at)
+        # The expiry check in batch() writes even when nothing has expired.
+        self.queue.db.execute("PRAGMA query_only=ON")
+        with self.assertRaises(GatewayUnavailable):
+            self.publisher._replay()
+        self.queue.db.execute("PRAGMA query_only=OFF")
+        self.receiver.post.assert_not_called()
+        self.assert_replay_recovers(at)
+
+    def test_replay_confirmation_fault_survives_new_samples_until_retry(self):
+        at = T - 10
+        self.enqueue(at)
+        self.receiver.post.return_value = ack(at)
+        self.queue.db.execute("""CREATE TRIGGER fail_confirm BEFORE DELETE ON edge_frames
+                                 BEGIN SELECT RAISE(ABORT, 'private error'); END""")
+        with self.assertRaises(GatewayUnavailable):
+            self.publisher._replay()
+        self.queue.db.execute("DROP TRIGGER fail_confirm")
+        self.assert_replay_recovers(at)
+
     def test_terminal_gap_survives_success_restart_and_duplicate_confirmation(self):
         at = T - RETENTION_MS + 1
         self.enqueue(at, {"in1.p": [at - 1, 10]})

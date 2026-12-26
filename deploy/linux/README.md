@@ -10,11 +10,21 @@
 | --- | --- |
 | 独立客户站和网关 | `python -B -X utf8 scripts/export_server.py field.zip --config deploy/standalone.example.json` |
 | 仅服务方中心和节点监测 | `python -B -X utf8 scripts/export_server.py center.zip --config deploy/center.example.json` |
-| 同机七进程演示 | `python -B -X utf8 scripts/export_server.py huineng-server.zip` |
+| 同机四站演示（标准清单共 11 个进程） | `python -B -X utf8 scripts/export_server.py huineng-server.zip` |
 
-独立客户示例使用 `power-room` 的已选版本，客户编号为 `FIELD-ROOM`，数据目录为 `data/instances/field-room/`。请按实际项目修改清单并确认租户、端口与数据目录。独立包只包含所选站点及其运行依赖。中心示例不带本地客户，可按需增加 `website`。两种模式均可单独使用，不需要对方在线。
+导出前先在开发机完成所选客户项目的构建、发布和版本选择。标准同机演示从 `deploy/local.json` 取出四个客户站、四个仿真网关、服务方主平台和内嵌官网，启动器另加一个节点监测进程。自定义清单的实际进程数以解压后的 `deploy/linux/check.py` 输出为准。
+
+- 独立客户示例（`standalone`）仅运行 `field-room` 和绑定的仿真网关 `field-gateway`。站点使用 `power-room` 的已选版本，客户编号为 `FIELD-ROOM`，数据目录为 `data/instances/field-room/`。请按实际项目确认租户、端口和数据目录。
+- 仅中心示例（`center`）运行服务方主平台和节点监测，不带本地客户。可按需增加 `website`。中心和独立客户站都能在对方离线时运行。
+- 同机模式（`local`）需要一个服务方主平台和至少一个客户站。四站演示各自使用独立的业务库、账号、发布版和网关。综合站按项目清单读取三个仿真子站的运行摘要，进入子站后由该站校验权限。
 
 独立客户模式关闭本机演示工单，并通过浏览器安全策略禁止页面加载内嵌框架，避免旧版综合站连接本机演示主平台。访问独立站时建议沿用示例的本地端口 19041。将站点转发到旧演示端口 18731 时，旧版前端可能读取同一浏览器中缓存的演示菜单或显示同步暂不可用。
+
+### 可选控制中心
+
+上述三个示例均未启用 `control`。需要统一登录和租户管理时，仅可在 `local` 清单中额外配置一个 `control` 服务，分配独立的实例编号、端口和数据库目录。导出前确认 `control/site/` 含有 `index.html`、`app.js`、`style.css`，每个客户发布版的 `web/` 都含有 `sso.html`。缺少资源时请先补齐并重新导出。服务方主平台的演示档案无法签发统一登录凭证。
+
+部署时按检查结果启动控制中心实例，通过 SSH 同时转发控制中心及目标客户站端口，保持两端端口号一致。配置后用有权访问该站的租户账号从控制中心进入，核对站点身份和权限。
 
 ## 首次部署
 
@@ -39,7 +49,7 @@ sudo systemctl daemon-reload
 | --- | --- |
 | 独立客户站 | `sudo systemctl enable --now huineng@field-room huineng@field-gateway` |
 | 仅中心 | `sudo systemctl enable --now huineng@provider huineng@monitor` |
-| 同机演示 | `sudo systemctl enable --now huineng@provider huineng@customer huineng@room huineng@gateway huineng@room-gateway huineng@website huineng@monitor` |
+| 同机四站演示 | `sudo systemctl enable --now huineng@provider huineng@customer huineng@room huineng@solar huineng@storage huineng@gateway huineng@room-gateway huineng@solar-gateway huineng@storage-gateway huineng@website huineng@monitor` |
 
 每个实例由 systemd 单独管理。自定义清单时按检查脚本列出的实例名调整命令。使用 `systemctl` 管理进程，避免与 `platform_stack.py start` 混用。`platform_stack.py status` 只查询本地后台启动器记录。每个客户的业务库在 `data/` 下，通道凭据在 `deploy/.runtime/` 下，服务重启时保留这两个目录。
 
@@ -61,10 +71,14 @@ sudo systemctl status huineng-heartbeat.service --no-pager
 
 仅中心示例可执行 `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:19032:127.0.0.1:19032 -L 127.0.0.1:19033:127.0.0.1:19033 admin@center` 后访问[主平台](http://127.0.0.1:19032/)或[节点状态](http://127.0.0.1:19033/)。请把示例中的 SSH 账号和主机换成实际值。
 
-默认清单有七个进程。两个网关仅在服务器内部通信。其余五个页面可通过 SSH 查看。在自己的电脑执行以下命令，将 `admin@server` 换为可登录的 SSH 账号和主机。保持连接，使用与服务器相同的本地端口。
+同机四站演示的四个网关在服务器内部通信。其余七个页面可通过 SSH 查看。在自己的电脑执行以下命令，将 `admin@server` 换为可登录的 SSH 账号和主机。保持连接，使用与服务器相同的本地端口。
 
 ```sh
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18730:127.0.0.1:18730 -L 127.0.0.1:18731:127.0.0.1:18731 -L 127.0.0.1:18732:127.0.0.1:18732 -L 127.0.0.1:18733:127.0.0.1:18733 -L 127.0.0.1:18741:127.0.0.1:18741 admin@server
+ssh -N -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:18730:127.0.0.1:18730 -L 127.0.0.1:18731:127.0.0.1:18731 \
+  -L 127.0.0.1:18732:127.0.0.1:18732 -L 127.0.0.1:18733:127.0.0.1:18733 \
+  -L 127.0.0.1:18741:127.0.0.1:18741 -L 127.0.0.1:18751:127.0.0.1:18751 \
+  -L 127.0.0.1:18761:127.0.0.1:18761 admin@server
 ```
 
 | 独立进程 | 本机入口或端口 |
@@ -74,10 +88,20 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18730:127.0.0.1:18730 -L 127.0.0
 | `provider` | [服务方主平台](http://127.0.0.1:18732/#/architecture) |
 | `monitor` | [汇能节点状态](http://127.0.0.1:18733/) |
 | `room` | [配电房专站](http://127.0.0.1:18741/) |
+| `solar` | [光伏电站](http://127.0.0.1:18751/) |
+| `storage` | [储能电站](http://127.0.0.1:18761/) |
 | `gateway` | 综合站网关 18735 |
 | `room-gateway` | 配电房网关 18745 |
+| `solar-gateway` | 光伏网关 18755 |
+| `storage-gateway` | 储能网关 18765 |
 
-官网预览仅在本机部署了综合演示项目时显示演示入口。联系表单不会发送信息。节点状态页包含内部服务、客户和采样信息，仅限授权运维人员访问。此部署不提供公网访问。
+### 验证运行状态
+
+在服务器上核对 `systemctl` 中的运行实例与离线检查清单。独立客户站可分别请求 `http://127.0.0.1:19041/api/service-health` 和 `http://127.0.0.1:19045/api/service-health`，核对实例编号及组件状态。中心和同机部署可在节点状态页检查各实例的最近采样。监测进程独立运行，服务方主平台退出后仍可直接访问状态页。该页面包含内部服务、客户和采样信息，仅限授权运维人员访问。
+
+### 官网留言
+
+`website` 是随平台部署的 Python 内嵌官网，仅在本机部署了综合演示项目时显示演示入口。联系表单通过 `POST /api/inquiries` 将有效留言保存到服务器的 `data/website/inquiries.sqlite3` 并返回编号，不发送邮件。授权人员可在有图形桌面和 Tk 的环境中，从项目根目录运行 `python3.12 -B -X utf8 -m website.inbox` 查看本地留言。无桌面服务器可在受控环境中查看该库的一致性备份。独立 Node.js 官网单独部署，使用自己的留言库。
 
 ## 只切换配电房版本
 

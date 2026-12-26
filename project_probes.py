@@ -124,6 +124,37 @@ def _collector(server, now):
                    seen=now)
 
 
+def push_observation(receiver, frame, points):
+    """Identify the last actual station reading and an explicit simulated outage.
+
+    A missing point can carry the offline frame's time. An expired point can
+    still have a valid historical timestamp, even though read_at hides its value.
+    """
+    if frame is None:
+        return None, False
+    gateway = receiver.gateway
+    sent, samples = frame["sentAt"], frame["samples"]
+    if (frame["mode"] != gateway.mode or frame["gatewayId"] != gateway.gateway_id
+            or frame["customerId"] != gateway.customer_id or type(sent) is not int or sent <= 0
+            or not isinstance(samples, dict)):
+        raise ValueError
+    if frame["scenario"] == "offline":
+        if gateway.mode != "simulation" or samples:
+            raise ValueError
+        return None, True
+    last = None
+    for point in points:
+        key = point["id"]
+        if key not in samples:
+            continue
+        at, value = samples[key]
+        if (type(at) is not int or at <= 0 or not 0 <= sent - at < FRESH_MS
+                or (not receiver.ingest and at != sent) or not valid_reading(key, value)):
+            raise ValueError
+        last = max(last or 0, at)
+    return last, False
+
+
 def _delivery(server, now, db):
     receiver = server.receiver
     if not receiver:
@@ -160,22 +191,33 @@ def _delivery(server, now, db):
         metrics["发送至接收"] = f"{received - sent} 毫秒"
     snapshot = receiver.read_at(max(now, received, sent), frame)
     connected = snapshot["delivery"]["connected"]
-    gateway = _result("gateway", "ok" if connected else "error", "推送已入库" if connected else "网关推送超时",
-                      "按最近一批的发送时间判断推送时效。" if connected else "请检查网关进程和本站推送通道。",
-                      seen=received, **metrics)
     points = server.visible_points(snapshot["points"])
+    last, offline = push_observation(receiver, frame, points)
+    if not connected:
+        gateway = _result("gateway", "error", "网关推送超时", "请检查网关进程和本站推送通道。", seen=received, **metrics)
+    elif offline:
+        gateway = _result("gateway", "ok", "网关仿真 · 离线空帧已签收",
+                          "推送链路正常，设备离线场景下网关只发送空帧。", seen=received, **metrics)
+    else:
+        gateway = _result("gateway", "ok", "推送已入库", "按最近一批的发送时间判断推送时效。", seen=received, **metrics)
     good = [p for p in points if valid_reading(p["id"], p["value"])]
     if not connected:
         status, summary, detail = "unknown", "等待推送恢复", "网关推送超时，无法判断当前设备通信。"
+    elif offline:
+        status, summary = "error", "网关仿真 · 设备离线场景"
+        detail = "本站已签收空帧，本批无测点读数。切回正常仿真场景后可核对读数恢复情况。"
+    elif receiver.ingest and not frame["samples"]:
+        status, summary, detail = "error", "设备上报 · 本批无读数", "已收到网关心跳，请检查设备采集和上报周期。"
+    elif receiver.ingest and not good and last is not None:
+        status, summary, detail = "error", "本站测点读数均已过期", "网关仍在推送，请核对设备采样时间和上报周期。"
     elif not good:
         status, summary, detail = "error", "本站无有效测点", "网关仍在推送，请检查数据源和测点映射。"
     elif len(good) < len(points):
         status, summary, detail = "warning", "部分测点缺失或过期", "请检查本站设备上报周期和测点清单。"
     else:
         status, summary, detail = "ok", f"{len(good)} / {len(points)} 个有效测点", "仅统计本站范围内的有效读数，越限值仍计入。"
-    last = max((p["time"] for p in points if type(p["time"]) is int and 0 < p["time"] <= frame["sentAt"]
-                and p["id"] in frame["samples"]), default=None)
     return gateway, _result("telemetry", status, summary, detail, seen=last,
+                            采集来源="设备上报" if receiver.ingest else "网关仿真",
                             有效测点=f"{len(good)} / {len(points)} 个",
                             有效读数覆盖=f"{len({p['id'].partition('.')[0] for p in good})} 台")
 

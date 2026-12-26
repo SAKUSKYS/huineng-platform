@@ -12,7 +12,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from gateway.protocol import encode, now_ms, SIGNATURE, signature
+from gateway.protocol import encode, FRESH_MS, now_ms, SIGNATURE, signature
 from gateway.server import GatewayServer
 from gateway_receiver import PUSH_PATH, STALE_MS
 from project_probes import collect, enrich
@@ -66,9 +66,19 @@ class ProjectProbes(unittest.TestCase):
             self.assertNotIn(sensitive, data)
         return {r["id"]: r for r in result}
 
-    def push(self, sent, *points, scenario=None):
+    def health(self, *, managed=False):
+        # The separate service-health endpoint checks management policy. Keep
+        # resolve() forbidden during the passive project probes.
+        with (patch.object(self.app.identity, "restricted", return_value=managed),
+              service_health.local_response(self.app.server_port, "GET", "/api/service-health", 2) as response):
+            self.assertEqual(response.status, 200)
+            report = json.loads(response.read())
+        self.assertNotIn(self.secret, str(report))
+        return next(c for c in report["components"] if c["key"] == "collector"), report["summary"]
+
+    def push(self, sent, *points, scenario=None, age=0):
         body = encode(dict(gatewayId="meter", customerId="local", mode=self.app.receiver.gateway.mode, scenario=scenario,
-                           sentAt=sent, samples={p: [sent, 0] for p in points}))
+                           sentAt=sent, samples={p: [sent - age, 0] for p in points}))
         headers = {"Content-Type": "application/json", SIGNATURE: signature(self.secret.encode(), body)}
         with service_health.local_response(self.app.server_port, "POST", PUSH_PATH, 2,
                                            headers=headers, body=body) as response:
@@ -139,17 +149,57 @@ class ProjectProbes(unittest.TestCase):
 
     def test_gateway_simulation_does_not_fall_back_to_local_samples(self):
         app = self.start(gateway="push", mode="simulation", site=True)
+        waiting, summary = self.health()
+        self.assertIn("首次推送", waiting["message"])
+        self.assertIsNone(summary["lastSampleAt"])
         at = now_ms() - 500
         with patch("server.sampled_values", side_effect=AssertionError("local fallback")):
             self.push(at, *app.point_ids, scenario="normal")
             rows = self.check()
             self.assertIn("网关仿真", [m["value"] for m in rows["gateway"]["metrics"]])
             self.assertEqual(rows["telemetry"]["status"], "ok")
+            with patch("server.now_ms", return_value=at + STALE_MS):
+                expired, summary = self.health()
+            self.assertIn("超时", expired["message"])
+            self.assertEqual(summary["lastSampleAt"], service_health.utc(at / 1000))
+            self.assertEqual(summary["onlineDevices"], 0)
             self.push(at + 1, scenario="offline")
             rows = self.check()
             self.assertEqual(rows["gateway"]["status"], "ok")
+            self.assertIn("离线空帧已签收", rows["gateway"]["summary"])
             self.assertEqual(rows["telemetry"]["status"], "error")
             self.assertIsNone(rows["telemetry"]["lastSeenAt"])
+            self.assertIn("已签收空帧", rows["telemetry"]["detail"])
+            self.assertNotIn("映射", rows["telemetry"]["detail"])
+            self.assertIsNone(self.health(managed=True)[1])
+            late = self.check(at + 1 + STALE_MS)
+            self.assertEqual(late["telemetry"]["status"], "unknown")
+            self.assertIn("超时", late["telemetry"]["detail"])
+            with patch("server.now_ms", return_value=at + 1 + STALE_MS):
+                expired, summary = self.health()
+            self.assertIn("超时", expired["message"])
+            self.assertIsNone(summary["lastSampleAt"])
+
+    def test_ingest_empty_heartbeat_and_expired_readings_are_not_simulation(self):
+        self.start(gateway="push", site=True)
+        at = now_ms() - 500
+        self.push(at)
+        empty = self.check()["telemetry"]
+        self.assertEqual(empty["status"], "error")
+        self.assertIsNone(empty["lastSeenAt"])
+        self.assertNotIn("仿真", str(empty))
+        self.assertIn("网关心跳", empty["detail"])
+        self.push(at + 1, "in1.p", "in1.i", age=FRESH_MS - 1)
+        stale = self.check(at + 2)
+        self.assertEqual(stale["gateway"]["status"], "ok")
+        self.assertEqual(stale["telemetry"]["status"], "error")
+        self.assertIn("过期", stale["telemetry"]["summary"])
+        self.assertEqual(stale["telemetry"]["lastSeenAt"], at + 2 - FRESH_MS)
+        collector, summary = self.health()
+        self.assertIsNone(summary)
+        self.assertEqual(collector["message"], "暂无有效设备上报")
+        self.push(at + 2, "in1.p", "in1.i")
+        self.assertEqual(self.health()[0]["status"], "healthy")
 
     def test_invalid_frame_cannot_corrupt_or_disclose_unrelated_checks(self):
         app = self.start(gateway="push")
@@ -160,6 +210,26 @@ class ProjectProbes(unittest.TestCase):
         self.assertEqual(rows["database"]["status"], "ok")
         self.assertEqual(rows["gateway"]["status"], "error")
         self.assertEqual(rows["telemetry"]["status"], "unknown")
+        failed, summary = self.health()
+        self.assertEqual(failed["status"], "down")
+        self.assertIsNone(summary)
+
+    def test_invalid_simulation_frame_is_not_a_sample_or_offline_exercise(self):
+        app = self.start(gateway="push", mode="simulation", site=True)
+        at = now_ms() - 500
+        self.push(at, *app.point_ids, scenario="normal")
+        original = app.monitoring.latest_frame()
+        for changed in (dict(scenario="offline"), dict(mode="ingest"), dict(samples={"in1.i": [at, -1]}),
+                        dict(samples={"in1.p": [at + 1, 4]})):
+            with self.subTest(fields=list(changed)):
+                with app.store.write() as db:
+                    db.execute("UPDATE received_stream SET frame=?", (json.dumps(original | changed),))
+                rows = self.check()
+                self.assertEqual(rows["gateway"]["status"], "error")
+                self.assertIsNone(rows["telemetry"]["lastSeenAt"])
+                failed, summary = self.health()
+                self.assertEqual(failed["message"], "采集状态不可用")
+                self.assertIsNone(summary)
 
     def test_real_gateway_delivery_interruption_and_recovery_per_release(self):
         projects = Path(__file__).resolve().parents[1] / "projects"
@@ -177,6 +247,9 @@ class ProjectProbes(unittest.TestCase):
                     stored = app.monitoring.stats()["lastReceivedAt"]
                     self.assertEqual(rows["gateway"]["lastSeenAt"], stored)
                     self.assertEqual(rows["telemetry"]["lastSeenAt"], sent)
+                    collector, summary = self.health()
+                    self.assertEqual(collector["status"], "healthy")
+                    self.assertEqual(summary["lastSampleAt"], service_health.utc(sent / 1000))
                     self.assertIn(f"{count} / {count} 个", [m["value"] for m in rows["telemetry"]["metrics"]])
                     self.assertIn(f"{stored - sent} 毫秒", [m["value"] for m in rows["gateway"]["metrics"]])
                     self.assertEqual(self.check(sent + STALE_MS)["gateway"]["status"], "error")
@@ -184,10 +257,20 @@ class ProjectProbes(unittest.TestCase):
                     empty = self.check()
                     self.assertEqual(empty["gateway"]["status"], "ok")
                     self.assertEqual(empty["telemetry"]["status"], "error")
-                    source.publisher.send("normal")
+                    self.assertIn("网关仿真", empty["telemetry"]["summary"])
+                    collector, summary = self.health()
+                    self.assertEqual(collector["status"], "down")
+                    self.assertIn("仿真", collector["message"])
+                    self.assertIn("空帧", collector["message"])
+                    self.assertEqual(summary["onlineDevices"], 0)
+                    self.assertIsNone(summary["lastSampleAt"])
+                    resumed = source.publisher.send("normal")
                     recovered = self.check()
                     self.assertEqual(recovered["gateway"]["status"], "ok")
                     self.assertEqual(recovered["telemetry"]["status"], "ok")
+                    collector, summary = self.health()
+                    self.assertEqual(collector["status"], "healthy")
+                    self.assertEqual(summary["lastSampleAt"], service_health.utc(resumed / 1000))
                     self.assertEqual(app.monitoring.stats()["frames"], 3)
                     self.assertEqual(source.publisher.status()["delivered"], 3)
 

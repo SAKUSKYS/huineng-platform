@@ -1,0 +1,43 @@
+{
+  "deploymentMode": "local",
+  "monitorPort": 19133,
+  "monitorDb": "data/control-demo/monitor/history.sqlite3",
+  "intervalSeconds": 10,
+  "timeoutSeconds": 2,
+  "services": [
+    {
+      "role": "control", "id": "identity", "name": "控制中心", "port": 19134,
+      "db": "data/control-demo/identity/tenants.sqlite3"
+    },
+    {
+      "role": "provider", "id": "operations", "name": "服务方主平台", "port": 19132
+    },
+    {
+      "role": "customer", "id": "east-room", "projectId": "power-room",
+      "name": "东区配电房", "tenantId": "EAST", "tenantName": "东区工业园",
+      "port": 19141, "db": "data/control-demo/east-room/station.sqlite3"
+    },
+    {
+      "role": "gateway", "id": "east-room-gw", "customerId": "east-room",
+      "name": "配电房采集网关", "mode": "simulation", "port": 19145
+    },
+    {
+      "role": "customer", "id": "east-solar", "projectId": "solar-station",
+      "name": "东区屋顶光伏", "tenantId": "EAST", "tenantName": "东区工业园",
+      "port": 19151, "db": "data/control-demo/east-solar/station.sqlite3"
+    },
+    {
+      "role": "gateway", "id": "east-solar-gw", "customerId": "east-solar",
+      "name": "光伏采集网关", "mode": "simulation", "port": 19155
+    },
+    {
+      "role": "customer", "id": "west-storage", "projectId": "storage-station",
+      "name": "西区储能站", "tenantId": "WEST", "tenantName": "西区产业园",
+      "port": 19161, "db": "data/control-demo/west-storage/station.sqlite3"
+    },
+    {
+      "role": "gateway", "id": "west-storage-gw", "customerId": "west-storage",
+      "name": "储能采集网关", "mode": "simulation", "port": 19165
+    }
+  ]
+}

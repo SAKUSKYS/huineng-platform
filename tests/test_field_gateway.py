@@ -148,6 +148,44 @@ class FieldGatewayTests(unittest.TestCase):
             self.assertNotIn(config.ingest_token, str(status))
             self.assertNotIn("fieldStatus", site.receiver.committed())
 
+    def test_customer_sees_replay_failure_and_recovery_while_live_stays_connected(self):
+        site = self.enterContext(running(self.site()))
+        config = self.config(receiverUrl=f"http://127.0.0.1:{site.server_port}")
+        with config.server() as app:
+            publisher = app.publisher
+            start = now_ms() - 1000
+
+            def sample(at):
+                # A second acquisition of the real, non-reentrant ingest lock
+                # would hang the test as well as the uploader.
+                with patch("gateway.publisher.now_ms", return_value=at), patch.object(app, "lock") as lock:
+                    self.assertTrue(app.ingest(dict(customerId=config.customer_id, values={"in1.p": 10},
+                                                    timestamp=at)))
+                    lock.__enter__.assert_called_once()
+                return publisher.live
+
+            sample(start)
+            publisher._post_live(sample(start + 1))
+            with patch.object(publisher, "_post", side_effect=GatewayUnavailable("private detail")):
+                with self.assertRaises(GatewayUnavailable):
+                    publisher._replay()
+            self.assertFalse(publisher.status()["outbox"]["healthy"])
+            live = sample(start + 2)
+            self.assertNotIn("private detail", str(live))
+            self.assertNotIn("error", live["fieldStatus"])
+            publisher._post_live(live)
+            status = site.edge_collection("status", local=True)
+            self.assertTrue(status["connected"])
+            self.assertFalse(status["outbox"]["healthy"])
+            self.assertNotIn("private detail", str(status))
+            publisher._replay()
+            publisher._post_live(sample(now_ms()))
+            status = site.edge_collection("status", local=True)
+            self.assertTrue(status["connected"])
+            self.assertTrue(status["outbox"]["healthy"])
+            self.assertEqual(status["outbox"]["pending"], 0)
+            self.assertEqual(status["outbox"]["replayed"], 1)
+
     def test_no_redirect_or_unsigned_ack(self):
         seen = []
 
