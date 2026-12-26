@@ -5,7 +5,7 @@ import {
   SettingsAppearance as Appearance, SettingsAlerts as Alerts, SettingsDelivery as Delivery,
   SettingsReports, StationNotifications, SettingsInventory, SettingsApi, SettingsRuntime,
   SettingsPointTable, SettingsEdge, SettingsCommissioning, SettingsSolar as Solar,
-  SettingsStorage as Storage, SettingsMonitoring as Monitoring,
+  SettingsStorage as Storage, SettingsMonitoring as Monitoring, SettingsMobile,
 } from './asyncPages'
 import SettingsDirectory from './SettingsDirectory.vue'
 import SettingsOperationSecurity from './SettingsOperationSecurity.vue'
@@ -18,13 +18,14 @@ import MenuSettings from './MenuSettings.vue'
 import { routeHref, useMonitorQuery } from './navigation'
 import { isSpecialist, project } from './projectProfile'
 import { platformAuthorization, platformRouteRestriction } from './platformAuthorization'
-import { allows, canOpen } from './permissions'
+import { allows, canOpen, canReadTelemetry } from './permissions'
 import { session } from './session'
 
 const props = defineProps<{ legacyNotifications?: boolean; telemetry?: Telemetry; telemetryError?: boolean }>()
 const tabs = [
   { id: 'appearance', label: '外观' },
   { id: 'menu', label: '菜单' },
+  { id: 'mobile', label: '移动端' },
   { id: 'operation-security', label: '操作验证' },
   { id: 'patrol', label: '企业巡视' },
   { id: 'monitoring', label: '实时测点' },
@@ -57,6 +58,7 @@ const enabled = (route: PageRoute) => canOpen(route) && compositionIncludes(rout
 const canInspect = computed(() => enabled('points'))
 const canConfigure = (id: Section): boolean => {
   switch (id) {
+    case 'mobile': return canReadTelemetry()
     case 'operation-security': return hasCurrentStationAccess() && allows('devices.view', 'notifications.manage')
     case 'point-table': return canConfigure('edge') && allows('devices.view') && project.modules.includes('devices') && props.telemetry?.delivery?.mode === 'simulation' && !props.telemetry.delivery.channels?.length
     case 'api':
@@ -96,6 +98,7 @@ function tabHref(tab: Section) {
     <div class="settings-body" :key="userKey">
       <template v-if="canConfigure(active)">
         <SettingsRuntime v-if="active === 'runtime'" />
+        <SettingsMobile v-else-if="active === 'mobile'" />
         <SettingsOperationSecurity v-else-if="active === 'operation-security'" />
         <SettingsEdge v-else-if="active === 'edge'" />
         <SettingsPointTable v-else-if="active === 'point-table'" :telemetry="telemetry" :telemetry-error="telemetryError" />

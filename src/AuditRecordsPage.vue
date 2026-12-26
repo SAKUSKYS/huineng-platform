@@ -37,6 +37,7 @@ const time = new Intl.DateTimeFormat('zh-CN', {
 let request: AbortController | undefined
 
 const actionLabels: Record<string, string> = {
+  'mobile-access.update': '移动端接入设置',
   'security.password': '设置操作密码', 'security.phone': '绑定验证手机', 'security.method': '切换验证方式',
   'security.settings': '修改操作验证设置', 'security.verify': '开关操作验证', 'security.templates': '同步通知模板',
   'security.send-bind': '发送手机绑定验证码', 'security.send-current': '发送原手机验证码', 'security.send-control': '发送开关操作验证码',

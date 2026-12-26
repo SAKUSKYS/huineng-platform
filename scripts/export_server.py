@@ -28,7 +28,7 @@ supervision/history.py supervision/monitor.py supervision/server.py
 api_catalog.py provider/__init__.py provider/architecture.py provider/server.py provider/topology.py provider/notification_templates.py
 """.split()
 PROVIDER_SITE = """
-notification-templates.js notification-templates.css
+notification-templates.js notification-templates.css mobile.js mobile.css
 api-console.js api-console.css app.js desk.js desk.css architecture-flow.css architecture-flow.js architecture.css architecture.js
 authorization-bridge.html authorization-bridge.js authorization-page.css authorization-page.js authorization-state.js
 customer-page-catalog.json customer-provisioning.css customer-provisioning.js customer.css customer.html customer.js

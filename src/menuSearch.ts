@@ -1,5 +1,5 @@
 import { routeHref, type PageRoute } from './navigation'
-import { allows, canOpen } from './permissions'
+import { allows, canOpen, canReadTelemetry } from './permissions'
 import { platformRouteRestriction } from './platformAuthorization'
 import { hasCurrentStationAccess } from './siteScope'
 import { menuVisible } from './menuPreferences'
@@ -27,6 +27,7 @@ const targets: Target[] = [
   ['alarms', 'view', 'statistics', '告警统计'],
   ['alarms', 'view', 'replay', '事故追忆'],
   ['alarms', 'view', 'faults', '故障分析'],
+  ['settings', 'tab', 'mobile', '移动端', '安卓 Android App 手机 平板 二维码 站点码 扫码绑定 接入地址'],
   ['settings', 'tab', 'operation-security', '操作验证', '分合闸 操作密码 短信验证 二次验证'],
   ['settings', 'tab', 'appearance', '外观设置', '主题 首页'],
   ['settings', 'tab', 'alerts', '告警提醒', '弹窗 停留时间 提示音'],
@@ -47,6 +48,7 @@ export function menuMatches(needle: string) {
     if (!canOpen(route) || (route !== 'settings' && !menuVisible(route)) || platformRouteRestriction(route)) return []
     if (route === 'settings') {
       if (['station', 'commissioning', 'checks'].includes(value) && (!canOpen('points') || platformRouteRestriction('points'))) return []
+      if (value === 'mobile' && !canReadTelemetry()) return []
       if (value === 'operation-security' && !(hasCurrentStationAccess() && allows('devices.view', 'notifications.manage'))) return []
       if (['delivery', 'station-notifications'].includes(value) && !allows('notifications.manage')) return []
       if (value === 'station-notifications' && (!canOpen('project-hub') || platformRouteRestriction('project-hub') || !allows('alarms.view'))) return []

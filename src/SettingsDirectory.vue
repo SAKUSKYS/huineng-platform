@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import SearchHit from './SearchHit.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Activity, BatteryCharging, Bell, Braces, Building2, ClipboardCheck, FileText, KeyRound, List, Monitor, Palette, Radio, Router, ScanLine, Search, Send, Server, ShieldCheck, Sun, X, Zap } from 'lucide-vue-next'
+import { Activity, BatteryCharging, Bell, Braces, Building2, ClipboardCheck, FileText, KeyRound, List, Monitor, Palette, Radio, Router, ScanLine, Search, Send, Server, ShieldCheck, Smartphone, Sun, X, Zap } from 'lucide-vue-next'
 import { followLink } from './navigation'
 type Link = { id: string; label: string; href: string }
 const props = defineProps<{ links: Link[]; active: string }>()
 const directory: Record<string,[string, typeof Palette, string]> = {
   appearance: ['个人偏好', Palette, '外观 界面风格 主题 工业风 工业UI industrial 电气V1 electric-v1 直角 圆角 无框 毛玻璃 颜色 动效 深色 浅色 启动 首页'],
   menu: ['个人偏好', List, '菜单 显示 隐藏 目录 导航'],
+  mobile: ['个人偏好', Smartphone, '安卓 Android App 手机 平板 二维码 站点码 扫码 接入 地址 绑定 版本'],
   'operation-security': ['个人偏好', ShieldCheck, '操作 二次验证 密码 短信 手机号 模板 同步 分合闸 开关'],
   patrol: ['监测业务', Monitor, '企业 总览 巡视 轮播 子站 刷新 趋势 异常 跟踪'],
   monitoring: ['监测业务', Activity, '实时 测点 置顶 排序 设备 目录 关注 异常 优先 越限 失效'],

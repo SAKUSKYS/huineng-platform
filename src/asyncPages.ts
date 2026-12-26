@@ -36,6 +36,7 @@ export const SettingsCommissioning = defineAsyncPage(() => import('./SettingsCom
 export const SettingsDelivery = defineAsyncPage(() => import('./SettingsDelivery.vue'))
 export const SettingsEdge = defineAsyncPage(() => import('./SettingsEdge.vue'))
 export const SettingsInventory = defineAsyncPage(() => import('./SettingsInventory.vue'))
+export const SettingsMobile = defineAsyncPage(() => import('./SettingsMobile.vue'))
 export const SettingsMonitoring = defineAsyncPage(() => import('./SettingsMonitoring.vue'))
 export const SettingsPage = defineAsyncPage(() => import('./SettingsPage.vue'))
 export const SettingsPointTable = defineAsyncPage(() => import('./SettingsPointTable.vue'))

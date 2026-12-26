@@ -39,6 +39,7 @@ PDF 报表 `src/reportPdf.ts` 嵌入 Noto Sans SC 字体 `src/fonts/NotoSansSC-R
 | --- | --- | --- |
 | 界面与三维显示 | `vue` 3.5.47、`three` 0.180.0 | MIT |
 | 图标 | `lucide-vue-next` 0.468.0 | ISC，含 Feather 的 MIT 部分 |
+| 站点二维码 | `uqr` 0.1.3 | MIT，Project Nayuki、Anthony Fu |
 | PDF 和字体处理 | `pdf-lib` 1.17.1、`@pdf-lib/fontkit` 1.1.1 | MIT |
 | 构建和类型检查 | `vite` 6.4.6、`@vitejs/plugin-vue` 5.2.4、`vue-tsc` 2.2.12、`@types/three` 0.180.0 | MIT |
 | 编译与浏览器自动化 | `typescript` 5.7.3、`playwright-core` 1.66.0 | Apache-2.0 |
