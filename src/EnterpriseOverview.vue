@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import './business-page.css'
 import { useMonitorQuery } from './navigation'
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { ArrowUpRight, Building2, Download, Pause, Play, RefreshCw } from 'lucide-vue-next'
 import { customerRequest } from './customerAccess'
 import { activeScenes, sceneNames } from './projectScenes'
@@ -10,6 +10,8 @@ import { platformRouteRestriction } from './platformAuthorization'
 import { downloadReportCsv } from './energy'
 import { clock, fmt, step, signedValue, stationSeries, incidents, siteHistory, meta, monitoringState, movement, pct, quantity, siteName, siteUrl, type Site, type Snapshot } from './enterpriseOperations'
 import { readPreferences } from './observingPreferences'
+// Keep both views in the same route chunk so switching tabs never waits on another JS or CSS request.
+import EnterpriseAnalysis from './EnterpriseAnalysis.vue'
 import EnterpriseTrend from './EnterpriseTrend.vue'
 import ReportPdfButton from './ReportPdfButton.vue'
 import type { PdfReport } from './reportPdf'
@@ -28,7 +30,6 @@ const sites = computed(() => snapshot.value?.sites.filter(s => activeScenes.incl
 const intervalEnd = computed(() => Math.floor((snapshot.value?.timestamp ?? 0) / step) * step)
 const series = computed(() => sites.value.map(s => stationSeries(s, intervalEnd.value, hours.value)))
 const periodName = computed(() => hours.value === 168 ? '7 天' : hours.value + ' 小时')
-const EnterpriseAnalysis = defineAsyncComponent(() => import('./EnterpriseAnalysis.vue'))
 const query = useMonitorQuery('project-hub')
 const canAnalyze = computed(() => canOpen('reports') && !platformRouteRestriction('reports'))
 const analysis = computed(() => query.value.get('view') === 'analysis' && canAnalyze.value)
