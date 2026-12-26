@@ -24,7 +24,7 @@ export const roundReading = (v?: number | null) => v == null ? null : Number(v.t
 export function energySource(snapshot?: EnergySnapshot, stale = false, point?: string) {
   const source = point ? snapshot?.reads.get(point)?.source : undefined
   const sources = source ? [source] : [...new Set(Array.from(snapshot?.reads.values() ?? [], feed => feed.source))]
-  const label = point && !source ? '读取失败' : sources.map(s => s === 'ingest' ? '上报估算' : '仿真估算').join(' / ')
+  const label = point && !source ? '读取失败' : sources.map(s => s === 'ingest' ? '上报估算' : '网关估算').join(' / ')
   return label + (stale ? '（上次快照）' : '')
 }
 

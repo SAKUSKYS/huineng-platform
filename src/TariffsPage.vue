@@ -23,7 +23,7 @@ const selected = computed(() => circuits.value.find(c => c.id === (params.value.
 const requested = computed(() => props.timestamp || props.telemetryError || props.points.length ? [selected.value] : [])
 const { snapshot, pending, failures, stale, refresh } = useEnergyHistory(requested, hours)
 const feed = computed(() => snapshot.value?.reads.get(selected.value.id))
-const source = computed(() => feed.value?.source === 'ingest' ? '上报历史' : feed.value?.source === 'simulation' ? '仿真历史' : '有功历史')
+const source = computed(() => feed.value?.source === 'ingest' ? '上报历史' : feed.value?.source === 'simulation' ? '网关历史' : '有功历史')
 const historyAllowed = computed(() => canOpen('history') && !platformRouteRestriction('history'))
 const stationKey = 'huineng.tariffs.v1'
 const bookKey = 'huineng.tariffComparison.v1/' + ownerKey('distribution')
@@ -40,8 +40,8 @@ function readPlans() {
   try {
     const base = JSON.parse(localStorage.getItem(stationKey) || 'null')
     if (base && !validateTariffPlan(base).error) plan.value = base
-    else if (base) storageWarning.value = '本机基础价无效，暂用示例价。'
-  } catch { storageWarning.value = '基础价读取失败，暂用示例价。' }
+    else if (base) storageWarning.value = '本机基础价无效，暂用默认价。'
+  } catch { storageWarning.value = '基础价读取失败，暂用默认价。' }
   try {
     const other = JSON.parse(localStorage.getItem(bookKey) || 'null')
     if (other && !bookError(other)) saved.value = other
@@ -52,7 +52,7 @@ readPlans()
 const book = computed<ComparisonBook>(() => {
   const base = plan.value ?? defaultPlan
   return {
-    current: [fromStation(base, plan.value ? '本机基础价' : '示例分时价'), ...(saved.value?.current ?? [])],
+    current: [fromStation(base, plan.value ? '本机基础价' : '默认分时价'), ...(saved.value?.current ?? [])],
     alternative: saved.value?.alternative ?? [fromStation(base, '基础平价', true)],
   }
 })
@@ -66,7 +66,7 @@ function save(key: string, value: ComparisonBook | TariffPlan) {
   catch { failure.value = '本机存储不可用，未保存更改。'; return }
   readPlans()
   editing.value = undefined
-  feedback.value = key === stationKey ? '示例规则已保存在当前浏览器。' : '本机方案已保存，试算已更新。'
+  feedback.value = key === stationKey ? '基础规则已保存在当前浏览器。' : '本机方案已保存，试算已更新。'
 }
 const conflict = ref(false)
 function sync(event: StorageEvent) {
@@ -165,7 +165,7 @@ function exportCsv() {
       <div class="energy-actions">
         <button class="energy-button" :disabled="pending || !requested.length" @click="refresh"><RefreshCw :size="15" />刷新数据</button>
         <button class="energy-button" :disabled="!rows.length || pending" @click="exportCsv"><Download :size="15" />导出全量 CSV</button>
-        <button class="energy-button" @click="openEditor('station')">编辑示例规则</button>
+        <button class="energy-button" @click="openEditor('station')">编辑基础规则</button>
         <button class="energy-button energy-primary" @click="openEditor('book')"><SlidersHorizontal :size="15" />电价方案</button>
       </div>
     </header>

@@ -58,13 +58,13 @@ export function useEnergyFrames(enabled: Ref<boolean>, location: Ref<DemoLocatio
   })
   const current = computed(() => readings.value.at(-1))
   const source = computed(() => {
-    if (standalone.value) return '仿真'
+    if (standalone.value) return '本地测算'
     if (!delivery.value) return telemetry?.value ? '光储遥测未接入' : '等待网关上报'
     if (!delivery.value.connected) return delivery.value.sentAt === null ? '等待网关首次上报' : '网关上报中断'
     if (delivery.value.mode === 'ingest') return '光储遥测未接入'
     if (telemetry?.value?.scenario === 'offline') return '网关在线 · 离线场景'
     if (!pushed.value) return '等待光储数据'
-    return historyError.value ? '网关仿真 · 历史读取失败' : '网关仿真'
+    return historyError.value ? '网关生成 · 历史读取失败' : '网关生成'
   })
   return { standalone, source, current, readings, window }
 }

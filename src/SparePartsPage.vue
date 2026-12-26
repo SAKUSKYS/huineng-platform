@@ -127,7 +127,7 @@ function exportCsv() {
 <template>
   <main class="business-page spare-page" aria-labelledby="spare-title">
     <header class="spare-heading">
-      <div><h1 id="spare-title">备品备件</h1><span v-if="demo" class="spare-muted">演示库存 · 本浏览器</span></div>
+      <div><h1 id="spare-title">备品备件</h1><span v-if="demo" class="spare-muted">本机库存</span></div>
       <div class="spare-actions">
         <button class="button outline" type="button" :disabled="tab === 'stock' ? !filtered.length : !movements.length" @click="exportCsv">
           <ArrowDownToLine :size="16" aria-hidden="true" />导出 CSV</button>

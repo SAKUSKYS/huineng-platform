@@ -66,7 +66,7 @@ try {
   await page.getByRole('link', exact('自定义报表')).click()
   await result(page).waitFor()
   assert.deepEqual(queries, [{ point: 'in1.p', hours: 6, end: now }])
-  assert.equal(await result(page).getByText('仿真历史', exact('仿真历史')).count(), 1)
+  assert.equal(await result(page).getByText('网关历史', exact('网关历史')).count(), 1)
 
   await custom(page).getByLabel('2号出线', exact('2号出线')).check()
   await custom(page).getByLabel('采样最低值（kW）', exact('采样最低值（kW）')).check()
@@ -84,7 +84,7 @@ try {
   await button(result(page), '导出 CSV').click()
   const csv = await readFile(await (await download).path(), 'utf8')
   assert.match(csv, /采样最低值.*读取失败/s)
-  assert.match(csv, /仿真历史/)
+  assert.match(csv, /网关历史/)
   await button(result(page), '打印').click()
   assert.equal(await page.evaluate(() => printCount), 1)
 

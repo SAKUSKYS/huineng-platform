@@ -41,7 +41,7 @@ export function useGatewayDevice(siteId: Ref<string | undefined>, code: Device) 
     }
     const source = !link.connected ? (link.sentAt ? '网关上报中断' : '等待网关首次上报')
       : link.mode === 'ingest' ? (points.size ? '设备上报' : '暂无有效测点')
-      : frame.scenario === 'offline' ? '网关在线 · 离线场景' : '网关仿真'
+      : frame.scenario === 'offline' ? '网关在线 · 离线场景' : '网关生成'
     return { code, points, source }
   })
 }

@@ -122,7 +122,7 @@ class MultiGatewayReceiver:
             devices, bindings = row.get("devices"), row.get("bindings")
             if (client.mode != "simulation" or row.get("push", True) is not True
                     or client.gateway_id in self.channels or client.key in self.keys or client.port in ports):
-                raise ValueError("仿真推送通道必须使用独立的网关编号、端口和密钥。")
+                raise ValueError("数据推送通道必须使用独立的网关编号、端口和密钥。")
             if self.profile is None and isinstance(devices, list) and devices:
                 self.profile = next((p for p, model in PROFILES.items() if template_id(devices[0]) == model), None)
             if self.profile is None:
@@ -189,7 +189,7 @@ class MultiGatewayReceiver:
 
     def snapshot(self, scenario=None):
         if scenario is not None:
-            raise ReceiverError(409, "请按网关分别暂停或恢复仿真上报。")
+            raise ReceiverError(409, "请按网关分别暂停或恢复网关上报。")
         return self.committed()
 
     def committed(self):

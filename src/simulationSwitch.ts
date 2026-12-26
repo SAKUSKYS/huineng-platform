@@ -1,5 +1,6 @@
 import { inject, provide, ref, shallowRef, type InjectionKey } from 'vue'
 import { apiFetch } from './session'
+import type { SecuritySummary, Verification } from './operationSecurity'
 
 export type SwitchBit = 0 | 1
 export type SwitchPoint = {
@@ -34,7 +35,7 @@ export type ControlRecord = SwitchRequest & {
   deadline: number
   detail: string
 }
-export type StationControl = { canControl: boolean; points: SwitchPoint[]; records: ControlRecord[] }
+export type StationControl = { canControl: boolean; points: SwitchPoint[]; records: ControlRecord[]; security?: SecuritySummary }
 
 export function controlLabel(record: ControlRecord) {
   if (record.status === 'timeout' && record.acceptedAt == null) return '网关应答超时'
@@ -48,15 +49,15 @@ export class SwitchError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
 }
 
-async function request(input?: SwitchRequest) {
+async function request(input?: SwitchRequest & { verification: Verification }) {
   const response = await apiFetch('/api/station-control', {
     method: input ? 'POST' : 'GET',
     headers: input ? { 'Content-Type': 'application/json', 'X-Role': 'operator' } : { 'X-Role': 'operator' },
-    cache: 'no-store', signal: AbortSignal.timeout(9000),
+    redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(9000),
     body: input && JSON.stringify(input),
   })
   const data = await response.json().catch(() => null)
-  if (!response.ok) throw new SwitchError(typeof data?.error === 'string' ? data.error : '仿真控制请求失败。', response.status)
+  if (!response.ok) throw new SwitchError(typeof data?.error === 'string' ? data.error : '开关操作请求失败。', response.status)
   return data
 }
 
@@ -66,8 +67,8 @@ export async function fetchControls(): Promise<StationControl> {
   return data
 }
 
-export async function sendControl(input: SwitchRequest): Promise<ControlRecord> {
-  const { record } = await request(input)
+export async function sendControl(input: SwitchRequest, verification: Verification): Promise<ControlRecord> {
+  const { record } = await request({ ...input, verification })
   if (record?.requestId !== input.requestId || record.pointId !== input.pointId || record.target !== input.target)
     throw new SwitchError('回执与本次操作不对应。', 502)
   return record

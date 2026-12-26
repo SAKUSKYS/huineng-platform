@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Mail, MessageSquare, Save, Smartphone } from 'lucide-vue-next'
 import { alarmLevelNames } from './alarmLevels'
 import { allows } from './permissions'
-import { apiFetch, session } from './session'
+import { apiFetch } from './session'
 import { useMonitorQuery } from './navigation'
 import { stationPolicyEvents, summarizeSettings, type NotificationSettings } from './stationNotifications'
 import type { AlarmLevel } from './useMonitoringFeed'
@@ -98,7 +98,7 @@ onBeforeUnmount(() => request.abort())
   <section class="business-surface notification-panel" aria-labelledby="remote-notifications-title">
     <header class="notification-section-heading">
       <h2 id="remote-notifications-title">站外订阅</h2>
-      <p>{{ session?.mode === 'demo' ? '演示站 · ' : '' }}{{ remote?.stationSettings ? '受站点策略限制 · ' : '主平台开通渠道 · ' }}暂不发送站外消息</p>
+      <p>{{ remote?.stationSettings ? '受站点策略限制 · ' : '主平台开通渠道 · ' }}暂不发送站外消息</p>
     </header>
     <form v-if="remote" class="notification-form" @submit.prevent="syncRemote(remote)">
       <div v-if="remote.stationSettings && remote.effective && !remoteError" class="notification-feedback">

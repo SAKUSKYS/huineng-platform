@@ -123,7 +123,7 @@ onMounted(load)
     <header class="titlebar">
       <h2 id="point-model-title">采集模型与点表</h2>
       <template v-if="data">
-        <span>仿真网关 · {{ data.gatewayId }}</span>
+        <span>采集网关 · {{ data.gatewayId }}</span>
         <b>{{ data.conflict ? '已暂停' : '生效' }} V{{ data.version }}</b>
         <span :class="sampled === data.version ? 'ok' : 'warning'" role="status">
           {{ sampled === null ? '未收到实时帧' : sampled === data.version ? '回读一致' : '等待新版上报' }}
@@ -218,7 +218,7 @@ onMounted(load)
         </div>
         <label for="model-note">变更原因</label>
         <input id="model-note" v-model="note" maxlength="120" :disabled="busy" autocomplete="off" />
-        <p>仅作用于此仿真网关后续采样，可能触发站端告警。</p>
+        <p>仅作用于此网关后续采样，可能触发站端告警。</p>
         <footer>
           <button class="button outline" type="button" :disabled="busy" @click="dialog?.close()">取消</button>
           <button class="button primary" type="button" :disabled="busy || !note.trim()" @click="submit">{{ busy ? '网关确认中' : restoring === undefined ? '确认发布' : '确认回退' }}</button>

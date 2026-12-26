@@ -363,7 +363,7 @@ class ServiceTests(unittest.TestCase):
 
         seeded = alarms()
         self.assertEqual({event["level"] for event in seeded}, {1, 2, 3})
-        self.assertEqual({event["device"] for event in seeded}, {"园区示例站", "1号进线", "动力回路", "照明回路", "空调回路"})
+        self.assertEqual({event["device"] for event in seeded}, {"园区配电站", "1号进线", "动力回路", "照明回路", "空调回路"})
         self.assertTrue(all(event["end"] > event["start"] for event in seeded))
 
         now = time.time_ns()

@@ -32,7 +32,7 @@ const { frame: bridge, bridgeKey, snapshot, enabled, request } = useInventoryBri
 const archive = computed(() => currentInventory(demo.value, snapshot.value, points.value).sites.find(s => s.id === localSite.value))
 const position = computed(() => canReadAssets.value && positions.value.find(p => p.siteId === localSite.value))
 const stationId = computed(() => site.value?.id || (localSite.value !== currentStation ? localSite.value : ''))
-const source = computed(() => delivery.value?.mode === 'simulation' ? '网关仿真' : delivery.value?.mode === 'ingest' ? '设备上报' : '站点快照')
+const source = computed(() => delivery.value?.mode === 'simulation' ? '网关生成' : delivery.value?.mode === 'ingest' ? '设备上报' : '站点快照')
 const byDevice = computed(() => {
   const groups = new Map<string, Point[]>()
   for (const p of points.value) {
@@ -159,7 +159,7 @@ const stamp = (time?: number | null) => time ? siteDateTime(time, true) : '—'
 
 <template>
   <div class="commission inventory">
-    <iframe v-if="enabled" :key="bridgeKey" ref="bridge" hidden tabindex="-1" aria-hidden="true" title="本机演示站点同步"
+    <iframe v-if="enabled" :key="bridgeKey" ref="bridge" hidden tabindex="-1" aria-hidden="true" title="本站档案同步"
       :src="inventoryBridgeUrl" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" @load="request" />
     <section class="business-surface">
       <header>
@@ -176,11 +176,11 @@ const stamp = (time?: number | null) => time ? siteDateTime(time, true) : '—'
         <div><dt>快照时间（北京时间）</dt><dd>{{ stamp(frame.timestamp) }}</dd></div>
         <div><dt>采样间隔 / 失效时限</dt><dd>{{ delivery?.intervalMs || '—' }} / {{ delivery?.staleMs || '—' }} ms</dd></div>
         <div><dt>在线设备 / 总数</dt><dd>{{ devices.filter(d => d.state === 'online').length }} / {{ devices.length }}</dd></div>
-        <div><dt>模拟量 / 开关量</dt><dd>{{ points.filter(isAnalog).length }} / {{ points.filter(p => !isAnalog(p)).length }}</dd></div>
+        <div><dt>遥测量 / 开关量</dt><dd>{{ points.filter(isAnalog).length }} / {{ points.filter(p => !isAnalog(p)).length }}</dd></div>
         <div v-if="power"><dt>{{ power.device }} · {{ power.name }}</dt><dd>{{ reading(power) }}</dd></div>
         <div v-if="isDistributionProject"><dt>项目配置 · 主变容量</dt><dd>{{ transformerKva }} kVA</dd></div>
         <div v-if="position && position.latitude != null && position.longitude != null">
-          <dt>{{ demo ? '演示台账' : '资产台账' }} · {{ position.coordinateSystem }}</dt><dd>{{ position.latitude }}, {{ position.longitude }}</dd>
+          <dt>资产台账 · {{ position.coordinateSystem }}</dt><dd>{{ position.latitude }}, {{ position.longitude }}</dd>
         </div>
       </dl>
     </section>
@@ -218,7 +218,7 @@ const stamp = (time?: number | null) => time ? siteDateTime(time, true) : '—'
             <option value="">全部设备</option>
             <option v-for="d in devices" :key="d.code" :value="d.code">{{ d.code }} · {{ d.name }}</option>
           </select>
-          <select v-if="view === 'points'" v-model="kind" aria-label="变量类型"><option value="">全部类型</option><option value="analog">模拟量</option><option value="switch">开关量</option></select>
+          <select v-if="view === 'points'" v-model="kind" aria-label="变量类型"><option value="">全部类型</option><option value="analog">遥测量</option><option value="switch">开关量</option></select>
           <select :key="view" v-model="status" aria-label="档案状态">
             <option value="">全部状态</option>
             <option v-for="(label, value) in (view === 'devices' ? deviceStatusLabel : quality)" :key="value" :value="value">{{ label }}</option>
@@ -241,7 +241,7 @@ const stamp = (time?: number | null) => time ? siteDateTime(time, true) : '—'
                 <tr v-if="expanded === d.code" class="detail"><td colspan="7">
                   <div class="edit">
                     <p class="wide">所在区域 {{ d.area || '未登记' }} · 产品型号 <SearchHit :text="d.model || '未登记'" :query="search" /> · 通信网关 {{ d.rows[0].gatewayId || delivery?.gatewayId || '未声明' }}<template v-if="d.cabinet"> · 柜号 <SearchHit :text="d.cabinet" :query="search" /></template></p>
-                    <p v-for="a in d.assets" :key="a.id" class="wide">{{ demo ? '演示台账' : '资产台账' }} · <SearchHit :text="a.code" :query="search" /> · {{ a.category }} · {{ a.name }} · 投运 {{ a.commissionedOn || '未声明' }}</p>
+                    <p v-for="a in d.assets" :key="a.id" class="wide">资产台账 · <SearchHit :text="a.code" :query="search" /> · {{ a.category }} · {{ a.name }} · 投运 {{ a.commissionedOn || '未声明' }}</p>
                     <label>额定电压 (V)<input v-model.number="draft.devices[d.code].voltage" type="number" min="0" step="any" placeholder="未设置"></label>
                     <label>额定电流 (A)<input v-model.number="draft.devices[d.code].current" type="number" min="0" step="any" placeholder="未设置"></label>
                     <label>负载率门限 (%)<input v-model.number="draft.devices[d.code].threshold" type="number" min="0" max="200" step="any" placeholder="未设置"></label>
@@ -259,7 +259,7 @@ const stamp = (time?: number | null) => time ? siteDateTime(time, true) : '—'
                   <td><button class="link" :aria-expanded="expanded === p.id" @click="toggle(p.id)">{{ expanded === p.id ? '−' : '+' }} <SearchHit :text="p.id" :query="search" /></button></td>
                   <td data-label="名称"><SearchHit :text="p.name" :query="search" /></td>
                   <td data-label="所属设备"><button class="link" @click="show('devices', deviceCode(p))"><SearchHit :text="p.device" :query="search" /></button></td>
-                  <td data-label="类型">{{ isAnalog(p) ? '模拟量' : '开关量' }}</td><td data-label="当前值"><SearchHit :text="reading(p)" :query="search" /></td>
+                  <td data-label="类型">{{ isAnalog(p) ? '遥测量' : '开关量' }}</td><td data-label="当前值"><SearchHit :text="reading(p)" :query="search" /></td>
                   <td data-label="质量">{{ unavailable ? '不可用' : quality[p.quality] }}</td>
                   <td data-label="存盘 / 保留">{{ draft.variables[p.id].seconds || draft.site.seconds || '—' }} 秒 / {{ draft.variables[p.id].days || draft.site.days || '—' }} 天</td>
                 </tr>

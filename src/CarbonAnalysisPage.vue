@@ -25,7 +25,7 @@ const views = [{ id: 'overview', label: '碳排总览' }, { id: 'board', label: 
 const percent = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
 const demo = computed(() => session.value?.mode === 'demo')
 const siteId = computed(() => demo.value ? parkSite : currentStation)
-const siteName = computed(() => demo.value ? '园区示例站' : '当前采集站')
+const siteName = computed(() => demo.value ? '园区配电站' : '当前采集站')
 const available = computed(() => !query.value.get('site') || query.value.get('site') === siteId.value)
 const currentYear = Number(siteDate(Date.now()).slice(0, 4))
 const year = computed(() => {
@@ -130,7 +130,7 @@ function save(next: CarbonPlan, message: string) {
     actionError.value = ''
     editor.value = undefined
     feedback.value = message
-  } catch { actionError.value = '浏览器无法保存演示测算，请检查存储设置。' }
+  } catch { actionError.value = '浏览器无法保存本机测算，请检查存储设置。' }
 }
 
 function formatTonne(kg: number | null) {
@@ -143,7 +143,7 @@ function exportDetails() {
   downloadReportCsv([
     ['站点', '测算范围', '月份（北京时间）', '排放源', '类型', '活动量', '活动单位', '活动出处', '采集方式',
       '因子', '因子年份', '因子出处', '因子（kgCO₂e/单位）', '排放（tCO₂e）'],
-    ...detailRows.value.map(row => [siteName.value, demo.value ? '演示测算' : '本站临时测算', row.month, row.sourceName,
+    ...detailRows.value.map(row => [siteName.value, demo.value ? '本机测算' : '本站临时测算', row.month, row.sourceName,
       emissionKinds[row.kind], row.quantity, row.factor.unit, row.reference, activityMethods[row.method],
       row.factor.name, row.factor.year, row.factor.reference, row.factor.kgPerUnit, carbonTonnes(activityCarbon(row))]),
   ], `碳排详情-${year.value}.csv`)
@@ -153,9 +153,9 @@ function exportReport() {
   if (!annualRows.value.length) return
   downloadReportCsv([
     ['站点', '测算范围', '月份（北京时间）', '活动记录数', '碳排放（tCO₂e）', '年度预算（tCO₂e）'],
-    ...monthly.value.map(row => [siteName.value, demo.value ? '演示测算' : '本站临时测算', row.period,
+    ...monthly.value.map(row => [siteName.value, demo.value ? '本机测算' : '本站临时测算', row.period,
       row.entries, row.kg === null ? null : carbonTonnes(row.kg), null]),
-    [siteName.value, demo.value ? '演示测算' : '本站临时测算', '年度合计 ' + year.value, annualRows.value.length, value.value, budget.value ?? null],
+    [siteName.value, demo.value ? '本机测算' : '本站临时测算', '年度合计 ' + year.value, annualRows.value.length, value.value, budget.value ?? null],
   ], `碳排报表-${year.value}.csv`)
 }
 </script>
@@ -164,7 +164,7 @@ function exportReport() {
   <main class="business-page carbon-page" aria-labelledby="carbon-title">
     <header class="carbon-heading">
       <h1 id="carbon-title">能碳分析</h1>
-      <div v-if="available" class="carbon-context"><span>{{ siteName }}</span><span>{{ demo ? '演示测算' : '本站临时测算' }}</span></div>
+      <div v-if="available" class="carbon-context"><span>{{ siteName }}</span><span>{{ demo ? '本机测算' : '本站临时测算' }}</span></div>
     </header>
 
     <p v-if="!available" class="business-surface carbon-empty" role="status">所选站点暂无可显示的能碳工作区。</p>
@@ -175,7 +175,7 @@ function exportReport() {
       </div>
       <div class="carbon-controls">
         <label>统计年度 <input type="number" aria-label="统计年度" :value="year" min="1900" max="2100" step="1" required @change="changeYear" /></label>
-        <p v-if="demo" class="carbon-mode-note">本站排放源 · 北京时间 · 合成用量与示例因子 · 仅存本浏览器</p>
+        <p v-if="demo" class="carbon-mode-note">本站排放源 · 北京时间 · 预设用量与参考因子 · 仅存本浏览器</p>
         <p v-else class="carbon-mode-note">核算边界为本站排放源 · 当前无实测用电接口 · 填报仅保留至离开页面</p>
       </div>
       <p v-if="feedback" class="carbon-feedback" role="status">{{ feedback }}</p>

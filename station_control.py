@@ -37,12 +37,12 @@ def control_available(server):
 
 def _validate(body, permitted):
     if not isinstance(body, dict) or set(body) != FIELDS:
-        raise ControlError("请提交完整的仿真开关操作。")
+        raise ControlError("请提交完整的网关模型开关操作。")
     key, point, at = body["requestId"], body["pointId"], body["sampleTime"]
     if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{32}", key):
         raise ControlError("操作编号无效，请刷新后重试。")
     if not isinstance(point, str) or point not in permitted:
-        raise ControlError("该开关不在本站仿真控制范围内。", 403)
+        raise ControlError("该开关不在本站网关模型控制范围内。", 403)
     if (any(type(body[k]) is not int or body[k] not in (0, 1) for k in ("expected", "target"))
             or body["expected"] == body["target"]):
         raise ControlError("请核对原开关位置与目标位置。")
@@ -62,7 +62,7 @@ def _reading(frame, point, now):
     if not frame or not 0 <= now - frame["sentAt"] < STALE_MS:
         return None, None, "网关未上报或已断联"
     if frame["scenario"] != "normal":
-        return None, None, "仅可在正常仿真场景操作"
+        return None, None, "仅可在正常运行场景操作"
     at, value = frame["samples"].get(point, (None, None))
     if (type(at) is not int or not at <= frame["sentAt"] or not 0 <= now - at < STALE_MS
             or not valid_reading(point, value)):
@@ -84,7 +84,7 @@ def _audit(db, row):
                            dict(id=row["owner"], username=row["actor"]),
                            result="failure" if status in ("rejected", "timeout", "mismatch") else "success",
                            target_id=row["request_id"], target_label=row["point"],
-                           detail=("仿真合闸" if row["target"] else "仿真分闸") + " · " + row["detail"])
+                           detail=("合闸" if row["target"] else "分闸") + " · " + row["detail"])
 
 
 def _get(db, key):
@@ -107,7 +107,7 @@ def _finish(db, row, status, detail, *, accepted=None, at=None, value=None):
 
 def _check_access(server, account, can_control):
     if not control_available(server):
-        raise ControlError("本站未开放仿真分合闸。", 404)
+        raise ControlError("本站未开放开关操作。", 404)
     if account is None:
         return can_control
     scope = account.get("siteScope", [])
@@ -196,10 +196,10 @@ class StationControl:
 
     def submit(self, body, account, *, can_control):
         if not _check_access(self.server, account, can_control):
-            raise ControlError("需要本站仿真分合闸权限。", 403)
+            raise ControlError("需要本站开关操作权限。", 403)
         body = _validate(body, _points(self.server))
         key = body["requestId"]
-        actor = account or dict(id="@demo", username="演示运维")
+        actor = account or dict(id="@demo", username="本站运维")
         self.process()
         with self.server.store.write() as db:
             db.row_factory = sqlite3.Row
@@ -221,7 +221,7 @@ class StationControl:
                     reason,requested,deadline,status,detail,precondition) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, (key, self.stream, body["pointId"], body["expected"], body["target"], body["sampleTime"],
                   actor["id"], actor["username"], body["reason"], now, now + ACK_MS,
-                  "rejected" if blocked else "sending", blocked or "等待仿真网关应答", int(bool(blocked))))
+                  "rejected" if blocked else "sending", blocked or "等待采集网关应答", int(bool(blocked))))
             row = _get(db, key)
             _audit(db, row)
         if blocked:

@@ -61,7 +61,7 @@ function apply() {
 <template>
   <section class="business-surface storage-settings" aria-label="储能参数">
     <header>
-      <div><h2>储能参数</h2><span v-if="key">{{ name }} · {{ source?.gatewayId }} · {{ simulation ? '网关仿真' : '设备上报' }}</span></div>
+      <div><h2>储能参数</h2><span v-if="key">{{ name }} · {{ source?.gatewayId }} · {{ simulation ? '网关生成' : '设备上报' }}</span></div>
       <span v-if="key">{{ options ? '已启用本机参数' : '使用默认参数' }}</span>
     </header>
     <p v-if="!key" role="status">等待本站储能网关和测点信息，暂不能设置。</p>
@@ -128,7 +128,7 @@ function apply() {
       </footer>
       <OpsDialog v-if="confirm" :title="confirm === 'reset' ? '恢复储能默认值' : '确认储能参数'" :subtitle="name" @close="confirm = undefined">
         <p v-if="dirty">其他页面已更改设置，请关闭并重新读取。</p>
-        <p v-else-if="confirm === 'reset'">将移除当前账号的本机参数，关闭 SOC 提示并恢复原试算单价。{{ simulation ? '循环分析恢复仿真参数。' : '循环分析需重新填写现场参数。' }}</p>
+        <p v-else-if="confirm === 'reset'">将移除当前账号的本机参数，关闭 SOC 提示并恢复原试算单价。{{ simulation ? '循环分析恢复默认参数。' : '循环分析需重新填写现场参数。' }}</p>
         <template v-else>
           <p>监控提示区间 {{ draft.low }}% 至 {{ draft.high }}% · 额定容量 {{ draft.capacity }} kWh · 单向效率 {{ draft.efficiency }}%</p>
           <p>{{ draft.customPrice ? '储能专用单价' : stationPrice.label }} · {{ tariffKinds.map(k => k + ' ' + plan.rates[k]).join(' / ') }} 元/kWh</p>

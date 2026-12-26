@@ -66,9 +66,9 @@ function exportCsv() {
   const series = rows.value.map(row => row.slots.map(slot => [channelLabel(row.site, row.channel), siteDateTime(slot.time), slot.kind,
     slot.rate, slot.power, slot.energy, slot.cost, slot.power === null ? '缺测' : '有值']))
   const csv: (string | number | null)[][] = [
-    ['多站分析', subtitle.value, changed.value ? '自定义试算电价' : '示例电价', '快照 ' + siteDateTime(props.snapshot.timestamp, true)],
+    ['多站分析', subtitle.value, changed.value ? '自定义试算电价' : '参考电价', '快照 ' + siteDateTime(props.snapshot.timestamp, true)],
     [note], ['项目', '来源', '有效区间', '总区间', '电量 (kWh)', '峰值 (kW)', '峰值时刻', '试算项', '试算 (元)'],
-    ...ranking.value.map(({ row }) => [channelLabel(row.site, row.channel), row.site.source === 'simulation' ? '网关仿真' : serviceState[row.site.status],
+    ...ranking.value.map(({ row }) => [channelLabel(row.site, row.channel), row.site.source === 'simulation' ? '网关生成' : serviceState[row.site.status],
       row.valid, row.slots.length, row.energy, row.peak, row.peakAt == null ? null : siteDateTime(row.peakAt), channels[row.channel].money, row.cost]),
     [], ['项目', '日期', '有效区间', '总区间', '电量 (kWh)', '峰值 (kW)', '均值 (kW)', '试算 (元)'],
     ...rows.value.flatMap(row => row.daily.map(day => [channelLabel(row.site, row.channel), siteDate(day.day), day.valid, day.slots.length, day.energy, day.peak, day.mean, day.cost])),
@@ -94,7 +94,7 @@ function exportCsv() {
         <button class="ea-button ea-download" type="button" :disabled="!rows.some(row => row.valid)" @click="exportCsv"><Download :size="14"/>导出明细 CSV</button>
       </div>
       <details>
-        <summary>{{ changed ? '自定义试算电价' : '示例分时电价' }} · 调整单价和峰平谷时段</summary>
+        <summary>{{ changed ? '自定义试算电价' : '默认分时电价' }} · 调整单价和峰平谷时段</summary>
         <div class="ea-pricing">
           <div>
             <div class="ea-prices"><b>元 / kWh</b><b v-for="kind in tariffKinds" :key="kind">{{ kind }}</b></div>
@@ -110,7 +110,7 @@ function exportCsv() {
               <select v-model="band.kind" :aria-label="'第' + (index+1) + '段类型'"><option v-for="kind in tariffKinds" :key="kind">{{ kind }}</option></select>
             </div>
           </div>
-          <div><button type="button" class="ea-button" @click="plan = examplePricing()">恢复示例</button><p>本次试算 · 离开重置</p></div>
+          <div><button type="button" class="ea-button" @click="plan = examplePricing()">恢复默认</button><p>本次试算 · 离开重置</p></div>
         </div>
       </details>
       <p v-if="error" role="alert">{{ error }}</p>

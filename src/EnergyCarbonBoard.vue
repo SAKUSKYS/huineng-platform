@@ -339,7 +339,7 @@ function exportRows() {
           </tr></tbody>
         </table></div>
         <p v-if="issue" role="alert" class="ec-warn">{{ issue }}</p>
-        <footer><span>{{ demo ? '保存在本浏览器的本站演示台账。' : '临时测算，离开大屏即清除。' }}</span>
+        <footer><span>{{ demo ? '本站台账保存在此浏览器。' : '临时测算，离开大屏即清除。' }}</span>
           <button class="ops-button ops-primary" type="submit">保存依据</button></footer>
       </form>
     </OpsDialog>

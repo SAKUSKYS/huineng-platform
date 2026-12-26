@@ -11,7 +11,7 @@ import CustomerPermissionSummary from './CustomerPermissionSummary.vue'
 import { customerError, customerRequest, customerWrite, departmentHierarchy, effectivePermissions, permissionSections, siteScopeLabel,
   type CustomerAccount, type Organization, type PermissionDirectory, type SiteScope } from './customerAccess'
 import { demoSnapshot, saveDemoAccount, toggleDemoAccount } from './customerDemo'
-import { session } from './session'
+import { accountDisplayName, session } from './session'
 import { currentInventory } from './siteInventory'
 import { inventoryBridgeUrl, useInventoryBridge } from './useInventoryBridge'
 import './customer-access.css'
@@ -90,7 +90,7 @@ const filtered = computed(() => {
     if (scopeFilter.value === 'all' && Array.isArray(scope)) return false
     if (scopeFilter.value.startsWith('site:') && Array.isArray(scope) && !scope.includes(scopeFilter.value.slice(5))) return false
     if (statusFilter.value && (account.enabled ? 'enabled' : 'disabled') !== statusFilter.value) return false
-    return !keyword || [account.name, account.username, groupName(account), organizationName(account)].some(value => value.toLowerCase().includes(keyword))
+    return !keyword || [accountDisplayName(account), account.username, groupName(account), organizationName(account)].some(value => value.toLowerCase().includes(keyword))
   })
 })
 function countAccess(account: CustomerAccount) {
@@ -188,9 +188,9 @@ async function submit() {
     if (demo.value) {
       if (mode === 'create' || (mode === 'edit' && account)) {
         saveDemoAccount(accountFields, mode === 'edit' ? account?.id : undefined)
-        feedback.value = '演示账号已保存。'
+        feedback.value = '本机账号已保存。'
       } else if (account && mode === 'toggle') {
-        feedback.value = toggleDemoAccount(account.id) ? '演示账号已启用。' : '演示账号已停用。'
+        feedback.value = toggleDemoAccount(account.id) ? '本机账号已启用。' : '本机账号已停用。'
       } else return
       close()
       return
@@ -233,7 +233,7 @@ onBeforeUnmount(() => controller.abort())
       <h1 id="customer-accounts-title">账号管理</h1>
       <button class="button primary" type="button" :disabled="!directory || !organization || busy" @click="open('create')"><Plus :size="16" :stroke-width="1.5" aria-hidden="true" />新增子账号</button>
     </header>
-    <iframe v-if="bridgeEnabled" :key="bridgeKey" ref="frame" :src="inventoryBridgeUrl" title="本机演示站点同步"
+    <iframe v-if="bridgeEnabled" :key="bridgeKey" ref="frame" :src="inventoryBridgeUrl" title="站点档案同步"
       hidden tabindex="-1" aria-hidden="true" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" @load="requestInventory" />
 
     <section class="business-surface customer-access-surface roster" aria-label="客户子账号">
@@ -274,7 +274,7 @@ onBeforeUnmount(() => controller.abort())
           <thead><tr><th scope="col">姓名 / 登录账号</th><th scope="col">组织 / 权限组</th><th scope="col">状态</th><th scope="col">站点范围</th><th scope="col">生效 / 配置</th><th scope="col">操作</th></tr></thead>
           <tbody>
             <tr v-for="account in filtered" :key="account.id" :data-customer-account="account.username">
-              <td><strong><SearchHit :text="account.name" :query="query" /></strong><span class="customer-access-secondary"><SearchHit :text="account.username" :query="query" /></span></td>
+              <td><strong><SearchHit :text="accountDisplayName(account)" :query="query" /></strong><span class="customer-access-secondary"><SearchHit :text="account.username" :query="query" /></span></td>
               <td><span><SearchHit :text="organizationName(account)" :query="query" /></span><span class="customer-access-secondary"><span><SearchHit :text="groupName(account)" :query="query" /></span></span></td>
               <td><span class="customer-access-state" :class="{ enabled: account.enabled }">{{ account.enabled ? '已启用' : '已停用' }}</span><span v-if="account.mustChangePassword" class="customer-access-secondary">待修改密码</span></td>
               <td class="roster-scope">{{ siteScopeLabel(account.siteScope) }}<span class="customer-access-secondary" v-if="Array.isArray(account.siteScope) && account.siteScope.length">{{ account.siteScope.map(siteName).join('、') }}</span></td>
@@ -299,7 +299,7 @@ onBeforeUnmount(() => controller.abort())
         @select="permissionFilter = $event" @inspect="open('inspect', $event)" />
     </section>
 
-    <OpsDialog v-if="action" :key="action" :title="titles[action]" :subtitle="selected ? selected.name + ' · ' + selected.username : (demo ? '演示账号' : undefined)" @close="close">
+    <OpsDialog v-if="action" :key="action" :title="titles[action]" :subtitle="selected ? accountDisplayName(selected) + ' · ' + selected.username : (demo ? '本机账号' : undefined)" @close="close">
       <form class="ops-form customer-access-form" @submit.prevent="submit">
         <template v-if="action === 'create' || action === 'edit'">
           <label class="ops-field"><span>姓名</span><input v-model="name" required maxlength="48" autocomplete="off" /></label>
@@ -372,7 +372,7 @@ onBeforeUnmount(() => controller.abort())
         </section>
 
         <p v-if="action === 'toggle'" class="customer-access-confirm ops-full">
-          {{ demo ? (selected?.enabled ? '停用后，演示账号的生效权限清零，配置保留。' : '启用后，演示账号恢复原有权限配置。')
+          {{ demo ? (selected?.enabled ? '停用后，本机账号的生效权限清零，配置保留。' : '启用后，本机账号恢复原有权限配置。')
             : (selected?.enabled ? '停用后，该账号会退出本站，权限配置保留。' : '启用后，该账号可按现有权限登录本站。') }}
         </p>
         <p v-if="error" class="ops-error ops-full" role="alert">{{ error }}</p>

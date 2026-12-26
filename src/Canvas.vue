@@ -281,7 +281,7 @@ function title(item: Item) {
     if (detail) summary.push(detail)
     if (point?.quality === 'stale' && point.time > 0) summary.push(`最近有效 ${new Date(point.time).toLocaleTimeString('zh-CN', { hour12: false })}`)
   }
-  if (switchBinding(item)) summary.push(control?.writable.value ? '查看仿真分合闸' : '查看仿真开关记录')
+  if (switchBinding(item)) summary.push(control?.writable.value ? '查看分合闸' : '查看开关记录')
   return summary.join('\n')
 }
 

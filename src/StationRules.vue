@@ -233,7 +233,7 @@ async function submit(change: StationMutation) {
             :point="pointsById.get(selected.pointId)" :count="rules.length" />
         </div>
         <section v-else-if="canManage && starters.length" class="business-surface station-starters" aria-label="从测点新建">
-          <header class="automation-panel-heading"><h2>从测点新建</h2><span>新建时可填入示例</span></header>
+          <header class="automation-panel-heading"><h2>从测点新建</h2><span>新建时可套用预设</span></header>
           <div class="station-starter station-head"><span>设备 / 测点</span><span>采样值</span><span>采样时间</span><span>操作</span></div>
           <div v-for="{ point, reason } in starters" :key="point.id" class="station-starter" :data-starter-point="point.id">
             <span>{{ pointName(point.id) }}<small>{{ point.id }}</small></span>
@@ -265,6 +265,11 @@ async function submit(change: StationMutation) {
                 {{ dispatchSummary(event.dispatch) }}
                 <small v-if="event.dispatch.assigned">{{ dispatchChannels(event.dispatch) }}</small>
                 <small v-if="event.dispatch.processedAt">{{ siteDateTime(event.dispatch.processedAt, true) }}{{ event.dispatch.revision == null ? '' : ' · 策略 v' + event.dispatch.revision }}</small>
+                <details v-if="event.dispatch.preview" class="notice-preview">
+                  <summary>通知预览{{ event.dispatch.preview.revision ? ' · v' + event.dispatch.preview.revision : '' }}</summary>
+                  <strong>短信</strong>{{ event.dispatch.preview.sms }}
+                  <strong>邮件 · {{ event.dispatch.preview.subject }}</strong>{{ event.dispatch.preview.email }}
+                </details>
               </span>
               <span v-else-if="event.kind === 'trigger' || event.kind === 'recovery'">暂无分配记录</span>
               <span v-else>{{ event.actor }}<small v-if="event.reason">{{ event.reason }}</small></span>
@@ -278,3 +283,9 @@ async function submit(change: StationMutation) {
     </template>
   </section>
 </template>
+
+<style scoped>
+.notice-preview { white-space: pre-line; overflow-wrap: anywhere; margin-top: 4px; }
+.notice-preview summary { cursor: pointer; color: var(--accent, #63b9ff); }
+.notice-preview strong { display: block; margin-top: 6px; }
+</style>

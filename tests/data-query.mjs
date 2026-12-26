@@ -63,7 +63,7 @@ async function snapshot(page, name) {
 try {
   const { page, queries } = await visit()
   await page.getByRole('heading', { name: '数据查询', level: 1 }).waitFor()
-  await result(page).getByText(/仿真历史/).waitFor()
+  await result(page).getByText(/网关历史/).waitFor()
   assert.deepEqual(queries, [{ point: 'in1.p', hours: 6 }])
   const end = page.getByLabel('结束时间', { exact: true })
   await end.fill('2026-12-17T05:59')
@@ -73,7 +73,7 @@ try {
   await main(page).getByText('筛选条件已更新，请查询。', exact('筛选条件已更新，请查询。')).waitFor()
   assert.equal(queries.length, 1)
   await button(page, '查询').click()
-  await result(page).getByText(/仿真历史/).waitFor()
+  await result(page).getByText(/网关历史/).waitFor()
   assert.deepEqual(queries.at(-1), { point: 'in1.p', hours: 6 })
   assert.equal(queries.length, 2)
   assert.equal(await body(page).locator('tr').count(), 5)
@@ -154,7 +154,7 @@ try {
   await button(page, '导出 CSV').click()
   const file = await download
   assert.equal(file.suggestedFilename(), '同比环比-in1.p-2026-12-17.csv')
-  assert.match(await readFile(await file.path(), 'utf8'), /仿真历史.*暂无基期/s)
+  assert.match(await readFile(await file.path(), 'utf8'), /网关历史.*暂无基期/s)
 
   await button(page, '变位分析').click()
   await button(page, '查询').click()

@@ -101,7 +101,7 @@ try {
   const row = page.locator('[data-rule-id]')
   await row.getByText('已暂停', { exact: true }).waitFor()
   await screenshot(page, 'automation-rules-1366.png')
-  await row.getByRole('button', { name: '手动测试' }).click()
+  await row.getByRole('button', { name: '手动校验' }).click()
   await page.getByRole('heading', { name: '夜间进线过载' }).waitFor()
   assert.equal((await read(page)).executions[0].mode, 'manual')
   assert.equal((await read(page)).executions[0].result.matched, false)

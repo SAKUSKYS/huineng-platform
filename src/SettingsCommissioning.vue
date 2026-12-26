@@ -275,7 +275,7 @@ onBeforeUnmount(() => window.removeEventListener('storage', sync))
         <header><h2>采集通道</h2><span :class="{ warning: connection !== '网关在线' }">{{ connection }}</span></header>
         <dl class="channel-data">
           <div><dt>网关标识</dt><dd>{{ gateway || '—' }}</dd></div>
-          <div><dt>数据来源</dt><dd>{{ delivery?.mode === 'simulation' ? '网关仿真' : delivery?.mode === 'ingest' ? '设备上报' : '未提供' }}</dd></div>
+          <div><dt>数据来源</dt><dd>{{ delivery?.mode === 'simulation' ? '网关生成' : delivery?.mode === 'ingest' ? '设备上报' : '未提供' }}</dd></div>
           <div><dt>周期 / 超时</dt><dd>{{ delivery ? delivery.intervalMs + ' / ' + delivery.staleMs + ' ms' : '—' }}</dd></div>
           <div><dt>最近接收 · 北京时间</dt><dd>{{ stamp(delivery?.lastReceivedAt) }}</dd></div>
           <div><dt>接收帧数</dt><dd>{{ delivery?.frames ?? '—' }}</dd></div>
@@ -397,7 +397,7 @@ onBeforeUnmount(() => window.removeEventListener('storage', sync))
           <p v-if="!ordered.length" class="notice">没有符合筛选条件的检查项。</p>
         </div>
       </section>
-      <p class="foot">离线检查 · 未测试 MQTT 连通性 · 例外按站点和账号保存在本机</p>
+      <p class="foot">离线检查 · MQTT 连通性未核验 · 例外按站点和账号保存在本机</p>
       <OpsDialog v-if="detail" title="检查详情" :subtitle="station + ' · ' + detail.category + ' · ' + detail.level + ' · ' + detail.status" @close="closeDialog">
         <div class="check-detail">
           <h3>{{ detail.name }}</h3>

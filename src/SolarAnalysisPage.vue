@@ -113,7 +113,7 @@ function exportReport() {
     const readings = power ? [row.peak] : [row.generated, row.selfUsed, row.exported]
     const credits = money ? [Number(tariffs.value.selfUsed), Number(tariffs.value.exported), row.selfUsed * Number(tariffs.value.selfUsed),
       row.exported * Number(tariffs.value.exported), calculateRevenue(row.selfUsed, row.exported)] : []
-    return [site.value?.name ?? '', inverter.value?.name ?? '全站', '演示仿真', siteDateTime(row.start), siteDateTime(row.end),
+    return [site.value?.name ?? '', inverter.value?.name ?? '全站', '模型测算', siteDateTime(row.start), siteDateTime(row.end),
       ...[...readings, ...credits].map(value => Number(value.toFixed(3)))]
   })], `光伏${dataTitle.value}-${date.value}.csv`)
 }
@@ -123,7 +123,7 @@ const pdfReport = computed(() => {
   const power = view.value === 'power', revenue = view.value === 'revenue'
   return {
     title: '光伏' + dataTitle.value,
-    subtitle: [site.value?.name, inverter.value?.name ?? '全站', date.value, '演示仿真', '北京时间'].join('   /   '),
+    subtitle: [site.value?.name, inverter.value?.name ?? '全站', date.value, '模型测算', '北京时间'].join('   /   '),
     filename: '光伏' + dataTitle.value + '-' + date.value,
     metrics: glance.value.slice(0, 4).map(item => ({ label: item.label + ' (' + item.unit + ')', value: solarValue(item.value) })),
     columns: ['统计时段', ...(power ? ['峰值功率 (kW)'] : ['发电量 (kWh)', '自用电量 (kWh)', '上网电量 (kWh)']),
@@ -132,7 +132,7 @@ const pdfReport = computed(() => {
       ...(power ? [r.peak] : [r.generated, r.selfUsed, r.exported]).map(n => solarValue(n)),
       ...(revenue ? [(r.selfUsed * Number(tariffs.value.selfUsed)).toFixed(2), (r.exported * Number(tariffs.value.exported)).toFixed(2),
         calculateRevenue(r.selfUsed, r.exported).toFixed(2)] : [])]),
-    note: revenue ? '自用电价 ' + tariffs.value.selfUsed + ' 元/kWh，上网电价 ' + tariffs.value.exported + ' 元/kWh。演示估算仅供参考。'
+    note: revenue ? '自用电价 ' + tariffs.value.selfUsed + ' 元/kWh，上网电价 ' + tariffs.value.exported + ' 元/kWh。估算结果仅供参考。'
       : '按所选电站和逆变器范围统计，首末时段按实际统计区间截取。',
   }
 })
@@ -142,7 +142,7 @@ const pdfReport = computed(() => {
   <main class="business-page solar-workspace" aria-labelledby="solar-analysis-title">
     <header class="solar-page-head">
       <div class="solar-title"><h1 id="solar-analysis-title">光伏分析</h1>
-        <p v-if="site && !usePlant">{{ site.name }}<span v-if="synthetic"> · 仿真数据 · 北京时间</span></p>
+        <p v-if="site && !usePlant">{{ site.name }}<span v-if="synthetic"> · 模型测算 · 北京时间</span></p>
       </div>
       <div class="solar-toolbar"><SolarSiteContext v-if="!isSolarProject" :panel="panel" />
         <a v-if="site && canOpen('solar-monitoring')" :href="routeHref('solar-monitoring', { site: site.id, project: query.get('project'), ...plantView, inverter: inverter?.id })"
@@ -173,14 +173,14 @@ const pdfReport = computed(() => {
             <label>自用电价（元/kWh）<input v-model="tariffs.selfUsed" type="number" min="0" step="0.01" /></label>
             <label>上网电价（元/kWh）<input v-model="tariffs.exported" type="number" min="0" step="0.01" /></label>
           </div>
-          <p v-if="validTariffs">按当前输入电价估算仿真期间收益。</p>
+          <p v-if="validTariffs">按当前输入电价估算所选时段收益。</p>
           <p v-else class="solar-stat-error" role="status">请为两项电价输入有效的非负数值。</p>
         </div>
       </section>
 
       <section v-if="synthetic && rows.length && (view === 'energy' || view === 'power') && window" class="solar-surface" aria-labelledby="solar-glance-title">
         <header class="solar-card-head solar-glance-head"><h2 id="solar-glance-title">本期发电</h2>
-          <span class="solar-source">{{ inverter?.name ?? '全站' }} · 历史仿真 · 截至 {{ siteDateTime(window.end) }} 北京时间</span></header>
+          <span class="solar-source">{{ inverter?.name ?? '全站' }} · 历史测算 · 截至 {{ siteDateTime(window.end) }} 北京时间</span></header>
         <dl class="solar-metrics solar-glance" aria-label="发电统计指标">
           <div v-for="item in glance" :key="item.label"><dt>{{ item.label }}</dt><dd><strong>{{ solarValue(item.value) }}</strong><small>{{ item.unit }}</small></dd></div>
         </dl>
@@ -188,13 +188,13 @@ const pdfReport = computed(() => {
       <SiteSolarForecast v-if="forecastSite && canRead && view !== 'performance' && view !== 'scheme'" :key="forecastSite.id"
         class="solar-surface" :site="forecastSite" :demo="demo" :plant="synthetic ? renewablesDemoPlant : undefined" expanded />
 
-      <p v-if="!synthetic" class="solar-surface solar-stat-empty" role="status">{{ demo ? '此演示站没有光伏发电样本。' : '本站尚未接入光伏实测数据，暂无可用发电或收益记录。' }}</p>
-      <p v-else-if="!rows.length" class="solar-surface solar-stat-empty" role="status">这个统计时段尚无光伏仿真样本。</p>
+      <p v-if="!synthetic" class="solar-surface solar-stat-empty" role="status">{{ demo ? '本站暂无光伏发电记录。' : '本站尚未接入光伏实测数据，暂无可用发电或收益记录。' }}</p>
+      <p v-else-if="!rows.length" class="solar-surface solar-stat-empty" role="status">所选时段暂无发电记录。</p>
       <SolarPerformancePanel v-else-if="view === 'performance' && window" :period="period" :window="window" :location="modelSite" :site-name="site.name"
         :inverter-id="inverter?.id" :inverter-name="inverter?.name" />
       <SolarSchemePanel v-else-if="view === 'scheme' && window" :key="site.id" :period="period" :window="window" :location="modelSite" :site-name="site.name" :initial="saved.scheme" />
       <template v-else>
-        <dl v-if="view === 'revenue'" class="solar-metrics" aria-label="仿真收益指标">
+        <dl v-if="view === 'revenue'" class="solar-metrics" aria-label="收益估算指标">
           <div><dt>估算合计收益</dt><dd><strong>{{ solarValue(revenueReady ? selfUsedRevenue + exportRevenue : null) }}</strong><small>元</small></dd></div>
           <div><dt>自用节省</dt><dd><strong>{{ solarValue(revenueReady ? selfUsedRevenue : null) }}</strong><small>元</small></dd></div>
           <div><dt>上网收益</dt><dd><strong>{{ solarValue(revenueReady ? exportRevenue : null) }}</strong><small>元</small></dd></div>
@@ -203,7 +203,7 @@ const pdfReport = computed(() => {
 
         <section v-if="view === 'power'" class="solar-surface solar-plot" aria-labelledby="solar-power-title">
           <header class="solar-card-head"><h2 id="solar-power-title">{{ period === 'day' ? '有功功率趋势' : period === 'month' ? '每日峰值功率' : '每月峰值功率' }}</h2>
-            <span class="solar-source" data-demo="true">仿真 · 北京时间</span>
+            <span class="solar-source" data-demo="true">模型测算 · 北京时间</span>
           </header>
           <CompareChart :series="powerChart" :hours="powerDuration" :window="window" :time-zone="solarTimezone"
             :sample-interval="period === 'day' ? renewablesDemoStep : period === 'month' ? 24 * HOUR : 31 * 24 * HOUR"
@@ -212,7 +212,7 @@ const pdfReport = computed(() => {
 
         <section v-else-if="view === 'energy'" class="solar-surface" aria-labelledby="solar-energy-chart-title">
           <header class="solar-card-head"><h2 id="solar-energy-chart-title">发电量构成</h2>
-            <span class="solar-source" data-demo="true">仿真 · 北京时间</span>
+            <span class="solar-source" data-demo="true">模型测算 · 北京时间</span>
           </header>
           <div class="solar-chart-legend solar-energy-legend" aria-hidden="true">
             <span style="--solar-series-color: var(--theme-chart-primary)"><i></i>自用电量</span>

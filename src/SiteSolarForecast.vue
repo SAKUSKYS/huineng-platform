@@ -256,7 +256,7 @@ onBeforeUnmount(() => request?.abort())
         <p v-if="estimate && plant" class="solar-status">估算按 {{ plant.installedKwp }} kWp · 效率 {{ formatNumber.format(plant.efficiency * 100) }}% ·
           逆变上限 {{ plant.ratedKw }} kW · {{ estimate.basis.toUpperCase() }}</p>
         <div class="solar-summary">
-          <span v-if="sample" class="solar-sample">仿真辐照<span v-if="providerUnavailable"> · 实况预报未获取</span></span>
+          <span v-if="sample" class="solar-sample">辐照估算<span v-if="providerUnavailable"> · 实况预报未获取</span></span>
           <span v-for="series in summary" :key="series.key" :data-series="series.key" :class="'solar-' + series.key">
             <i class="solar-key-line" aria-hidden="true" />
             <strong>{{ label(series.key) }}</strong>

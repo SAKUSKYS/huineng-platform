@@ -4,7 +4,7 @@ import { apiFetch } from './session'
 import type { HistoryFeed } from './useMonitoringFeed'
 
 export const emissionKinds = { electricity: '外购电力', fuel: '燃料燃烧', other: '其他排放' } as const
-export const activityMethods = { manual: '人工填报', 'demo-meter': '主进线仿真（单日）', sample: '合成样例' }
+export const activityMethods = { manual: '人工填报', 'demo-meter': '主进线用电（单日）', sample: '参考用量' }
 export type EmissionKind = keyof typeof emissionKinds
 export type EmissionFactor = { id: string; name: string; unit: string; kgPerUnit: number; reference: string; year: number }
 export type EmissionSource = { id: string; name: string; kind: EmissionKind; factorId: string }
@@ -37,9 +37,9 @@ export function emptyCarbonPlan(): CarbonPlan { return { factors: [], sources: [
 
 function sampleCarbonPlan(year: number): CarbonPlan {
   const electric: EmissionFactor = { id: 'sample-factor-power', name: '购电试算系数', unit: 'kWh',
-    kgPerUnit: .52, reference: '产品演示设定，无官方来源', year }
+    kgPerUnit: .52, reference: '预设参考值，非官方因子', year }
   const gas: EmissionFactor = { id: 'sample-factor-gas', name: '燃气试算系数', unit: 'm³',
-    kgPerUnit: 2.05, reference: '产品演示设定，无官方来源', year }
+    kgPerUnit: 2.05, reference: '预设参考值，非官方因子', year }
   const factors = [electric, gas]
   const sources: EmissionSource[] = [
     { id: 'sample-source-power', name: '园区外购电', kind: 'electricity', factorId: electric.id },
@@ -51,7 +51,7 @@ function sampleCarbonPlan(year: number): CarbonPlan {
     if (month >= siteDate(Date.now()).slice(0, 7)) return []
     return sources.map((source, sourceIndex): EmissionActivity => ({
       id: source.id + month, sourceId: source.id, sourceName: source.name, kind: source.kind,
-      factor: { ...factors[sourceIndex], year: sampleYear }, month, method: 'sample', reference: '合成用量',
+      factor: { ...factors[sourceIndex], year: sampleYear }, month, method: 'sample', reference: '预设用量',
       quantity: Math.round((sourceIndex === 0 ? quantity : 1770 - 14 * (11 - index)) * (1 + (year - sampleYear) * .04)),
     }))
   }))
@@ -89,12 +89,12 @@ export async function demoElectricalActivity(day: string, signal: AbortSignal) {
   const start = siteDayStart(day)
   if (start === null || day >= siteDate(Date.now())) throw new Error('请选择今天之前的一个完整自然日。')
   const response = await apiFetch('/api/history?' + new URLSearchParams({ point: INCOMER, hours: '168' }), { signal })
-  if (!response.ok) throw new Error('暂时无法读取用能分析样例。')
+  if (!response.ok) throw new Error('暂时无法读取用能分析数据。')
   const feed = await response.json() as HistoryFeed
   if (feed.point !== INCOMER || feed.source !== 'simulation' || feed.unit !== 'kW' || !Array.isArray(feed.samples)) {
-    throw new Error('没有符合条件的主进线仿真数据。')
+    throw new Error('没有符合条件的主进线历史数据。')
   }
   const result = calculateEnergy(powerIntervals(feed.samples, 168), { start, end: start + DAY })
-  if (result.energy === null || result.energy < 0 || result.coverage < .999) throw new Error('该日没有完整的近 7 天主进线样例，请选择其他日期。')
+  if (result.energy === null || result.energy < 0 || result.coverage < .999) throw new Error('限近 7 天有完整主进线记录的日期。')
   return Math.round(result.energy * 1000) / 1000
 }

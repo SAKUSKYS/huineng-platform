@@ -34,7 +34,7 @@ const active = computed(() => props.devices.filter(d => d.points.has('p')))
 const subtotal = computed(() => active.value.length ? active.value.reduce((n,d) => n + d.points.get('p')!.value!,0) : null)
 const selectDevice = (pvDevice?: string) => updateRouteQuery({ pvDevice: pvDevice || null })
 const simulated = computed(() => props.delivery?.mode === 'simulation')
-const source = computed(() => simulated.value ? '网关仿真' : props.delivery ? '设备上报' : '等待网关')
+const source = computed(() => simulated.value ? '网关生成' : props.delivery ? '设备上报' : '等待网关')
 const read = (key: string) => gateway.value?.points.get(key)?.value
 const text = (key: string) => gateway.value ? gatewayReading(gateway.value, key) : '—'
 const generating = computed(() => (read('p') ?? 0) > 0)

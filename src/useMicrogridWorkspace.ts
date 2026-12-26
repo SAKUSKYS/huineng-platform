@@ -16,12 +16,12 @@ export function useMicrogridWorkspace(example: Ref<boolean>) {
   const setHours = (value: number) => updateRouteQuery({ hours: value === 24 ? null : value })
   const siteId = computed(() => directory.demo.value ? renewablesDemoSiteId : currentStation)
   const siteAvailable = computed(() => !query.value.get('site') || query.value.get('site') === siteId.value)
-  const siteName = computed(() => !siteAvailable.value ? '站点不可用' : directory.demo.value ? '园区示例站' : '当前采集站')
+  const siteName = computed(() => !siteAvailable.value ? '站点不可用' : directory.demo.value ? '园区配电站' : '当前采集站')
   const weatherLocation = computed(() => demoWeatherLocation(siteId.value, directory.positions.value.find(position => position.siteId === siteId.value)))
   const enabled = computed(() => directory.demo.value && siteAvailable.value)
   const frames = useEnergyFrames(enabled, weatherLocation, hours)
   const { standalone, current } = frames
-  const source = computed(() => example.value ? '示例测算' : frames.source.value)
+  const source = computed(() => example.value ? '方案测算' : frames.source.value)
   const end = computed(() => example.value && current.value ? renewablesDemoSampleTime(current.value.timestamp) : undefined)
   const window = computed(() => end.value === undefined ? frames.window.value :
     { start: end.value - hours.value * 3_600_000, end: end.value })

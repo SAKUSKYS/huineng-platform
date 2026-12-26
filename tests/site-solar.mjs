@@ -97,9 +97,9 @@ try {
     })
     await demo.route('http://127.0.0.1:18732/**', route => route.abort())
     await demo.goto(origin + '/#/asset-management?tab=map&site=LOCAL-PARK-01&focus=solar')
-    await demo.getByText('仿真辐照', { exact: true }).waitFor()
+    await demo.getByText('辐照估算', { exact: true }).waitFor()
     const weather = demo.getByRole('region', { name: '站点天气', exact: true })
-    await weather.getByText('仿真天气', { exact: true }).waitFor()
+    await weather.getByText('气象参考值', { exact: true }).waitFor()
     const parkConditions = await weather.locator('.asset-site-weather-data').innerText()
     assert.equal(await weather.getByRole('link', { name: '和风天气' }).count(), 0)
     const peak = await demo.locator('.solar-summary [data-series="ghi"]').innerText()
@@ -158,7 +158,7 @@ try {
     }
     if (width === 1366) for (const path of ['solar-monitoring', 'microgrid', 'sites']) {
       await demo.goto(origin + `#/${path}?site=LOCAL-PARK-01`)
-      await weather.getByText('仿真天气', { exact: true }).waitFor()
+      await weather.getByText('气象参考值', { exact: true }).waitFor()
       assert.equal(await weather.locator('.asset-site-weather-data').innerText(), parkConditions)
     }
     await demo.close()

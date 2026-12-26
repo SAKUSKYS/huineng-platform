@@ -43,7 +43,7 @@ import { defaultStart, preferredStartRoute } from './startupPreference'
 import { isSolarProject, isStorageProject, platformTitle, projectName, stationName } from './projectProfile'
 import { isEnterpriseHome, projectRouteEnabled } from './platformMenu'
 import { menuVisible } from './menuPreferences'
-import { session, updateSession } from './session'
+import { accountDisplayName, session, updateSession } from './session'
 import { hasCurrentStationAccess, routeNeedsCurrentStation } from './siteScope'
 import { useNoticeSound } from './useNoticeSound'
 import { useAutomationRuntime } from './useAutomationRuntime'
@@ -407,7 +407,7 @@ onBeforeUnmount(() => {
         <span v-if="route !== 'project-hub' && canReadTelemetry()" class="topbar-health" :class="telemetryClass" :title="unavailablePoints ? telemetryState + ' · ' + unavailablePoints + ' 个测点失效' : telemetryState" role="status"><i aria-hidden="true" /><span>{{ telemetryState }}</span></span>
         <MessageInbox v-if="route !== 'project-hub' && hasCurrentStationAccess() && allows('alarms.view', 'workorders.view', 'inspections.view')" />
         <div v-if="session?.user" class="session-tools">
-          <a :href="routeHref('settings', { tab: 'security' })" :title="session.user.name" aria-label="个人账号">{{ session.user.name }}</a>
+          <a :href="routeHref('settings', { tab: 'security' })" :title="accountDisplayName(session.user)" aria-label="个人账号">{{ accountDisplayName(session.user) }}</a>
           <button type="button" :disabled="signingOut" @click="signOut">退出</button>
         </div>
         <a v-else-if="session?.mode === 'demo'" class="login-entry" href="#/login" :target="dirty ? '_blank' : undefined" rel="noopener">登录</a>
@@ -432,7 +432,7 @@ onBeforeUnmount(() => {
       <main v-else-if="siteRestricted" class="route-missing">
         <h1>当前账号没有可访问的站点</h1>
         <p>请联系本站管理员分配站点范围。</p>
-        <a v-if="route === 'power-quality'" class="button outline" href="#/power-quality">返回样例回放</a>
+        <a v-if="route === 'power-quality'" class="button outline" href="#/power-quality">返回波形回放</a>
         <a v-else-if="canOpen('sites')" class="button outline" href="#/sites">查看站点总览</a>
         <a v-else class="button outline" href="#/account">查看个人账号</a>
       </main>
@@ -507,15 +507,15 @@ onBeforeUnmount(() => {
         <div v-else-if="!live" class="tool-groups readonly-tools">
           <button type="button" class="icon-button" title="选择" aria-label="选择" :aria-pressed="!pan" @click="setTool(false)"><MousePointer2 :size="17" /></button>
           <button type="button" class="icon-button" title="平移" aria-label="平移" :aria-pressed="pan" @click="setTool(true)"><Hand :size="17" /></button>
-          <span>{{ example ? '示例图纸' : '草稿预览' }}</span>
+          <span>{{ example ? '图纸模板' : '草稿预览' }}</span>
         </div>
 
         <div v-else class="monitor-title"><Network :size="17" /><h1>{{ doc.name }}</h1><span v-if="version" class="version-pill">运行版 V{{ version }}</span></div>
 
         <div class="tool-groups right-tools">
           <button v-if="live && switchControls.available.value.size" type="button" class="button outline diagram-switches"
-            aria-label="仿真开关" title="仿真开关" aria-haspopup="dialog" @click="switchControls.list()">
-            <ToggleRight :size="16" /><span>仿真开关</span>
+            aria-label="开关列表" title="开关列表" aria-haspopup="dialog" @click="switchControls.list()">
+            <ToggleRight :size="16" /><span>开关列表</span>
           </button>
           <a v-if="live && pointsReturn" class="button outline point-return" aria-label="返回实时测点" title="返回实时测点" :href="pointsReturn" @click="followReturn($event, pointsReturn)"><ArrowLeft :size="15" /><span>返回实时测点</span></a>
           <div class="tool-group zoom-tools" aria-label="缩放">
@@ -525,7 +525,7 @@ onBeforeUnmount(() => {
           </div>
           <button type="button" class="icon-button fit-tool" title="适配画布" aria-label="适配画布" @click="canvas?.fit()"><Focus :size="16" /></button>
           <div v-if="editor || example" class="design-actions">
-            <button v-if="example && allows('drawings.edit')" type="button" class="button primary" :disabled="!loaded || Boolean(busy)" @click="modal = 'example'"><PencilRuler :size="16" />用示例编辑</button>
+            <button v-if="example && allows('drawings.edit')" type="button" class="button primary" :disabled="!loaded || Boolean(busy)" @click="modal = 'example'"><PencilRuler :size="16" />使用模板</button>
             <button v-else-if="preview" type="button" class="button outline" @click="preview = false"><ArrowLeft :size="15" />返回编辑</button>
             <template v-else-if="editor">
               <span class="draft-state" :class="{ error: saveError, dirty }" role="status"><i></i>{{ saveState }}</span>
@@ -546,7 +546,7 @@ onBeforeUnmount(() => {
         <section class="diagram-panel" aria-label="图纸画布">
           <div v-if="!live" class="diagram-head">
             <div><SquareDashedMousePointer :size="15" :stroke-width="1.75" /><h1>{{ doc.name }}</h1></div>
-            <span>{{ example ? '示例预览' : preview ? '预览' : '编辑视图' }} <span v-if="version" class="diagram-version">V{{ version }}</span></span>
+            <span>{{ example ? '模板预览' : preview ? '预览' : '编辑视图' }} <span v-if="version" class="diagram-version">V{{ version }}</span></span>
           </div>
           <div class="canvas-host">
             <Canvas :key="route" ref="canvas" :doc="doc" :points="points" :selected="selected" :readonly="locked" @select="select" @change="apply" @zoom="zoom = $event" @drop-item="addItem" @drop-point="dropPoint" />
@@ -563,7 +563,7 @@ onBeforeUnmount(() => {
           <span class="simulation"><Activity :size="14" />{{ acquisitionSource }}</span>
           <span class="status-divider"></span>
           <span class="data-health" :class="telemetryClass"><i class="quality-dot" :class="telemetryClass" />{{ telemetryState }}</span>
-          <div v-if="editor && allows('drawings.edit') && telemetry?.delivery?.mode !== 'ingest'" class="scenario-chooser" aria-label="仿真情景">
+          <div v-if="editor && allows('drawings.edit') && telemetry?.delivery?.mode !== 'ingest'" class="scenario-chooser" aria-label="运行工况">
             <button v-for="scenario in scenarios" :key="scenario.id" type="button" :aria-pressed="telemetry?.scenario === scenario.id" :disabled="scenarioPending" @click="setScenario(scenario.id)">{{ scenario.name }}</button>
           </div>
         </div>
@@ -591,11 +591,11 @@ onBeforeUnmount(() => {
     <Transition name="panel-dialog" @before-leave="disableLeavingPanel">
       <div v-if="modal" class="dialog-backdrop" @click.self="modal = ''">
         <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-          <div class="dialog-title"><CircleAlert :size="20" /><h2 id="dialog-title">{{ modal === 'issues' ? '发布前检查测点绑定' : modal === 'example' ? '用示例开始编辑？' : '重新加载草稿？' }}</h2><button type="button" class="icon-button" title="关闭" aria-label="关闭" @click="modal = ''"><X :size="17" /></button></div>
+          <div class="dialog-title"><CircleAlert :size="20" /><h2 id="dialog-title">{{ modal === 'issues' ? '发布前检查测点绑定' : modal === 'example' ? '使用图纸模板？' : '重新加载草稿？' }}</h2><button type="button" class="icon-button" title="关闭" aria-label="关闭" @click="modal = ''"><X :size="17" /></button></div>
           <template v-if="modal === 'issues'"><p>还有 {{ issues.length }} 个图元需要处理。选择一项可在画布中定位。</p><div class="issue-list"><button v-for="issue in issues" :key="issue.id" type="button" @click="showIssue(issue.id)"><strong>{{ issue.label }}</strong><small>{{ issue.reason }}</small><ChevronRight :size="15" /></button></div></template>
-          <p v-else-if="modal === 'example'">示例将替换当前编辑区，可以撤销。草稿和运行版仅在手动保存或发布后更新。</p>
+          <p v-else-if="modal === 'example'">模板将替换当前编辑区，可以撤销。草稿和运行版仅在手动保存或发布后更新。</p>
           <p v-else>重新加载会用服务端草稿替换当前画面，当前未保存的修改将丢失。</p>
-          <div class="dialog-actions"><button type="button" class="button outline" @click="modal = ''">{{ modal === 'issues' ? '关闭' : modal === 'example' ? '取消' : '继续编辑' }}</button><button v-if="modal === 'reload'" type="button" class="button primary" @click="reloadConfirmed">重新加载</button><button v-if="modal === 'example'" type="button" class="button primary" @click="confirmExample">载入示例</button></div>
+          <div class="dialog-actions"><button type="button" class="button outline" @click="modal = ''">{{ modal === 'issues' ? '关闭' : modal === 'example' ? '取消' : '继续编辑' }}</button><button v-if="modal === 'reload'" type="button" class="button primary" @click="reloadConfirmed">重新加载</button><button v-if="modal === 'example'" type="button" class="button primary" @click="confirmExample">载入模板</button></div>
         </section>
       </div>
     </Transition>

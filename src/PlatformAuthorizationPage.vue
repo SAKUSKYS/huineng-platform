@@ -35,8 +35,8 @@ const modules = computed(() => authorizationModules.map(module => {
   return { id: module.id, label: module.label, scope: module.scope, granted, usage, available: base || (linked && enabled) }
 }))
 const quotaRows = computed(() => [
-  { label: '示例站点', used: authorization.value?.usage?.sites ?? '未同步', limit: authorization.value?.quotas.sites },
-  { label: '启用的示例子账号', used: authorizationBridgeEnabled.value ? String(demoAccountCount()) : '独立管理', limit: authorization.value?.quotas.users },
+  { label: '登记站点', used: authorization.value?.usage?.sites ?? '未同步', limit: authorization.value?.quotas.sites },
+  { label: '启用的子账号', used: authorizationBridgeEnabled.value ? String(demoAccountCount()) : '独立管理', limit: authorization.value?.quotas.users },
 ])
 </script>
 
@@ -77,7 +77,7 @@ const quotaRows = computed(() => [
     </section>
 
     <section class="business-surface authorization-quotas" aria-labelledby="authorization-quotas-heading">
-      <div class="authorization-section-head"><div><h2 id="authorization-quotas-heading">授权配额</h2><p>登记配额 · 站点取自示例台账，子账号统计本机示例</p></div></div>
+      <div class="authorization-section-head"><div><h2 id="authorization-quotas-heading">授权配额</h2><p>站点按登记台账统计，子账号按本机记录统计</p></div></div>
       <dl class="authorization-facts">
         <div v-for="quota in quotaRows" :key="quota.label">
           <dt>{{ quota.label }}</dt><dd>{{ quota.used }} / {{ quota.limit === null ? '未设上限' : quota.limit ?? '待同步' }}</dd>

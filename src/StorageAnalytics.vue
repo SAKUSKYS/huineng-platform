@@ -42,10 +42,10 @@ const report = computed(() => {
       [row.expense.toFixed(2),row.income.toFixed(2),row.net.toFixed(2)])] : [])])
   return {
     title: props.cycles ? '储能等效循环分析' : '储能峰谷收益估算',
-    subtitle: [props.simulation ? '网关仿真' : '设备上报', siteDateTime(props.period.start, true) + ' 至 ' +
+    subtitle: [props.simulation ? '网关生成' : '设备上报', siteDateTime(props.period.start, true) + ' 至 ' +
       siteDateTime(props.period.end, true), '北京时间', props.cycles ? '额定容量 ' + number(capacity.value) + ' kWh，放电效率 ' +
       number(efficiency.value) + '%' : props.tariff.label].join('   /   '),
-    filename: '储能' + (props.simulation ? '仿真' : '上报') + (props.cycles ? '循环估算' : '收益估算') + '-' + siteDate(props.period.end),
+    filename: '储能' + (props.simulation ? '网关生成' : '上报') + (props.cycles ? '循环估算' : '收益估算') + '-' + siteDate(props.period.end),
     metrics: [
       { label: '充入 (kWh)', value: number(totals.value.charge, 2) },
       { label: '放出 (kWh)', value: number(totals.value.discharge, 2) },
@@ -81,7 +81,7 @@ function download() {
       <div class="microgrid-dispatch-form">
         <label>额定容量 (kWh)<input type="number" v-model.number="capacity" min="0" step="any" /></label>
         <label>放电效率 (%)<input type="number" v-model.number="efficiency" min="0" max="100" step="any" /></label>
-        <span class="microgrid-source">{{ options ? '本机储能设置' : simulation ? '网关仿真参数' : '需要现场参数' }}</span>
+        <span class="microgrid-source">{{ options ? '本机储能设置' : simulation ? '网关模型参数' : '需要现场参数' }}</span>
       </div>
       <dl class="microgrid-stat-line ess-outcome">
         <div><dt>等效循环 (次)</dt><dd>{{ equivalent(totals.discharge) }}</dd></div>

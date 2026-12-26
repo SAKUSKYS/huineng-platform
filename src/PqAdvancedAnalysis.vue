@@ -120,7 +120,7 @@ function print() { window.print() }
       <div class="pq-advanced-actions">
         <div v-if="reportWindow && !unsupportedHarmonics" class="business-segments" role="group" aria-label="报告统计窗口">
           <button v-for="entry in pqReportPeriods" :key="entry.id" type="button" :aria-pressed="period === entry.id" @click="period = entry.id">
-            {{ entry.id === 'day' ? (replay ? '样例全天' : '近 24 小时') : entry.label }}
+            {{ entry.id === 'day' ? (replay ? '全天回放' : '近 24 小时') : entry.label }}
           </button>
         </div>
         <button type="button" class="pq-control" :disabled="!canExport" @click="download"><Download :size="15" aria-hidden="true" />导出 CSV</button>
@@ -218,7 +218,7 @@ function print() { window.print() }
           </table>
         </div>
         <div v-if="assessmentEvents.length" class="pq-advanced-events">
-          <h3>期间样例事件</h3>
+          <h3>期间回放事件</h3>
           <ul><li v-for="event in assessmentEvents" :key="event.id">
             <time :datetime="new Date(event.time).toISOString()">{{ pqReportTime(event.time) }}</time>{{ event.label }}
             <strong>{{ pqReportNumber(event.peak) }} {{ event.unit }}</strong>

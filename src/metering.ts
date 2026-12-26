@@ -108,7 +108,7 @@ export function appendMeterReading(book: MeterBook, meter: Meter, reading: Readi
   const affected = meterIntervals(meter, candidate).filter(interval => interval.start === reading.at || interval.end === reading.at)
   if (affected.some(interval => interval.used < 0n)) return failed('表底须按时序递增。归零或倍率变更请登记换表。')
   const flagged = affected.some(interval => interval.used * BigInt(DAY) > BigInt(meter.dailyLimit) * micro * BigInt(interval.end - interval.start))
-  if (flagged && (!confirmed || !reading.note.trim())) return failed('增量高于示例用量上限，请复核并填写异常说明。', true)
+  if (flagged && (!confirmed || !reading.note.trim())) return failed('增量高于预设用量上限，请复核并填写异常说明。', true)
   return { book: { ...book, readings: [...book.readings, { ...reading, flagged }] }, error: '', warning: false }
 }
 
@@ -165,14 +165,14 @@ export function seedMeterBook(site: string, now: number): MeterBook {
     const initial = (6000 + seed * 8 + index * 350) * scale3
     const next = initial + Math.round(usage * microAsNumber / meter.multiplier)
     const final = next + Math.round(usage * 1.07 * microAsNumber / meter.multiplier)
-    const rows: Reading[] = [initial, next, final].map((bottom, dateIndex) => ({ meterId: meter.id, at: dates[dateIndex], bottom, note: '演示期末抄表' }))
+    const rows: Reading[] = [initial, next, final].map((bottom, dateIndex) => ({ meterId: meter.id, at: dates[dateIndex], bottom, note: '期末抄表' }))
     if (medium === 'electricity' && index === 2) {
       const delta = final - next
       const oldPart = Math.round(delta / 2)
       const newBottom = 800 * scale3
       const effective = dates[1] + 14 * DAY
       rows[2].bottom = newBottom + Math.round((delta - oldPart) / 2)
-      rows.splice(2, 0, { meterId: meter.id, at: effective, bottom: newBottom, note: '演示换表，倍率 1 → 2',
+      rows.splice(2, 0, { meterId: meter.id, at: effective, bottom: newBottom, note: '更换表计，倍率 1 → 2',
         replacement: { closing: next + oldPart, serial: 'E03-2402', multiplier: 2000 } })
     }
     return rows

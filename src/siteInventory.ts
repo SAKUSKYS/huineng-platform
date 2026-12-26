@@ -81,7 +81,7 @@ export function currentInventory(demo: boolean, snapshot: InventorySnapshot | un
   const remoteSites = archive?.sites.map(site => site.projectId === null ? { ...site, projectId: unassignedProject } : site) ?? []
   if (remoteSites.some(site => site.projectId === unassignedProject)) projects.push({ id: unassignedProject, name: '未分配项目' })
   const syncedSite = remoteSites.find(site => site.id === referenceId)
-  if (!syncedSite) projects.unshift({ id: localProject, name: isEnergyProject ? stationName : demo && !isSpecialist ? '本机演示项目' : '本机配电项目' })
+  if (!syncedSite) projects.unshift({ id: localProject, name: isEnergyProject ? stationName : demo && !isSpecialist ? '园区配电项目' : '本机配电项目' })
   const stored = syncedSite ?? local
   const areas = [...stored.areas]
   const devices: InventoryDevice[] = []

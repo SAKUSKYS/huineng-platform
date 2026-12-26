@@ -17,7 +17,7 @@ MINUTE = 60_000
 HOUR = 60 * MINUTE
 HISTORY_STEPS = {1: 10_000, 6: MINUTE, 24: 4 * MINUTE, 168: 24 * MINUTE}
 DEMAND_HISTORY_STEP = 5 * MINUTE
-STATION = "园区示例站"
+STATION = "园区配电站"
 BEIJING = timezone(timedelta(hours=8))
 DAY = 24 * HOUR
 REPORT_DAYS = 6  # 168h retention always includes six complete Beijing days.

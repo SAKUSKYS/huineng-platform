@@ -29,7 +29,7 @@ function update(selector, html) {
 function render() {
   if (!page) return
   const state = snapshot(telemetry)
-  update('#connection',`<span class="${state.online?'good':'warn'}">${state.simulation?'仿真':''}${state.status}</span>`)
+  update('#connection',`<span class="${state.online?'good':'warn'}">${state.simulation?'网关生成 · ':''}${state.status}</span>`)
   update('#timestamp',page==='display'?'采集 '+date(state.time,'clock'):date(state.time))
   if (overview()) {
     update('#totals',totals(state))

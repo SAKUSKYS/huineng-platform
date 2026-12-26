@@ -138,7 +138,7 @@ with HuinengServer(0, Path(sys.argv[1]), gateway=config) as station:
     const vertices = await page.locator('.alarm-replay-chart [data-series] path').evaluateAll(paths =>
       paths.reduce((count, element) => count + (element.getAttribute('d').match(/L/g)?.length ?? 0), 0))
     assert.ok(vertices > 150, `temporary station replay should have dense readable samples, got ${vertices}`)
-    assert.match(await page.locator('.alarm-replay-footer').innerText(), /仿真历史/)
+    assert.match(await page.locator('.alarm-replay-footer').innerText(), /网关历史/)
     const notice = page.locator('button[data-notice-close]').first()
     if (await notice.isVisible()) await notice.click()
     await capture(page, 'alarm-replay-local-1366.png')

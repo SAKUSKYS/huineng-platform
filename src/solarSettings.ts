@@ -28,7 +28,7 @@ export function solarOptionsError(value: SolarOptions, source?: SolarSource, fix
     if (![value.selfUsed, value.exported].every(n => Number.isFinite(n) && n >= 0 && n <= 100)) return '电价须在 0 至 100 元/kWh 之间'
   } else {
     const dc = solarSchemeLimits.installedKwp
-    if (source === 'simulation' && fixedDc && value.installed !== fixedDc) return '仿真装机由网关模型确定'
+    if (source === 'simulation' && fixedDc && value.installed !== fixedDc) return '装机容量由网关模型确定'
     if (value.installed !== '' && (!Number.isFinite(value.installed) || value.installed < dc.min || value.installed > dc.max)) {
       return '直流装机须在 0.1 至 100,000 kWp 之间'
     }

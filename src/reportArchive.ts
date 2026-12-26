@@ -27,7 +27,7 @@ export function downloadPdf(file: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
 async function access<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  if (!archiveEnabled()) throw new Error('仅演示站可使用本机存档')
+  if (!archiveEnabled()) throw new Error('当前站点未启用本机存档')
   const id = key()
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(id, 1)

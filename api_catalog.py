@@ -18,14 +18,16 @@ NAMES = {
     "api-catalog": "接口目录", "project-runtime": "项目运行状态", "project-directory": "项目目录",
     "enterprise-operations": "企业运行汇总", "enterprise-notifications": "企业告警策略",
     "station-notifications": "本站告警策略", "notifications/preferences": "通知订阅",
-    "edge-collection": "现场采集", "internal/edge-link": "仿真上报链路",
-    "internal/telemetry-backfill": "离线补传签收", "internal/telemetry-probe": "网关连接测试",
+    "edge-collection": "现场采集", "internal/edge-link": "网关上报链路",
+    "internal/telemetry-backfill": "离线补传签收", "internal/telemetry-probe": "网关连接校验",
     "point-window": "近五分钟测点统计", "telemetry": "实时测点", "history": "测点历史", "energy-history": "微网能量历史",
     "station-rules": "站端值守规则与事件",
-    "station-control": "仿真出线分合闸",
+    "station-control": "出线分合闸", "operation-security": "操作验证与模板同步",
+    "notification-templates": "通知模板库", "notification-templates/published": "已发布通知模板",
+    "notification-templates/draft": "保存通知模板草稿", "notification-templates/publish": "发布通知模板",
     "point-table": "采集模型与点表版本",
     "alarms": "告警事件", "alarm": "告警详情", "alarms/acknowledge": "确认告警",
-    "alarms/notes": "告警备注", "scenario": "切换网关演示工况", "report-archive": "运行日报",
+    "alarms/notes": "告警备注", "scenario": "切换网关工况", "report-archive": "运行日报",
     "workorders": "工单", "workorders/assignment": "工单指派", "workorders/status": "工单流转",
     "workorders/notes": "工单备注", "inspections": "巡检计划", "inspections/status": "巡检启停",
     "inspections/execute": "登记巡检结果", "inspection-records": "巡检记录", "assets": "资产档案",
@@ -36,9 +38,9 @@ NAMES = {
     "accounts": "客户账号", "accounts/reset-password": "重置密码", "permission-groups": "权限组",
     "organization": "组织架构", "departments": "部门", "positions": "岗位", "audit": "审计日志",
     "draft": "组态草稿", "publish": "发布组态", "live": "运行组态", "example": "组态示例",
-    "internal/simulation-switch": "网关端 · 仿真开关指令",
-    "internal/point-table": "网关端 · 仿真点表版本",
-    "internal/demo-history": "网关端 · 接入前演示历史", "ingest": "网关端 · 设备采集上报",
+    "internal/simulation-switch": "网关端 · 网关模型开关指令",
+    "internal/point-table": "网关端 · 点表版本",
+    "internal/demo-history": "网关端 · 接入前网关历史", "ingest": "网关端 · 设备采集上报",
     "internal/telemetry": "网关测点推送", "internal/station-summary": "子站运行摘要",
     "internal/station-notifications": "子站告警策略同步", "internal/site-heartbeat/v1": "项目心跳上报",
 }
@@ -123,7 +125,7 @@ def describe(path, method, points, provider=False):
     access = "内部签名" if internal else "本机同源" if local else "本站权限"
     if not provider and key in {"project-runtime", "edge-collection", "api-catalog", "project-directory", "enterprise-operations",
                                  "accounts", "permission-groups", "audit", "organization", "departments", "positions"}:
-        access = "客户管理员 / 本机演示" if action else "客户管理员"
+        access = "客户管理员 / 本机运维" if action else "客户管理员"
     item = dict(group=DATA if key in DATA_ROUTES else SERVICE if key in SERVICE_ROUTES else PLATFORM,
                 name=NAMES.get(key, key), method=method, path=path, access=access, callable=action,
                 params=params_for(key, points) if method == "GET" else [],
@@ -133,11 +135,11 @@ def describe(path, method, points, provider=False):
     if action and key in DETAIL_FIELDS:
         item["detailFields"] = DETAIL_FIELDS[key].split()
     if key == "internal/edge-link":
-        item.update(target="gateway", access="网关签名", note="仿真网关管理通道，可查询队列、暂停或恢复上报。")
+        item.update(target="gateway", access="网关签名", note="采集网关管理通道，可查询队列、暂停或恢复上报。")
     elif key == "internal/simulation-switch":
-        item.update(target="gateway", access="网关签名", note="仅本站配对的本机仿真网关。签名应答标记受理结果，位置由实时采样确认。")
+        item.update(target="gateway", access="网关签名", note="仅本站配对的本机采集网关。签名应答标记受理结果，位置由实时采样确认。")
     elif key == "internal/point-table":
-        item.update(target="gateway", access="网关签名", note="本机仿真点表查询、发布与回退。每次变更核对预期版本并冻结调整设备的模型结构指纹。")
+        item.update(target="gateway", access="网关签名", note="本机点表查询、发布与回退。每次变更核对预期版本并冻结调整设备的模型结构指纹。")
     elif key == "internal/telemetry":
         item["note"] = ("接收本站签名采集帧。多网关站按通道独立验签，校验该网关的设备和测点范围。"
                         "设备上报模式可随帧附带现场队列快照 fieldStatus。")
@@ -147,9 +149,9 @@ def describe(path, method, points, provider=False):
         item["note"] = ("单批最多 12 帧。accepted 仅确认帧时间，pointReview 按读数统计写入、重复、过期和站外跳过。"
                         "补传只更新历史，不改变实时值和当前告警。")
     elif key == "edge-collection" and method == "POST":
-        item.update(access="本机仿真运维", note="action 为 pause 或 resume。多网关站须同时指定 gatewayId。现场采样持续运行。")
+        item.update(access="本机运维", note="action 为 pause 或 resume。多网关站须同时指定 gatewayId。现场采样持续运行。")
     elif key == "internal/demo-history":
-        item.update(target="gateway", access="网关签名", note="目标为本站仿真网关。只取首帧前的演示历史，投运后缺测保留空档。")
+        item.update(target="gateway", access="网关签名", note="目标为本站采集网关。只取首帧前的网关历史，投运后缺测保留空档。")
     elif key == "ingest":
         item.update(target="gateway", access="采集端凭证", note="仅设备上报网关接收。请求包含客户标识、采样时间与测点值。")
     elif internal:
@@ -168,17 +170,19 @@ def describe(path, method, points, provider=False):
         item["note"] = "站端告警的 stationRule 保留触发版本、回差、读数与结束依据。closedManually 为真表示人工结束。"
     if key == "alarms" and action:
         item["note"] = "events[].end 为结束时刻。closedManually 为真时按人工结束统计，排除在自然恢复时长之外。"
+    if key == "operation-security" and not provider:
+        item.update(access="本站开关操作员 / 管理员", note="操作密码、手机绑定与单次验证码仅在本站校验。模板同步仅限本站管理员。")
     if key == "station-control" and not provider:
-        item.update(access="查看设备" if action else "查看设备及仿真出线分合闸")
+        item.update(access="查看设备" if action else "查看设备及出线分合闸")
         if action:
-            item.update(role="operator", note="限本机仿真。points 给出位置、采样时间和闭锁原因。"
+            item.update(role="operator", note="仅作用于本机网关模型。points 给出位置、采样时间和闭锁原因。"
                         "records 的 verified 表示已由后续实时帧确认，awaiting 仅表示已受理。")
         else:
-            item["note"] = "从三维设备或一次图核对后提交。请求包含操作号、开关测点、原位置、目标位置、采样时刻和原因。"
+            item["note"] = "从三维设备或一次图核对后提交。请求包含操作号、开关测点、原位置、目标位置、采样时刻、原因及本次验证凭据 verification。"
     if key == "point-table" and not provider:
         item.update(access="本站管理员")
         if action:
-            item.update(role="operator", note="限本机仿真。models 按设备列出结构指纹和点位。"
+            item.update(role="operator", note="仅作用于本机网关模型。models 按设备列出结构指纹和点位。"
                         "version 为网关版本，history 为最近十次变更快照。conflict 非空时停用换算。" )
         else:
             item["note"] = "发布或回退均须核对原版本并填写原因。仅开放本站可调模拟量，版本冲突返回 409。"
@@ -193,7 +197,7 @@ def describe(path, method, points, provider=False):
     if key == "telemetry" and action:
         item["note"] = ("推送站以 delivery.mode 标识来源，staleMs 为网关超时，freshMs 为读数有效期，单位毫秒。"
                         "points[].value 与 quality 表示当前读数。失效原因见 staleReason，上次实测见 lastValid，"
-                        "其 time 为原采样时间。补传不会刷新当前值。仿真帧的 delivery.pointTableVersion 为采样版本，初始版省略。"
+                        "其 time 为原采样时间。补传不会刷新当前值。采样帧的 delivery.pointTableVersion 为采样版本，初始版省略。"
                         "多网关站的 site.bindings 为设备绑定，delivery.channels 按网关列出时效，points[].gatewayId 标识来源。")
     if key == "point-window" and action:
         item["note"] = "按测点返回最近五分钟实测最小值、最大值、均值、有效样本数、开关变位和十秒趋势。空档不补值。"

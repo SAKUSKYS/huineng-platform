@@ -110,7 +110,7 @@ export function makeExecution(rule: AutomationRule, result: RuleResult, mode: Au
     draft: result.matched === true && rule.workDraft ? {
       device: matched.find(condition => condition.device)?.device || stationName,
       title: '联动巡查 · ' + rule.name,
-      description: ['根据本机模拟联动，请核查以下状态。', ...context].join('\n'),
+      description: ['本机联动触发，请核查设备状态。', ...context].join('\n'),
     } : null,
   }
 }
@@ -124,7 +124,7 @@ export function validateRule(rule: AutomationRule) {
       throw new Error('数值比较条件需要有效阈值。')
     }
   }
-  if (!rule.notice && !rule.workDraft) throw new Error('请至少选择一个模拟结果。')
+  if (!rule.notice && !rule.workDraft) throw new Error('请至少选择一项联动动作。')
   if (rule.hours) {
     const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/
     if (!time.test(rule.hours.start) || !time.test(rule.hours.end) || rule.hours.start === rule.hours.end) {

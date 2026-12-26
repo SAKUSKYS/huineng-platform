@@ -191,7 +191,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
     <header class="automation-heading">
       <div>
         <h1 id="automation-title">联动规则</h1>
-        <p>{{ tab === 'station' ? '站端值守 · 关闭工作台后继续监测' : '本机模拟 · 工作台前台运行时生效' }}</p>
+        <p>{{ tab === 'station' ? '站端值守 · 关闭工作台后继续监测' : '本机联动 · 仅在工作台前台运行时生效' }}</p>
       </div>
       <button v-if="tab !== 'station' && store.editable.value" class="button primary" type="button" @click="newRule()"><Plus :size="16" />新建规则</button>
     </header>
@@ -204,7 +204,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
     <StationRules v-if="tab === 'station'" :points="orderedPoints" :telemetry-error="telemetryError" :delivery="delivery" :source="source" />
     <template v-else>
     <p v-if="!store.editable.value" class="automation-info">当前账号可查看本站点的本机记录。</p>
-    <p v-if="!store.persisted.value" class="automation-info" role="status">浏览器存储不可用，本次会话中仍可模拟，刷新后无法保留记录。</p>
+    <p v-if="!store.persisted.value" class="automation-info" role="status">浏览器存储不可用，本次会话仍可执行联动，刷新后无法保留记录。</p>
     <p v-if="error || feedback" class="automation-info" :class="{ failed: error }" :role="error ? 'alert' : 'status'">{{ error || feedback }}</p>
 
     <template v-if="tab === 'rules'">
@@ -227,7 +227,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
             </div>
             <div v-if="store.editable.value" class="automation-buttons">
               <button class="button outline" type="button" :disabled="busy" @click="toggleRule(rule)">{{ rule.enabled ? '暂停' : '启用' }}</button>
-              <button class="button outline" type="button" :disabled="busy" @click="testRule(rule)"><Play :size="14" />手动测试</button>
+              <button class="button outline" type="button" :disabled="busy" @click="testRule(rule)"><Play :size="14" />手动校验</button>
               <button class="button outline" type="button" :disabled="busy" @click="openEdit(rule)"><Pencil :size="14" />编辑</button>
               <button class="button outline automation-delete" type="button" :disabled="busy" @click="deleting = rule; formError = ''"><Trash2 :size="14" />删除</button>
             </div>
@@ -244,7 +244,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
         <ul v-if="store.history.value.executions.length" class="automation-list">
           <li v-for="execution in store.history.value.executions" :key="execution.id">
             <button class="automation-execution-row" type="button" :aria-current="execution.id === selectedExecution?.id ? 'true' : undefined" :data-execution-id="execution.id" @click="openExecution(execution)">
-              <span><strong>{{ execution.ruleName }}</strong><small>{{ execution.mode === 'auto' ? '自动模拟' : '手动测试' }} · {{ stamp(execution.time) }}</small></span>
+              <span><strong>{{ execution.ruleName }}</strong><small>{{ execution.mode === 'auto' ? '自动触发' : '手动校验' }} · {{ stamp(execution.time) }}</small></span>
               <span class="alarm-level-tag" :data-alarm-level="execution.level">{{ resultLabel(execution.result) }}</span>
             </button>
           </li>
@@ -264,7 +264,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
               <span class="automation-check-status" :data-result="String(check.matched)">{{ conditionState(check.matched) }}</span>
             </li>
           </ul>
-          <div v-if="selectedExecution.notice" class="automation-action-detail"><Bell :size="16" /><span>模拟站内提醒</span></div>
+          <div v-if="selectedExecution.notice" class="automation-action-detail"><Bell :size="16" /><span>站内提醒</span></div>
           <div v-if="selectedExecution.draft" class="automation-draft">
             <div><h3><ClipboardList :size="16" />内部工单草稿</h3><div class="automation-buttons">
               <a v-if="allows('workorders.view') && allows('workorders.manage')" class="button outline" :href="routeHref('workorders', { new: '1', automationDraft: selectedExecution.id })">带入工单草稿</a>
@@ -313,7 +313,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
         </fieldset>
 
         <fieldset class="automation-condition-group ops-full">
-          <legend>模拟结果</legend>
+          <legend>联动动作</legend>
           <label class="automation-choice"><input v-model="edit.notice" type="checkbox" />站内提醒</label>
           <label class="automation-choice"><input v-model="edit.workDraft" type="checkbox" />准备内部工单草稿</label>
           <label class="automation-choice"><input v-model="edit.enabled" type="checkbox" />保存后启用</label>
@@ -334,7 +334,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
     </OpsDialog>
 
     <OpsDialog v-if="deleting && store.editable.value" title="删除联动规则" :subtitle="deleting.name" @close="!busy && (deleting = undefined)">
-      <p class="automation-dialog-copy">停用后保留模拟执行记录。</p>
+      <p class="automation-dialog-copy">停用后保留联动记录。</p>
       <p v-if="formError" class="ops-error" role="alert">{{ formError }}</p>
       <div class="ops-line-actions"><button class="ops-button" type="button" :disabled="busy" @click="deleting = undefined">取消</button><button class="ops-button automation-delete" type="button" :disabled="busy" @click="deleteRule">确认删除</button></div>
     </OpsDialog>

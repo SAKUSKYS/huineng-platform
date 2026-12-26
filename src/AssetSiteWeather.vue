@@ -95,7 +95,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
       </div>
       <div class="asset-site-weather-source">
         <span>北京时间 <time :datetime="current.validTime">{{ beijingTime.format(new Date(current.validTime)) }}</time></span>
-        <span v-if="simulated" class="asset-weather-simulation">仿真天气</span>
+        <span v-if="simulated" class="asset-weather-simulation">气象参考值</span>
         <span v-if="simulated && state === 'unavailable'">实况暂未获取</span>
         <template v-if="!simulated">
           <a href="https://www.qweather.com/" target="_blank" rel="noopener noreferrer">和风天气</a>
@@ -103,7 +103,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
             <a v-if="item.href" :href="item.href" target="_blank" rel="noopener noreferrer">{{ item.label }}</a>
             <span v-else>{{ item.label }}</span>
           </template>
-          <span v-if="demo">按示例坐标</span>
+          <span v-if="demo">按参考坐标</span>
         </template>
       </div>
     </template>

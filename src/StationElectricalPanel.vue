@@ -27,7 +27,7 @@ const wide = ref(false)
 const comparison = computed(() => query.value.get('metric') === 'branches')
 const branches = computed(() => devices.value.filter(device => device.id.startsWith('out') && device.points.has('p')))
 const station = computed(() => props.frame.site?.name || stationName)
-const source = computed(() => props.delivery.mode === 'simulation' ? '网关仿真推送' : '设备上报')
+const source = computed(() => props.delivery.mode === 'simulation' ? '网关生成' : '设备上报')
 const valid = computed(() => props.delivery.connected && props.delivery.sentAt != null && props.frame.scenario !== 'offline')
 const attention = computed(() => devices.value.filter(device => device.status !== '在线').length)
 const visible = computed(() => devices.value.filter(device =>

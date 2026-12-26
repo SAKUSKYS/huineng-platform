@@ -156,7 +156,7 @@ function closeAlarmDetail() {
     <header class="alarms-heading">
       <h1 id="alarms-title">告警中心</h1>
       <div class="alarm-heading-actions">
-        <span v-if="data?.source === 'simulation'" class="alarms-sync">仿真告警</span>
+        <span v-if="data?.source === 'simulation'" class="alarms-sync">网关告警</span>
         <span class="alarms-sync" :class="{ failed: error }" aria-live="polite">
           {{ error ? (data ? '刷新失败 · 保留上次记录' : '同步失败') : updatedAt ? `更新于 ${clockTime(updatedAt)}` : '等待同步' }}
         </span>

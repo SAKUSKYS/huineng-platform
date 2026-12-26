@@ -146,7 +146,7 @@ const bindingLabel = (deviceId: string | null) => deviceId ? deviceNames.value.g
         <CompareChart v-if="frame && (!requested || selectedDemo)" :series="series" :hours="24" :unit="selectedDemo ? selectedMeasure.unit : 'kW'" :window="chartRange"
           :sample-interval="renewablesDemoStep" :time-zone="solarTimezone" :zero-floor="!selectedDemo || selectedMeasure.id === 'power'"
           :label="requested ? '逆变器运行趋势' : '今日发电功率'" empty="此时段暂无光伏样本" />
-        <p v-else class="solar-stat-empty" role="status">{{ requested ? '暂无逆变器分项遥测。' : gateway ? '暂无光伏功率历史' : demo ? '此演示站没有光伏采集样本。' : '本站尚未接入光伏实测数据。' }}</p>
+        <p v-else class="solar-stat-empty" role="status">{{ requested ? '暂无逆变器分项遥测。' : gateway ? '暂无光伏功率历史' : demo ? '本站暂无光伏采集记录。' : '本站尚未接入光伏实测数据。' }}</p>
       </section>
 
       <div v-if="!requested" class="solar-site-observations">

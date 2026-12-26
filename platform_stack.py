@@ -773,6 +773,8 @@ class Deployment:
             links["gateway"] = channels[0] if not bindings else dict(channels[0], channels=channels)
         service = HuinengServer(target.port, self.databases[target.id],
                                 dist=self.frontends[target.id], instance_id=target.id, **links)
+        if self.provider and hasattr(service, "operation_security"):
+            service.operation_security.provider_port = self.provider.port
         if release:
             service.project_release = release.manifest
             service.previous_assets = previous_assets

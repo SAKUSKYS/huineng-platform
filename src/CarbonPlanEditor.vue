@@ -127,7 +127,7 @@ function submit() {
   }
   if (month.value > siteDate(Date.now()).slice(0, 7)) { error.value = '不能提前填报未来月份的活动量。'; return }
   if (method.value === 'demo-meter' && !reference.value.includes(month.value + '-')) {
-    error.value = '仿真用电月份与出处不符，请重新引用数据。'
+    error.value = '用电月份与出处不符，请重新引用数据。'
     return
   }
   if (plan.activities.some(row => row.id !== id && row.sourceId === chosen.id && row.month === month.value)) {
@@ -155,10 +155,10 @@ async function importMeter() {
     if (!showMeter.value || day !== importDay.value || sourceId !== chosenSource.value || factorId !== calculationFactor.value?.id) return
     quantity.value = value
     month.value = day.slice(0, 7)
-    reference.value = `用能分析 · 主进线仿真 ${day}（单日）`
+    reference.value = `用能分析 · 主进线用电 ${day}（单日）`
     method.value = 'demo-meter'
   } catch (cause) {
-    if (!controller.signal.aborted) error.value = cause instanceof Error ? cause.message : '主进线演示数据暂不可用。'
+    if (!controller.signal.aborted) error.value = cause instanceof Error ? cause.message : '主进线用电数据暂不可用。'
   } finally { pending.value = false }
 }
 onBeforeUnmount(() => importRequest?.abort())
@@ -208,8 +208,8 @@ onBeforeUnmount(() => importRequest?.abort())
           <input v-model="useCurrentFactor" type="checkbox" />使用排放源当前名称、分类及因子，重算此活动量
         </label>
         <div v-if="showMeter" class="ops-full carbon-editor-meter">
-          <label>仿真用电日期 <input v-model="importDay" type="date" :max="siteDate(Date.now() - DAY)" /></label>
-          <button class="button outline" type="button" :disabled="pending" @click="importMeter">{{ pending ? '正在读取…' : '引用单日仿真用电' }}</button>
+          <label>用电日期 <input v-model="importDay" type="date" :max="siteDate(Date.now() - DAY)" /></label>
+          <button class="button outline" type="button" :disabled="pending" @click="importMeter">{{ pending ? '正在读取…' : '引用单日用电' }}</button>
         </div>
       </template>
       <p v-if="error || storageError" class="ops-full ops-error" role="alert">{{ error || storageError }}</p>

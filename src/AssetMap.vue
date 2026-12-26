@@ -141,7 +141,7 @@ function drawMarkers() {
     if (group.sites.length === 1) button.dataset.assetMapSite = group.sites[0].id
     else button.dataset.assetMapSiteGroup = group.key
     button.setAttribute('aria-label', label + '，' + assets + ' 件资产' + (attention ? '，' + attention + ' 件需关注' : '') +
-      (isExample ? '，示例坐标' : ''))
+      (isExample ? '，参考坐标' : ''))
     button.setAttribute('aria-pressed', String(active))
     const dot = document.createElement('i')
     dot.className = 'asset-map-marker-dot'
@@ -373,7 +373,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="asset-map-panel" aria-label="资产地图">
     <div class="asset-map-toolbar">
-      <strong>{{ simulated ? '园区仿真地图' : '高德地图' }}</strong>
+      <strong>{{ simulated ? '园区示意图' : '高德地图' }}</strong>
       <div v-if="status === 'ready' || simulated" class="asset-map-actions">
         <button type="button" class="asset-map-control" @click="fitSites"><Maximize :size="15" aria-hidden="true" />适应范围</button>
         <button v-if="simulated" type="button" class="asset-map-control" @click="initializeMap"><RefreshCw :size="14" aria-hidden="true" />连接高德</button>
@@ -405,9 +405,9 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="status === 'ready' || simulated" class="asset-map-caption">
           <div class="asset-map-legend" aria-label="地图图例">
-            <span><i></i>站点</span><span><i class="is-attention"></i>有资产需关注</span><span v-if="sites.some(site => site.example)">含示例坐标</span>
+            <span><i></i>站点</span><span><i class="is-attention"></i>有资产需关注</span><span v-if="sites.some(site => site.example)">含参考坐标</span>
           </div>
-          <span v-if="simulated">道路与场区为示意，站点按示例坐标投影。</span>
+          <span v-if="simulated">场区位置仅供参考。</span>
           <span v-else-if="hasConversionFailure" role="status">部分 GPS 坐标暂无法转换。<button type="button" class="asset-map-text-button"
             @click="conversionFailures = new Set(); convertSites()">重试转换</button></span>
         </div>
@@ -420,7 +420,7 @@ onBeforeUnmount(() => {
               @click="site.id === selectedId ? locateSite(site) : selectSite(site)">
               <strong>{{ site.name }}</strong>
               <span>{{ site.assetCount }} 件资产<span v-if="site.attentionCount">，{{ site.attentionCount }} 件需关注</span></span>
-              <small>{{ !position(site) ? '未定位' : site.example ? '示例坐标' : site.coordinateSystem === 'GCJ02' ? '高德坐标' : 'GPS 坐标' }}</small>
+              <small>{{ !position(site) ? '未定位' : site.example ? '参考坐标' : site.coordinateSystem === 'GCJ02' ? '高德坐标' : 'GPS 坐标' }}</small>
             </button>
           </li>
         </ul>
@@ -448,9 +448,9 @@ onBeforeUnmount(() => {
     </div>
     <form v-if="editingSite && editable" class="asset-map-position" @submit.prevent="savePosition()">
       <div class="asset-map-position-heading">
-        <strong>{{ editingSite.name }} · {{ simulated ? '示例坐标' : '高德坐标（GCJ-02）' }}</strong>
+        <strong>{{ editingSite.name }} · {{ simulated ? '参考坐标' : '高德坐标（GCJ-02）' }}</strong>
         <button v-if="status === 'ready' || simulated" type="button" class="asset-map-control" :aria-pressed="choosingPoint" @click="pickPoint">
-          <Crosshair :size="15" aria-hidden="true" />{{ choosingPoint ? '取消取点' : simulated ? '仿真取点' : '地图取点' }}
+          <Crosshair :size="15" aria-hidden="true" />{{ choosingPoint ? '取消取点' : simulated ? '图上取点' : '地图取点' }}
         </button>
       </div>
       <p v-if="position(editingSite) && editingSite.coordinateSystem !== 'GCJ02'" class="asset-map-reference">

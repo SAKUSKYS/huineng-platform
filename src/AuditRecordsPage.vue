@@ -37,6 +37,9 @@ const time = new Intl.DateTimeFormat('zh-CN', {
 let request: AbortController | undefined
 
 const actionLabels: Record<string, string> = {
+  'security.password': '设置操作密码', 'security.phone': '绑定验证手机', 'security.method': '切换验证方式',
+  'security.settings': '修改操作验证设置', 'security.verify': '开关操作验证', 'security.templates': '同步通知模板',
+  'security.send-bind': '发送手机绑定验证码', 'security.send-current': '发送原手机验证码', 'security.send-control': '发送开关操作验证码',
   'notifications.update': '站级通知配置', 'notifications.distribute': '下发通知配置',
   'report.schedule': '日报计划调整', 'report.manual': '手工归档日报', 'report.scheduled': '定时归档日报',
   login: '登录', logout: '退出',
@@ -190,7 +193,7 @@ onBeforeUnmount(() => request?.abort())
           <button type="button" :aria-current="kind === 'login' ? 'true' : undefined" @click="chooseTab('login')">登录日志</button>
           <button type="button" :aria-current="kind === 'operation' ? 'true' : undefined" @click="chooseTab('operation')">操作审计</button>
         </nav>
-        <div v-if="demo" class="customer-access-demo"><p><strong>演示模式</strong><span>登录为样例 · 变更仅存本机</span></p></div>
+        <div v-if="demo" class="customer-access-demo"><p><strong>本机记录</strong><span>账号变更仅保存在此浏览器</span></p></div>
       </div>
       <form class="customer-access-toolbar customer-audit-filters" aria-label="筛选日志" @submit.prevent="filter">
         <label class="customer-access-search"><Search :size="15" :stroke-width="1.5" aria-hidden="true" /><input v-model="keyword" type="search" aria-label="日志关键字" :placeholder="kind === 'login' ? '搜索账号' : '搜索操作者、对象或说明'" maxlength="100" /></label>

@@ -112,7 +112,7 @@ export async function testOperationsHandover(browser, server, { screenshot }) {
     const pendingCsv = page.waitForEvent('download')
     await button(page, '导出 CSV').click()
     const data = await readFile(await (await pendingCsv).path(), 'utf8')
-    assert.match(data, /园区示例站.*回归处理人.*关闭缺陷.*回归进线柜缺陷/)
+    assert.match(data, /园区配电站.*回归处理人.*关闭缺陷.*回归进线柜缺陷/)
     await chooseField(page, '处理人筛选', '')
     await screenshot(page, 'workload-1366.png')
     await page.setViewportSize({ width: 390, height: 844 })

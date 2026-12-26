@@ -83,7 +83,7 @@ function download() {
   const visible = selection.value ?? period.value!
   downloadReportCsv([
     ['站点范围', '统计开始（北京时间）', '统计结束（北京时间）', '处理人', '记录类型', '完成时间（北京时间）', '事项', '记录编号', '工单创建至完工 h'],
-    ...entries.value.map(entry => [props.demo ? stationName + ' · 演示工作区' : liveStationName,
+    ...entries.value.map(entry => [props.demo ? stationName + ' · 本机工作区' : liveStationName,
       siteDate(visible.start), siteDate(visible.end-1), entry.person, workloadSources[entry.type], siteDateTime(entry.time), entry.summary, entry.id,
       entry.type === 'order' ? finished.value.get(entry.id) ?? null : null]),
     ...(created.value.length ? [[],['期间新建工单','创建时间','当前负责人','标题','当前是否未结'],

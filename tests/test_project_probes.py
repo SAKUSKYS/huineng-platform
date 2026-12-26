@@ -156,7 +156,7 @@ class ProjectProbes(unittest.TestCase):
         with patch("server.sampled_values", side_effect=AssertionError("local fallback")):
             self.push(at, *app.point_ids, scenario="normal")
             rows = self.check()
-            self.assertIn("网关仿真", [m["value"] for m in rows["gateway"]["metrics"]])
+            self.assertIn("网关生成", [m["value"] for m in rows["gateway"]["metrics"]])
             self.assertEqual(rows["telemetry"]["status"], "ok")
             with patch("server.now_ms", return_value=at + STALE_MS):
                 expired, summary = self.health()
@@ -259,10 +259,10 @@ class ProjectProbes(unittest.TestCase):
                     empty = self.check()
                     self.assertEqual(empty["gateway"]["status"], "ok")
                     self.assertEqual(empty["telemetry"]["status"], "error")
-                    self.assertIn("网关仿真", empty["telemetry"]["summary"])
+                    self.assertIn("网关生成", empty["telemetry"]["summary"])
                     collector, summary = self.health()
                     self.assertEqual(collector["status"], "down")
-                    self.assertIn("仿真", collector["message"])
+                    self.assertIn("网关生成", collector["message"])
                     self.assertIn("空帧", collector["message"])
                     self.assertEqual(summary["onlineDevices"], 0)
                     self.assertIsNone(summary["lastSampleAt"])

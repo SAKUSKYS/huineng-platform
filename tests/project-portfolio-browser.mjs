@@ -60,7 +60,7 @@ async function station(profile,port,code,expected) {
     await page.goto(root(port)+'#/'+route)
     await page.waitForTimeout(route==='twin'?1750:420)
     const text=await page.locator('body').innerText()
-    const found=text.match(/(?:园区示例站|西区配电站|配电值班|主进线有功功率|负荷分析|页面不存在|没有此页面的访问权限|功能未启用|服务器错误|加载失败|暂无访问权限)/g)
+    const found=text.match(/(?:园区配电站|西区配电站|配电值班|主进线有功功率|负荷分析|页面不存在|没有此页面的访问权限|功能未启用|服务器错误|加载失败|暂无访问权限)/g)
     if(found||text.length<60) errors.push([profile,route,found,text.slice(-120)])
     if(['twin','screen','model-library','display','my-dashboard','solar-analysis','storage-analysis','points','devices','sites'].includes(route))await shot(page,profile+'-'+route)
   }

@@ -41,7 +41,7 @@ const cases = [
   { id: 'tariffs', name: '分时电费', area: '.tariff-details', loading: '正在读取有功功率历史…',
     empty: '暂无费用明细', failed: '费用明细加载失败，请刷新重试',
     data: '.tariff-data-table tbody tr', refresh: '刷新数据' },
-  { id: 'history', name: '历史趋势', area: '.trend-plot', loading: '正在读取仿真历史',
+  { id: 'history', name: '历史趋势', area: '.trend-plot', loading: '正在读取历史数据',
     empty: '当前时段暂无样本', failed: '历史数据加载失败',
     data: '[data-chart-traces] .trace', refresh: '刷新', icon: 20 },
   { id: 'compare', name: '曲线对比', area: '.comparison-plot', loading: '正在读取历史数据',

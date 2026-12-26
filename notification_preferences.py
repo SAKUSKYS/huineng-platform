@@ -165,7 +165,7 @@ class NotificationPreferences:
             if deadline is not None and now > deadline:
                 return unavailable("unknown")
             origin = "enterprise" if remote else "station"
-            actor = account or dict(id="@" + origin, username="综合演示站" if remote else "本站演示")
+            actor = account or dict(id="@" + origin, username="综合管理站" if remote else "本站运维")
             success = current["revision"] == revision
             if success:
                 db.execute("INSERT OR REPLACE INTO station_notification_policy VALUES(1,?,?,?,?)",
@@ -180,7 +180,7 @@ class NotificationPreferences:
             return dict(current, status="saved", message="已保存并回读本站配置。")
 
     def audit_batch(self, account, rows):
-        actor = account or dict(id="@enterprise", username="综合演示站")
+        actor = account or dict(id="@enterprise", username="综合管理站")
         with self.documents.write() as db:
             for row in rows:
                 success = row["status"] == "saved"

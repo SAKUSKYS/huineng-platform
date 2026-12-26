@@ -8,7 +8,7 @@ function snapshot(demo: boolean, plan: CarbonPlan, ledger: Inventory) {
   const rows = sources.flatMap(item => item.rows)
   const title = year + ' 年企业碳排放报告'
   const status = elapsed.length === 12 && sources.every(s => s.state === '已通过') ? '全年内部核查通过' : '阶段性测算'
-  const scope = demo ? '演示测算，含合成样例及自设因子' : '本站临时测算'
+  const scope = demo ? '本机测算，含参考用量及自设因子' : '本站临时测算'
   return { rows, title, status, scope, total: carbonTonnes(carbonTotal(rows)), budget: plan.budgets[year] }
 }
 
@@ -44,7 +44,7 @@ export function carbonPdf(site: string, demo: boolean, plan: CarbonPlan, ledger:
       activityMethods[r.method] + ' · ' + r.reference + '\n因子 · ' + r.factor.reference])
   }
   return {
-    title, filename: title + (demo ? '-演示' : '-临时'),
+    title, filename: title + (demo ? '-本机测算' : '-临时'),
     subtitle: [site, scope, status, '核算范围为本站登记排放源', '核查截止月 ' + (elapsed.at(-1) ?? '—')].join('  ·  '),
     metrics: [
       { label: '已填报排放量 (tCO2e)', value: rows.length ? displayTonnes(total) : '—' },
@@ -114,7 +114,7 @@ export function exportCarbonReport(site: string, demo: boolean, plan: CarbonPlan
   const url = URL.createObjectURL(new Blob([report], { type: 'text/html;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = title + (demo ? '-演示' : '-临时') + '.html'
+  link.download = title + (demo ? '-本机测算' : '-临时') + '.html'
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

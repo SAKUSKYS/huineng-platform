@@ -1,0 +1,55 @@
+import { apiFetch } from './session'
+
+export type VerificationMethod = 'password' | 'sms'
+export type Verification =
+  | { method: 'password'; password: string }
+  | { method: 'sms'; challengeId: string; code: string }
+export type SecuritySummary = {
+  passwordSet: boolean
+  phone: string
+  smsReady: boolean
+  method: VerificationMethod
+}
+type MessageTemplate = { body: string; subject?: string; signature?: string; templateId?: string }
+export type SecurityProfile = SecuritySummary & {
+  canManage: boolean
+  canConfigure: boolean
+  loginRequired: boolean
+  templateRevision: number
+  templateSource: boolean
+  templates: Record<'controlSms' | 'alarmSms' | 'recoverySms' | 'alarmEmail' | 'recoveryEmail', MessageTemplate>
+  challengeId?: string
+  expiresIn?: number
+}
+
+type Operation = { pointId: string; expected: number; target: number; reason: string; requestId: string }
+type CurrentProof = { currentChallengeId: string; currentCode: string } | { currentChallengeId?: never; currentCode?: never }
+export type SecurityAction =
+  | { action: 'password'; currentPassword: string; newPassword: string }
+  | { action: 'currentSend' }
+  | ({ action: 'bindSend'; phone: string; password: string } & CurrentProof)
+  | { action: 'bind'; challengeId: string; code: string }
+  | ({ action: 'method'; method: VerificationMethod; password: string } & CurrentProof)
+  | { action: 'sync' }
+  | ({ action: 'controlSend' } & Operation)
+
+export async function securityRequest(input?: SecurityAction): Promise<SecurityProfile> {
+  const response = await apiFetch('/api/operation-security', {
+    method: input ? 'POST' : 'GET', redirect: 'error', cache: 'no-store',
+    headers: input ? { 'Content-Type': 'application/json', 'X-Role': 'operator' } : { 'X-Role': 'operator' },
+    signal: AbortSignal.timeout(12000), body: input && JSON.stringify(input),
+  })
+  const profile = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(typeof profile?.error === 'string' ? profile.error : '操作验证服务暂不可用。')
+  if (!profile || !['password', 'sms'].includes(profile.method) || typeof profile.passwordSet !== 'boolean'
+    || !profile.templates || typeof profile.canConfigure !== 'boolean' || typeof profile.canManage !== 'boolean')
+    throw new Error('验证设置不完整，请重新读取。')
+  if (input && ['bindSend', 'currentSend', 'controlSend'].includes(input.action) && (!profile.challengeId || !(profile.expiresIn > 0)))
+    throw new Error('未收到有效的短信发送回执。')
+  return profile
+}
+
+export function securityMessage(error: unknown) {
+  return error instanceof Error && !(error instanceof TypeError || error instanceof DOMException)
+    ? error.message : '暂时无法连接验证服务，请稍后重试。'
+}

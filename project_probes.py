@@ -165,7 +165,7 @@ def _delivery(server, now, db):
         if server.telemetry.gateway:
             return (_result("gateway", "unknown", "已配置按需读取", "未发起网关请求，无法确认连接状态。"),
                     _result("telemetry", "disabled", "未启用推送", "仅检查已入库的推送，不主动采样。"))
-        return tuple(_result(k, "disabled", "未接入采集网关", "本站未配置网关，不使用本地模拟值判断连接。")
+        return tuple(_result(k, "disabled", "未接入采集网关", "本站未配置网关，不使用默认值判断连接。")
                      for k in ("gateway", "telemetry"))
     if db is None:
         return tuple(_result(k, "unknown", "无法读取推送记录", "请先检查业务库状态。")
@@ -192,7 +192,7 @@ def _channel_delivery(server, receiver, now, db):
     stats = receiver.monitoring.stats(db)
     received = stats["lastReceivedAt"]
     metrics = dict(网关编号=receiver.gateway.gateway_id,
-                   来源="设备上报" if receiver.ingest else "网关仿真", 推送周期=f"{receiver.interval_ms} 毫秒",
+                   来源="设备上报" if receiver.ingest else "网关生成", 推送周期=f"{receiver.interval_ms} 毫秒",
                    超时阈值=f"{STALE_MS // 1000} 秒", 库内批次=f"{stats['frames']:,} 批")
     if frame is None and not received and not stats["frames"]:
         return (_result("gateway", "unknown", "等待首次推送", "本站尚未收到已入库的网关批次。", **metrics),
@@ -218,7 +218,7 @@ def _channel_delivery(server, receiver, now, db):
     if not connected:
         gateway = _result("gateway", "error", "网关推送超时", "请检查网关进程和本站推送通道。", seen=received, **metrics)
     elif offline:
-        gateway = _result("gateway", "ok", "网关仿真 · 离线空帧已签收",
+        gateway = _result("gateway", "ok", "网关生成 · 离线空帧已签收",
                           "推送链路正常，设备离线场景下网关只发送空帧。", seen=received, **metrics)
     else:
         gateway = _result("gateway", "ok", "推送已入库", "按最近一批的发送时间判断推送时效。", seen=received, **metrics)
@@ -226,8 +226,8 @@ def _channel_delivery(server, receiver, now, db):
     if not connected:
         status, summary, detail = "unknown", "等待推送恢复", "网关推送超时，无法判断当前设备通信。"
     elif offline:
-        status, summary = "error", "网关仿真 · 设备离线场景"
-        detail = "本站已签收空帧，本批无测点读数。切回正常仿真场景后可核对读数恢复情况。"
+        status, summary = "error", "网关生成 · 设备离线场景"
+        detail = "本站已签收空帧，本批无测点读数。切回正常运行工况后可核对读数恢复情况。"
     elif receiver.ingest and not frame["samples"]:
         status, summary, detail = "error", "设备上报 · 本批无读数", "已收到网关心跳，请检查设备采集和上报周期。"
     elif receiver.ingest and not good and last is not None:
@@ -239,7 +239,7 @@ def _channel_delivery(server, receiver, now, db):
     else:
         status, summary, detail = "ok", f"{len(good)} / {len(points)} 个有效测点", "仅统计本站范围内的有效读数，越限值仍计入。"
     return gateway, _result("telemetry", status, summary, detail, seen=last,
-                            采集来源="设备上报" if receiver.ingest else "网关仿真",
+                            采集来源="设备上报" if receiver.ingest else "网关生成",
                             有效测点=f"{len(good)} / {len(points)} 个",
                             有效读数覆盖=f"{len({p['id'].partition('.')[0] for p in good})} 台")
 
@@ -358,7 +358,7 @@ def _enterprise(server, now):
     release = server.project_release or {}
     if (not server.receiver or server.telemetry.ingest or not server.station_project
             or release.get("mode", "demo") != "demo" or "alarms" not in release["modules"]):
-        return _result("enterprise", "disabled", "演示联动未开放", "当前项目不支持企业演示联动。")
+        return _result("enterprise", "disabled", "企业联动未开放", "当前项目不支持企业联动。")
     return _recent_link(server, "enterprise", now)
 
 
@@ -829,7 +829,7 @@ def enrich(server, now_ms, readings):
     receiver = server.receiver
     if receiver:
         _facts(details["collector"], 检查周期="2 秒", 超时阈值=_ms(STALE_MS))
-        _facts(details["gateway"], 采集来源="设备上报" if receiver.ingest else "网关仿真",
+        _facts(details["gateway"], 采集来源="设备上报" if receiver.ingest else "网关生成",
                推送周期=_ms(receiver.interval_ms), 失联阈值=_ms(STALE_MS))
         _facts(details["telemetry"], 批次超时=_ms(STALE_MS), 单点过期=_ms(FRESH_MS),
                本站配置点数=_count(sum(server.includes_point(p) for p in server.point_ids)))

@@ -36,7 +36,7 @@ const ticks = Array.from({ length: 97 }, (_, i) => i * 15)
         <label>{{ name }}功率 (kW)<input type="number" step="any" min="0" v-model.number="draft[kw]" /></label>
       </div>
     </div>
-    <p class="microgrid-chart-meta">{{ options ? '本机容量与效率 · 初始 SOC 取下限' : '网关仿真参考' }} · 先充后放 · 未校核设备额定功率</p>
+    <p class="microgrid-chart-meta">{{ options ? '本机容量与效率 · 初始 SOC 取下限' : '网关参考参数' }} · 先充后放 · 未校核设备额定功率</p>
   </section>
   <p v-if="result.error" class="business-surface microgrid-empty ess-warning" role="alert">{{ result.error }}</p>
   <section v-else-if="result.cost" class="business-surface microgrid-panel" aria-live="polite">

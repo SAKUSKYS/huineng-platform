@@ -8,7 +8,7 @@ const { frame, bridgeKey, enabled, request } = panel.bridge
 </script>
 
 <template>
-  <iframe v-if="enabled" :key="bridgeKey" ref="frame" :src="inventoryBridgeUrl" title="本机演示站点同步"
+  <iframe v-if="enabled" :key="bridgeKey" ref="frame" :src="inventoryBridgeUrl" title="站点档案同步"
     sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" tabindex="-1" aria-hidden="true" hidden @load="request" />
   <div class="solar-site-fields" role="group" aria-label="光伏站点范围">
     <label v-if="projects.length > 1">项目<select :value="project?.id" @change="changeProject(($event.target as HTMLSelectElement).value)">

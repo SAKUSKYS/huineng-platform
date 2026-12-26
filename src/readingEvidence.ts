@@ -45,7 +45,7 @@ export function reasonLabel(reason: StaleReason | null): string {
 export function sourceLabel(delivery?: Delivery, source?: string): string {
   const mode = delivery?.mode ?? source
   if (mode === 'ingest') return '设备上报'
-  if (mode === 'simulation') return '网关仿真'
+  if (mode === 'simulation') return '网关生成'
   if (mode === 'unbound') return '未绑定'
   return '站点快照'
 }

@@ -28,7 +28,7 @@ function demoSeed(siteId: string): SpareDirectory {
   ]
   const movements = parts.map(part => ({
     id: part.id, partId: part.id, direction: 'in' as const, quantity: part.balance, balance: part.balance,
-    reason: '演示期初盘点', actorName: '示例仓管', createdAt: updatedAt,
+    reason: '期初盘点', actorName: '仓库管理员', createdAt: updatedAt,
   }))
   return { parts, movements }
 }
@@ -37,7 +37,7 @@ export function readDemoSpares(siteId: string) {
   const raw = localStorage.getItem(demoPrefix + siteId)
   if (!raw) return demoSeed(siteId)
   const stored = JSON.parse(raw) as SpareDirectory | null
-  if (!stored || !Array.isArray(stored.parts) || !Array.isArray(stored.movements)) throw new Error('演示备件记录无法读取。')
+  if (!stored || !Array.isArray(stored.parts) || !Array.isArray(stored.movements)) throw new Error('本机备件记录无法读取。')
   return stored
 }
 
@@ -86,7 +86,7 @@ export function demoMoveSpare(current: SpareDirectory, fields: MovementDraft): S
   if (balance > maximum) throw new Error('结存超过允许范围。')
   return {
     parts: current.parts.map(item => item.id === part.id ? { ...item, balance } : item),
-    movements: [{ ...fields, balance, actorName: '演示仓管', createdAt: new Date().toISOString() }, ...current.movements],
+    movements: [{ ...fields, balance, actorName: '仓库管理员', createdAt: new Date().toISOString() }, ...current.movements],
   }
 }
 

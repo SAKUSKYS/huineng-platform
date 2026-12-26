@@ -47,7 +47,7 @@ export const period = (h: number) => hourLabel(h) + ' – ' + hourLabel(h + 1)
 export const clock = (t?: number | null) => t == null ? '—' : siteDateTime(t, true).slice(11)
 export const coverage = (row: Reading, ms = HOUR) => coverageText(Math.min(1, row.coveredMs / ms))
 export const origin = (entry: { source?: Entry['source'] }) =>
-  entry.source === 'simulation' ? '仿真历史' : entry.source === 'ingest' ? '设备上报' : '来源未标明'
+  entry.source === 'simulation' ? '网关历史' : entry.source === 'ingest' ? '设备上报' : '来源未标明'
 export const generation = { scheduled: '定时归档', manual: '手工归档', preview: '待归档' }
 export const status = (entry?: Entry) => !entry ? '可预览' : entry.status === 'empty' ? '无数据' :
   entry.status === 'failed' ? '生成失败' : entry.trigger === 'preview' ? '预览' : '已归档'

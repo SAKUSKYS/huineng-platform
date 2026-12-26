@@ -30,7 +30,7 @@ const panels = computed(() => Number(props.solar) + Number(props.storage) + Numb
     <header class="run-section-head">
       <div>
         <h2 id="run-energy-title">{{ solar || storage ? '光储运行' : '园区并网' }}</h2>
-        <span class="run-energy-source">园区示例站 · {{ source }}<template v-if="frame"> · <time :datetime="new Date(time).toISOString()">{{ solarTime(time) }}</time> 北京时间</template></span>
+        <span class="run-energy-source">园区配电站 · {{ source }}<template v-if="frame"> · <time :datetime="new Date(time).toISOString()">{{ solarTime(time) }}</time> 北京时间</template></span>
       </div>
       <span v-if="frame && (solar || grid)" class="run-energy-source run-energy-window">近 24 小时 · {{ solarTime(trendStart) }} 至 {{ solarTime(time) }}</span>
     </header>
@@ -51,7 +51,7 @@ const panels = computed(() => Number(props.solar) + Number(props.storage) + Numb
         <div class="run-energy-storage-bars">
           <div><span>荷电状态</span><meter class="run-energy-meter" min="0" max="100" :value="frame.soc" aria-label="储能荷电状态" /></div>
           <div><span>功率负载</span><meter class="run-energy-meter" min="0" :max="storagePowerLimit" :value="Math.abs(frame.batteryKw)"
-            aria-label="储能功率占样例上限" /></div>
+            aria-label="储能功率占参考上限" /></div>
         </div>
         <p class="run-energy-footnote">今日充电 {{ solarValue(energy?.charge) }} · 放电 {{ solarValue(energy?.discharge) }} kWh</p>
       </article>

@@ -57,7 +57,7 @@ function samples(): OperationsDirectory {
     id: 'DF-DEMO-01', title: isEnergyProject ? cabinet + '门锁松动' : '低压进线柜门锁松动', device: primaryDeviceName, level: 'routine', assignee: '陈值班',
     discoveredAt: now - 5 * 3_600_000, description: '巡视发现柜门锁止不紧，已设置现场提醒，待检查固定件。',
     workOrderId: null, status: 'open', revision: 1,
-    history: [{ at: now - 5 * 3_600_000, actor: '演示值班员', status: 'open', note: '登记缺陷' }],
+    history: [{ at: now - 5 * 3_600_000, actor: '当班人员', status: 'open', note: '登记缺陷' }],
   }
   const closed: Defect = {
     id: 'DF-DEMO-02', title: isEnergyProject ? cabinet + '照明开关接触不良' : '配电室照明开关接触不良',
@@ -65,7 +65,7 @@ function samples(): OperationsDirectory {
     discoveredAt: now - DAY * 2, description: '更换开关后已复测照明回路。',
     workOrderId: null, status: 'closed', revision: 4,
     history: [
-      { at: now - DAY * 2, actor: '演示值班员', status: 'open', note: '登记缺陷' },
+      { at: now - DAY * 2, actor: '当班人员', status: 'open', note: '登记缺陷' },
       { at: now - DAY * 2 + 3_600_000, actor: '林巡检', status: 'processing', note: '检查开关状态' },
       { at: now - DAY * 2 + 7_200_000, actor: '林巡检', status: 'review', note: '更换后照明恢复' },
       { at: now - DAY, actor: '林巡检', status: 'closed', note: '通断试验通过' },
@@ -90,7 +90,7 @@ export function demoOperations(siteId: string): OperationsDirectory {
 
 function saveDirectory(siteId: string, directory: OperationsDirectory) {
   try { localStorage.setItem(directoryPrefix + siteId, JSON.stringify(directory)) }
-  catch { throw new Error('浏览器无法保存演示记录。') }
+  catch { throw new Error('浏览器无法保存本机记录。') }
   version.value++
 }
 
@@ -106,7 +106,7 @@ export function saveDemoDefect(siteId: string, fields: DefectFields, previous?: 
   const now = Date.now()
   const entry: Defect = {
     ...fields, id: live?.id ?? identifier('DF', now), status: live?.status ?? 'open', revision: (live?.revision ?? 0) + 1,
-    history: [...live?.history ?? [], { at: now, actor: '演示值班员', status: live?.status ?? 'open', note: live ? '更正登记' : '登记缺陷' }],
+    history: [...live?.history ?? [], { at: now, actor: '当班人员', status: live?.status ?? 'open', note: live ? '更正登记' : '登记缺陷' }],
   }
   saveDirectory(siteId, { ...directory, defects: live ? directory.defects.map(item => item.id === entry.id ? entry : item) : [entry, ...directory.defects] })
   return entry

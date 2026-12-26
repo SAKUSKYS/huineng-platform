@@ -218,7 +218,7 @@ function saveProduct() {
 function exportBenchmark() {
   if (!site.value) return
   const exportRows = daily.value.map(row => [site.value!.name, row.day.day, row.product.name, row.product.unit, row.reading?.source || null,
-    row.output?.source === 'sample' ? '仿真产量' : row.output ? '手工录入' : null, row.energy, row.output ? row.output.quantity / 1000 : null,
+    row.output?.source === 'sample' ? '预设产量' : row.output ? '手工录入' : null, row.energy, row.output ? row.output.quantity / 1000 : null,
     row.output ? row.output.cents / 100 : null, row.byUnit, row.product.unitTarget / 1000, row.unitGap, row.byValue,
     row.product.valueTarget / 1000, row.valueGap, row.status])
   downloadReportCsv([['站点', '日期（北京时间）', '产品', '单位', '电耗来源', '产量产值来源', '用电量(kWh)', '产量', '产值(元)', '单位产品电耗',
@@ -259,7 +259,7 @@ onBeforeUnmount(() => window.removeEventListener('storage', storageChanged))
 
 <template>
   <main class="business-page energy-benchmark" aria-labelledby="benchmark-title">
-    <iframe v-if="enabled" :key="bridgeKey" ref="frame" :src="inventoryBridgeUrl" title="本机演示站点同步"
+    <iframe v-if="enabled" :key="bridgeKey" ref="frame" :src="inventoryBridgeUrl" title="站点档案同步"
       sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" tabindex="-1" aria-hidden="true" hidden @load="request" />
     <header class="benchmark-bar"><h1 id="benchmark-title">用能分析</h1>
       <div class="benchmark-actions">
@@ -313,7 +313,7 @@ onBeforeUnmount(() => window.removeEventListener('storage', storageChanged))
                 <td>{{ row.output ? fixedText(row.output.quantity, 3) : '—' }} / {{ row.output ? fixedText(row.output.cents, 2) : '—' }}</td>
                 <td>{{ display(row.energy) }}</td><td>{{ display(row.byUnit) }} / {{ difference(row.unitGap) }} kWh/{{ row.product.unit }}</td>
                 <td>{{ display(row.byValue) }} / {{ difference(row.valueGap) }} kWh/万元</td>
-                <td><span>{{ pending ? '读取中' : row.status }}</span><small>电耗 · {{ row.reading?.source || '无历史' }}</small><small>产值 · {{ row.output?.source === 'sample' ? '仿真产量' : row.output ? '手工录入' : '无记录' }}</small></td></tr></tbody>
+                <td><span>{{ pending ? '读取中' : row.status }}</span><small>电耗 · {{ row.reading?.source || '无历史' }}</small><small>产值 · {{ row.output?.source === 'sample' ? '预设产量' : row.output ? '手工录入' : '无记录' }}</small></td></tr></tbody>
             </table></div>
           </section>
         </template>
@@ -325,7 +325,7 @@ onBeforeUnmount(() => window.removeEventListener('storage', storageChanged))
         <div v-if="production.length" class="benchmark-scroll" role="region" aria-label="产量产值记录表" tabindex="0"><table class="benchmark-table">
           <thead><tr><th scope="col">日期</th><th scope="col">产品</th><th scope="col">产量</th><th scope="col">产值（元）</th><th scope="col">来源</th><th scope="col">操作</th></tr></thead>
           <tbody><tr v-for="row in production" :key="row.day + row.productId"><th scope="row">{{ row.day }}</th><td>{{ byId(row.productId)?.name }}</td>
-            <td>{{ fixedText(row.quantity, 3) }} {{ byId(row.productId)?.unit }}</td><td>{{ fixedText(row.cents, 2) }}</td><td>{{ row.source === 'sample' ? '仿真产量' : '手工录入' }}</td>
+            <td>{{ fixedText(row.quantity, 3) }} {{ byId(row.productId)?.unit }}</td><td>{{ fixedText(row.cents, 2) }}</td><td>{{ row.source === 'sample' ? '预设产量' : '手工录入' }}</td>
             <td><button type="button" class="detail-link" :aria-label="`编辑 ${row.day} ${byId(row.productId)?.name}`" @click="startOutput(row)">编辑</button></td></tr></tbody>
         </table></div>
         <p v-else class="benchmark-message">暂无产量产值记录。</p>

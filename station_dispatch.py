@@ -1,6 +1,9 @@
 """Local routing decisions for station-rule events. No transport or recipient log."""
 
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from gateway.model import DEVICE_NAMES
+from operation_security import DEFAULTS, published, render
 import json
 import sqlite3
 import time
@@ -63,6 +66,20 @@ def _decide(kind, level, settings, subscriptions, empty_reason):
     return ("providerUnavailable" if accounts else "noMatchingSubscription"), accounts, counts
 
 
+def _preview(publication, site, kind, level, point, message, timestamp):
+    revision, templates = publication
+    key = "alarm" if kind == "trigger" else "recovery"
+    sms, email = templates[key+"Sms"], templates[key+"Email"]
+    moment = datetime.fromtimestamp(timestamp / 1000, timezone(timedelta(hours=8)))
+    device = point.split(".")[0]
+    values = dict(site=site, device=DEVICE_NAMES.get(device, device), message=message,
+                  level={1: "普通", 2: "严重", 3: "紧急"}[level], time=moment.strftime("%Y-%m-%d %H:%M:%S"))
+    prefix = f"【{sms['signature']}】" if sms["signature"] else ""
+    return json.dumps(dict(revision=revision, sms=prefix + render(sms["body"], **values),
+                           subject=render(email["subject"], **values),
+                           email=render(email["body"], **values)), ensure_ascii=False)
+
+
 def _summary(row=None):
     if row is None:
         return dict(status="pending", reason="pending", channels=dict.fromkeys(CHANNELS, 0),
@@ -70,7 +87,8 @@ def _summary(row=None):
     channels = {name: row[name] for name in CHANNELS}
     return dict(status="unconnected" if row["accounts"] else "skipped", reason=row["reason"],
                 channels=channels, accounts=row["accounts"], assigned=sum(channels.values()),
-                revision=row["revision"], processedAt=row["processed_at"])
+                revision=row["revision"], processedAt=row["processed_at"],
+                preview=json.loads(row["preview"]) if row["preview"] else None)
 
 
 class StationDispatch:
@@ -79,6 +97,7 @@ class StationDispatch:
     """
 
     def __init__(self, documents, monitoring):
+        self.site_name = "本站"
         self.business = documents.path.as_uri()
         self.events = monitoring.documents.path.as_uri()
         self.stream = monitoring.stream
@@ -93,6 +112,8 @@ class StationDispatch:
                     PRIMARY KEY(stream, event_id)
                 ) WITHOUT ROWID
             """)
+            if "preview" not in {r[1] for r in db.execute("PRAGMA table_info(station_dispatch)")}:
+                db.execute("ALTER TABLE station_dispatch ADD COLUMN preview TEXT")
             db.execute("""
                 CREATE INDEX IF NOT EXISTS station_dispatch_events ON station_rule_event(stream, id)
                 WHERE kind IN ('trigger','recovery')
@@ -101,7 +122,7 @@ class StationDispatch:
     def _pending(self):
         with closing(sqlite3.connect(self.events + "?mode=ro", uri=True, timeout=.05)) as db:
             return db.execute("""
-                SELECT id, kind, level FROM station_rule_event
+                SELECT id, kind, level, point_id, rule_name, time FROM station_rule_event
                 WHERE stream=? AND kind IN ('trigger','recovery')
                   AND id > coalesce((SELECT max(event_id) FROM station_dispatch WHERE stream=?), 0)
                 ORDER BY id LIMIT ?
@@ -113,6 +134,8 @@ class StationDispatch:
         with closing(sqlite3.connect(self.business + "?mode=ro", uri=True, timeout=.05)) as db:
             db.execute("BEGIN")
             policy = NotificationPreferences.policy(db)
+            has_templates = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='messaging_publication'").fetchone()
+            publication = published(db) if has_templates else (0, DEFAULTS)
             db.row_factory = sqlite3.Row
             rows = db.execute("""
                 SELECT a.enabled, a.must_change, a.administrator, a.site_scope, a.grants, a.denials,
@@ -121,7 +144,7 @@ class StationDispatch:
                 JOIN customer_account a ON a.id=p.owner_id
                 JOIN customer_permission_group g ON g.id=a.group_id
             """).fetchall() if any(policy["settings"]["channels"].values()) else []
-        return policy, _subscriptions(rows, policy["settings"])
+        return publication, policy, _subscriptions(rows, policy["settings"])
 
     def process(self):
         """Called by the watchdog, never by the ingest or list request."""
@@ -129,20 +152,21 @@ class StationDispatch:
             events = self._pending()
             if not events:
                 return 0
-            policy, (subscriptions, empty_reason) = self._snapshot()
+            publication, policy, (subscriptions, empty_reason) = self._snapshot()
             decisions = {key: _decide(*key, policy["settings"], subscriptions, empty_reason)
-                         for key in {(kind, level) for _, kind, level in events}}
+                         for key in {(kind, level) for _, kind, level, *_ in events}}
             now = time.time_ns() // 1_000_000
             batch = []
-            for event_id, kind, level in events:
+            for event_id, kind, level, point, message, timestamp in events:
+                preview = _preview(publication, self.site_name, kind, level, point, message, timestamp)
                 reason, accounts, counts = decisions[kind, level]
                 batch.append((self.stream, event_id, now, policy["revision"], reason, accounts,
-                              counts["email"], counts["sms"], counts["wecom"], counts["dingtalk"]))
+                              counts["email"], counts["sms"], counts["wecom"], counts["dingtalk"], preview))
             with closing(sqlite3.connect(self.events + "?mode=rw", uri=True, timeout=.05)) as db, db:
                 db.executemany("""
                     INSERT INTO station_dispatch
-                        (stream,event_id,processed_at,revision,reason,accounts,email,sms,wecom,dingtalk)
-                    VALUES (?,?,?,?,?,?,?,?,?,?)
+                        (stream,event_id,processed_at,revision,reason,accounts,email,sms,wecom,dingtalk,preview)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)
                     ON CONFLICT(stream,event_id) DO NOTHING
                 """, batch)
                 return db.total_changes

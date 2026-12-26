@@ -8,6 +8,7 @@ import {
   SettingsStorage as Storage, SettingsMonitoring as Monitoring,
 } from './asyncPages'
 import SettingsDirectory from './SettingsDirectory.vue'
+import SettingsOperationSecurity from './SettingsOperationSecurity.vue'
 import type { Telemetry } from './model'
 import { compositionIncludes } from './projectScenes'
 import { currentStation, hasCurrentStationAccess } from './siteScope'
@@ -24,6 +25,7 @@ const props = defineProps<{ legacyNotifications?: boolean; telemetry?: Telemetry
 const tabs = [
   { id: 'appearance', label: '外观' },
   { id: 'menu', label: '菜单' },
+  { id: 'operation-security', label: '操作验证' },
   { id: 'patrol', label: '企业巡视' },
   { id: 'monitoring', label: '实时测点' },
   { id: 'distribution', label: '配电监测' },
@@ -55,6 +57,7 @@ const enabled = (route: PageRoute) => canOpen(route) && compositionIncludes(rout
 const canInspect = computed(() => enabled('points'))
 const canConfigure = (id: Section): boolean => {
   switch (id) {
+    case 'operation-security': return hasCurrentStationAccess() && allows('devices.view', 'notifications.manage')
     case 'point-table': return canConfigure('edge') && allows('devices.view') && project.modules.includes('devices') && props.telemetry?.delivery?.mode === 'simulation' && !props.telemetry.delivery.channels?.length
     case 'api':
     case 'edge':
@@ -93,6 +96,7 @@ function tabHref(tab: Section) {
     <div class="settings-body" :key="userKey">
       <template v-if="canConfigure(active)">
         <SettingsRuntime v-if="active === 'runtime'" />
+        <SettingsOperationSecurity v-else-if="active === 'operation-security'" />
         <SettingsEdge v-else-if="active === 'edge'" />
         <SettingsPointTable v-else-if="active === 'point-table'" :telemetry="telemetry" :telemetry-error="telemetryError" />
         <SettingsApi v-else-if="active === 'api'" />

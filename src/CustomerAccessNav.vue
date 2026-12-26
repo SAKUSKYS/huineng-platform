@@ -13,7 +13,7 @@ defineProps<{ current: 'accounts' | 'permission-groups' | 'organization' }>()
       <a href="#/organization" :aria-current="current === 'organization' ? 'page' : undefined">组织架构</a>
     </nav>
     <div v-if="session?.mode === 'demo'" class="customer-access-demo">
-      <p><strong>演示模式</strong><span>账号仅本机保存，不可登录</span></p>
+      <p><strong>本机账号</strong><span>仅保存在此浏览器，尚未启用登录</span></p>
       <a v-if="session.canSetup" href="#/account-setup">启用本站账号<ArrowRight :size="14" :stroke-width="1.5" aria-hidden="true" /></a>
     </div>
   </div>

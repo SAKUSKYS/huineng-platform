@@ -91,6 +91,10 @@ class StationDispatchTests(unittest.TestCase):
         self.assertEqual(self.worker.process(), 2)
         recovery, trigger, _ = self.worker.attach(events)
         raised = trigger["dispatch"]
+        self.assertIn("电流", raised["preview"]["email"])
+        self.assertIn("严重告警", raised["preview"]["sms"])
+        self.assertIn("恢复", recovery["dispatch"]["preview"]["subject"])
+        self.assertEqual(raised["preview"]["revision"], 0)
         self.assertEqual(raised["status"], "unconnected")
         self.assertEqual(raised["reason"], "providerUnavailable")
         self.assertEqual(raised["channels"], dict.fromkeys(CHANNELS, 1))

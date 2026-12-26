@@ -150,5 +150,5 @@ class FieldCollectionTests(unittest.TestCase):
             self.assertFalse(self.request()["canSimulate"])
             for action in ("pause", "resume"):
                 error = self.request(body={"action": action}, status=403)
-                self.assertIn("本机仿真站", error["error"])
+                self.assertIn("本机网关模型", error["error"])
             self.assertFalse(self.request()["outbox"]["paused"])

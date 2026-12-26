@@ -23,7 +23,7 @@ const title = computed(() => planning.value ? '用电计划' : '负荷预测')
 const requested = computed(() => props.timestamp || props.telemetryError ? [props.circuit] : [])
 const { snapshot, pending, stale, failures, refresh } = useEnergyHistory(requested, ref<EnergyHours>(168), '5m')
 const feed = computed(() => snapshot.value?.reads.get(props.circuit.id))
-const source = computed(() => feed.value?.source === 'ingest' ? '网关采集' : feed.value?.transport === 'push' ? '网关仿真' : '仿真历史')
+const source = computed(() => feed.value?.source === 'ingest' ? '网关采集' : feed.value?.transport === 'push' ? '网关生成' : '网关历史')
 const latest = computed(() => snapshot.value?.window.end ?? props.timestamp ?? Date.now())
 const stationClock = computed(() => Math.max(latest.value, props.timestamp ?? 0))
 const today = computed(() => siteDate(latest.value))
@@ -137,7 +137,7 @@ function savePlan(next: LoadPlan) {
     updateRouteQuery({ tab: 'plan', date: date.value, slot })
   } catch { saveError.value = '未能保存，请检查浏览器存储空间。' }
 }
-const action = computed(() => plan.value ? planning.value ? '调整计划' : '查看计划' : trial.value ? '按预测试编' : '按预测建计划')
+const action = computed(() => plan.value ? planning.value ? '调整计划' : '查看计划' : trial.value ? '基于预测编制' : '按预测建计划')
 const percent = (v: number | null) => v === null ? '—' : numberText(v) + '%'
 const signed = (v: number | null) => (v !== null && v > 0 ? '+' : '') + numberText(v)
 const metrics = computed(() => {

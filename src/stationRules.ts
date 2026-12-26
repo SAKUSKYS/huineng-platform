@@ -63,6 +63,7 @@ type Dispatch = {
   channels: Record<keyof typeof channels, number>
   revision: number | null
   processedAt: number | null
+  preview?: { revision: number; sms: string; subject: string; email: string } | null
 }
 
 export function dispatchSummary(item: Dispatch) {

@@ -57,7 +57,7 @@ const entries = computed(() => workloadEntries(workOrders.value, canReadInspecti
       <h1 id="ops-transfer-title">{{ title }}</h1>
       <div v-if="available" class="ops-transfer-context">
         <span>{{ demo ? stationName : liveStationName }}</span>
-        <span v-if="demo && mode !== 'workload'">演示 · 本浏览器保存</span>
+        <span v-if="demo && mode !== 'workload'">保存在此浏览器</span>
         <span v-else>北京时间</span>
       </div>
     </header>

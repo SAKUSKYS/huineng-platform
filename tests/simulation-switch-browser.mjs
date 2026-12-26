@@ -1,6 +1,7 @@
 // Run with a private Vite output directory. Both servers and databases are disposable.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { randomInt, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
@@ -50,6 +51,7 @@ try {
   page.on('pageerror',error=>errors.push(error.message))
   const writes = []
   const receipts = []
+  const password = randomUUID()
   let auth, snapshot, failure, ingest=false, reads=0
   await page.route('**/*',async route=>{
     const request = route.request()
@@ -63,10 +65,14 @@ try {
       json.source='ingest'
       return route.fulfill({response,json})
     }
+    if (url.pathname === '/api/operation-security' && request.method()==='POST' && request.postDataJSON().action==='password')
+      return route.continue()
     if (url.pathname === '/api/station-control') {
       if (request.headers()['x-role'] !== 'operator') errors.push('Missing operator role')
       if (request.method()==='POST') {
-        writes.push(request.postDataJSON())
+        const {verification,...command}=request.postDataJSON()
+        if (verification?.method!=='password' || verification.password!==password) errors.push('Missing operation proof')
+        writes.push(command)
         if (failure==='offline') return route.abort('failed')
         if (failure) return route.fulfill(failure)
       } else {
@@ -84,19 +90,23 @@ try {
   })
   const check = async name => {
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
-    const overflow = await page.locator('html,main,.tv-bar,.meter-top,.ml-header,.ops-dialog,.sim-switch-dialog').evaluateAll(nodes =>
+    const overflow = await page.locator('html,main,.op-settings,.tv-bar,.meter-top,.ml-header,.ops-dialog,.sim-switch-dialog').evaluateAll(nodes =>
       nodes.filter(el=>el.clientWidth && el.scrollWidth>el.clientWidth+2).map(el=>[el.className,el.scrollWidth-el.clientWidth]))
     if (process.env.HUINENG_TEST_SCREENSHOTS) await page.screenshot({path:join(process.env.HUINENG_TEST_SCREENSHOTS,name+'.png')})
     assert.deepEqual(overflow,[],name+' overflow')
   }
   const go=path=>page.goto(origin+'/#/'+path)
   const trigger=(scope=page,id='out1.s')=>scope.locator('[data-switch-point="'+id+'"]')
-  const dialog=page.getByRole('dialog',{name:'仿真分合闸'})
+  const dialog=page.getByRole('dialog',{name:'开关操作'})
   const button=name=>dialog.getByRole('button',{name,exact:true})
   const prepare=async reason=>{
     await dialog.getByLabel('操作原因').fill(reason)
     await button('核对操作').click()
-    await dialog.getByText('请核对仿真操作').waitFor()
+    await dialog.getByText('请核对操作').waitFor()
+    assert.ok(await dialog.getByRole('button',{name:/^确认[分合]闸$/}).isDisabled())
+    const proof = dialog.getByLabel('操作密码',{exact:true})
+    assert.ok(!(await proof.inputValue()))
+    await proof.fill(password)
   }
   const close=async()=>{
     await button('关闭详情').click()
@@ -107,10 +117,24 @@ try {
     assert.equal(response.status(),200)
     return response.json()
   }
+  await go('device?device=out1')
+  await trigger(page.locator('.detail-actions')).click()
+  await dialog.getByRole('link',{name:'前往操作验证'}).click()
+  const settings=page.locator('.op-settings')
+  await settings.getByRole('button',{name:'设置密码',exact:true}).click()
+  await settings.getByLabel('新操作密码',{exact:true}).fill(password)
+  await settings.getByLabel('确认操作密码',{exact:true}).fill(password)
+  await settings.getByRole('button',{name:'保存操作密码'}).click()
+  await settings.getByText('操作密码已保存。').waitFor()
+  await settings.getByRole('button',{name:'绑定手机'}).click()
+  assert.ok(await settings.getByRole('button',{name:'发送验证码'}).isDisabled())
+  await settings.getByRole('button',{name:'告警邮件'}).click()
+  await settings.getByText('邮件主题').waitFor()
+  await check('settings')
   await go('twin?device=in1')
   await page.locator('.tv-instrument').waitFor()
-  await page.getByRole('button',{name:'仿真开关',exact:true}).click()
-  const picker=page.getByRole('dialog',{name:'仿真开关',exact:true})
+  await page.getByRole('button',{name:'开关列表',exact:true}).click()
+  const picker=page.getByRole('dialog',{name:'开关列表',exact:true})
   await picker.waitFor()
   assert.deepEqual(await picker.locator('[data-switch-option]').evaluateAll(nodes=>nodes.map(node=>node.dataset.switchOption)),
     ['out1.s','out2.s','out3.s'])
@@ -137,22 +161,24 @@ try {
   const hash=page.url()
   await check('meter')
   await trigger(meter).click()
-  await prepare('仿真负荷检查')
+  await prepare('负荷检查')
   await check('confirm')
   assert.equal(writes.length,0)
   await button('返回修改').click()
-  await prepare('仿真负荷检查')
+  await prepare('负荷检查')
   const field=dialog.locator('[data-switch-result]')
-  await button('确认仿真分闸').click()
+  await button('确认分闸').click()
   await dialog.locator('[data-switch-result="verified"]').waitFor()
   assert.equal(writes.length,1)
   assert.equal(writes[0].expected,1)
   assert.equal(writes[0].target,0)
   assert.match(writes[0].requestId,/^[0-9a-f]{32}$/)
   assert.equal(writes[0].pointId,'out1.s')
-  assert.equal(writes[0].reason,'仿真负荷检查')
+  assert.equal(writes[0].reason,'负荷检查')
   assert.ok(['sending','awaiting','verified'].includes(receipts[0].status))
   const state=await read()
+  assert.ok(!JSON.stringify(state).includes(password))
+  assert.ok(state.records.every(row=>!('verification' in row)))
   const executed=state.records.find(r=>r.requestId===writes[0].requestId)
   assert.equal(executed.status,'verified')
   assert.equal(executed.readValue,0)
@@ -187,8 +213,8 @@ try {
   await page.locator('[data-item-id="power-switch"][data-switch-point="out1.s"]').click()
   await dialog.waitFor()
   await check('live')
-  await prepare('恢复仿真供电')
-  await button('确认仿真合闸').click()
+  await prepare('恢复供电')
+  await button('确认合闸').click()
   await dialog.locator('[data-switch-result="verified"]').waitFor()
   assert.equal(writes.length,2)
   assert.equal(writes[1].expected,0)
@@ -207,7 +233,7 @@ try {
   failure={status:409,json:{error:'控制位置已变更，请重新核对'}}
   await trigger(page.locator('.detail-actions')).click()
   await prepare('核对错误处理')
-  await button('确认仿真分闸').click()
+  await button('确认分闸').click()
   await dialog.getByText(/控制位置已变更/).waitFor()
   assert.equal(await field.count(),0)
   await close()
@@ -240,11 +266,13 @@ try {
     await close()
   }
   snapshot=await read()
-  snapshot.points.find(p=>p.pointId==='out1.s').sampleTime=Date.now()-5000
   await trigger(page.locator('.detail-actions')).click()
   await prepare('过期采样检查')
+  snapshot.points.find(p=>p.pointId==='out1.s').sampleTime=Date.now()-9000
+  await button('确认分闸').click()
   await dialog.getByText(/确认采样已过期/).waitFor()
-  assert.ok(await button('确认仿真分闸').isDisabled())
+  assert.equal(writes.length,3)
+  assert.ok(await button('确认分闸').isDisabled())
   await close()
   snapshot=await read()
   snapshot.points=snapshot.points.map(p=>({...p,value:null,sampleTime:null,blocked:'网关未上报或已断联'}))
@@ -262,9 +290,88 @@ try {
   await close()
   auth=undefined
   snapshot=undefined
+  // Intercept all SMS traffic in this context. No phone provider or SMS account is used.
+  const securityURL=origin+'/api/operation-security'
+  const controlURL=origin+'/api/station-control'
+  const profile=await (await page.request.get(securityURL,{headers:{'X-Role':'operator'}})).json()
+  const station=await read()
+  const phone='+10000000000'
+  const masked='100****0000'
+  const code=String(randomInt(100000,1000000))
+  const challengeId=randomUUID()
+  const steps=[]
+  let intent, proved=false
+  Object.assign(profile,{loginRequired:true,smsReady:true})
+  await page.route(securityURL,route=>{
+    const req=route.request()
+    if(req.method()==='GET') return route.fulfill({json:profile})
+    const data=req.postDataJSON()
+    steps.push(data.action)
+    if(data.action==='bindSend' && data.password===password && data.phone===phone)
+      return route.fulfill({json:{...profile,challengeId,expiresIn:300}})
+    if(data.action==='bind' && data.challengeId===challengeId && data.code===code) profile.phone=masked
+    else if(data.action==='method' && data.password===password && data.method==='sms' && profile.phone) profile.method='sms'
+    else if(data.action==='controlSend' || data.action==='currentSend') {
+      if(data.action==='controlSend') intent=data
+      return route.fulfill({json:{...profile,challengeId,expiresIn:300}})
+    } else if(data.action==='method' && data.password===password && data.method==='password' &&
+        data.currentChallengeId===challengeId && data.currentCode===code) profile.method='password'
+    else return route.fulfill({status:403,json:{error:'验证请求不完整'}})
+    return route.fulfill({json:profile})
+  })
+  await page.route(controlURL,route=>{
+    const req=route.request()
+    if(req.method()==='GET') {
+      const points=station.points.map(point=>({...point,sampleTime:Date.now()}))
+      return route.fulfill({json:{...station,points,security:profile}})
+    }
+    const data=req.postDataJSON()
+    const proof=data.verification
+    proved=proof?.method==='sms' && proof.challengeId===challengeId && proof.code===code &&
+      !('password' in proof) && ['requestId','pointId','target','expected','reason'].every(k=>data[k]===intent?.[k])
+    return route.fulfill({status:409,json:{error:'本次操作未执行'}})
+  })
+  await go('settings?tab=operation-security')
+  await page.reload()
+  const settingButton=name=>settings.getByRole('button',{name,exact:true})
+  await settingButton('绑定手机').click()
+  await settings.getByLabel('手机号').fill(phone)
+  await settings.getByLabel('操作密码',{exact:true}).fill(password)
+  await settingButton('发送验证码').click()
+  await settings.getByLabel('短信验证码').fill(code)
+  await settingButton('确认绑定').click()
+  await settingButton('使用短信验证').click()
+  await settings.getByLabel('操作密码',{exact:true}).fill(password)
+  await settingButton('确认切换').click()
+  await settingButton('使用操作密码').waitFor()
+  await go('device?device=out1')
+  await trigger(page.locator('.detail-actions')).click()
+  await dialog.getByLabel('操作原因').fill('短信核对')
+  await button('核对操作').click()
+  await button('发送验证码').click()
+  await dialog.getByLabel('短信验证码').fill(code)
+  await button('确认分闸').click()
+  await dialog.getByText('本次操作未执行').waitFor()
+  assert.ok(proved)
+  await close()
+  await go('settings?tab=operation-security')
+  await settingButton('使用操作密码').click()
+  await settings.getByLabel('操作密码',{exact:true}).fill(password)
+  assert.ok(await settingButton('确认切换').isDisabled())
+  await settingButton('发送至原手机').click()
+  await settings.getByLabel('短信验证码').fill(code)
+  await settingButton('确认切换').click()
+  await settingButton('使用短信验证').waitFor()
+  assert.deepEqual(steps,['bindSend','bind','method','controlSend','currentSend','method'])
+  await page.unroute(securityURL)
+  await page.unroute(controlURL)
+  await go('device?device=out1')
   for (const width of [390,320]) {
     await page.setViewportSize({width,height:830})
     if (width===390) await page.evaluate(()=>window.huinengAppearance.write({mode:'light',shape:'glass-v3'}))
+    await go('settings?tab=operation-security')
+    await settings.getByRole('button',{name:'修改密码',exact:true}).click()
+    await check('settings-'+width)
     await go('twin?device=out1')
     await page.reload()
     await page.locator('.tv-instrument').click()
@@ -288,8 +395,8 @@ try {
   failure='offline'
   await page.reload()
   await trigger(bar).click()
-  await prepare('模拟请求未到站')
-  await button('确认仿真分闸').click()
+  await prepare('请求未到站')
+  await button('确认分闸').click()
   await dialog.locator('[data-control-lookup="pending"]').waitFor()
   const lost=writes[3]
   assert.equal((await read()).records.some(r=>r.requestId===lost.requestId),false)

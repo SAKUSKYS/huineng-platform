@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-vue-next'
 import { navigateTo, routeHref } from './navigation'
 import { platformTitle, projectName } from './projectProfile'
-import { session, updateSession } from './session'
+import { accountDisplayName, session, updateSession } from './session'
 
 const props = defineProps<{ mode: 'login' | 'setup' | 'password'; forced?: boolean; sectionOnly?: boolean; standalone?: boolean }>()
 const showPassword = ref(false)
@@ -24,7 +24,7 @@ async function submit() {
   error.value = ''
   feedback.value = ''
   if (props.mode === 'login' && session.value?.mode === 'demo') {
-    error.value = '本站尚未启用账号，可直接进入演示站。'
+    error.value = '本站尚未启用账号，请选择访客访问。'
     return
   }
   if (props.mode !== 'login' && confirmation.value !== (props.mode === 'setup' ? password.value : nextPassword.value)) {
@@ -68,10 +68,10 @@ async function submit() {
           <h1 id="account-access-title" :aria-label="heading">{{ mode === 'login' ? '账号登录' : heading }}</h1>
           <p v-if="projectName !== '汇能智能' && mode === 'login'" class="access-site">{{ projectName }}</p>
         </template>
-        <p v-if="mode === 'setup'">{{ standalone ? '在本站创建首个管理员。密码至少 12 位。' : '创建后，本站所有用户都需登录。演示账号仅保存在当前浏览器。' }}</p>
+        <p v-if="mode === 'setup'">{{ standalone ? '在本站创建首个管理员。密码至少 12 位。' : '创建后，本站所有用户都需登录。本机账号仅保存在当前浏览器。' }}</p>
         <p v-else-if="mode === 'login' && session?.mode === 'login' && session.canSetup">首次使用，请先创建本站管理员。</p>
         <p v-else-if="forced">请更新初始密码后继续使用。</p>
-        <p v-else-if="mode === 'password'">{{ session?.user?.name }} · {{ session?.user?.username }} · {{ session?.user?.administrator ? '本站管理员' : '成员账号' }}</p>
+        <p v-else-if="mode === 'password'">{{ session?.user ? accountDisplayName(session.user) : '' }} · {{ session?.user?.username }} · {{ session?.user?.administrator ? '本站管理员' : '成员账号' }}</p>
       </header>
       <form class="account-access-form" :class="{ 'is-login': mode === 'login' }" @submit.prevent="submit">
         <div class="account-access-fields" :class="{ 'is-setup': mode === 'setup' }">
@@ -101,7 +101,7 @@ async function submit() {
         </div>
         <div v-if="mode === 'login' && (session?.canSetup || session?.mode === 'demo')" class="access-options">
           <a v-if="session.canSetup" class="access-setup" href="#/account-setup">{{ session.mode === 'demo' ? '启用本站账号' : '创建本站管理员' }}</a>
-          <a v-if="session.mode === 'demo'" href="#/" class="access-demo">进入演示站<ArrowRight :size="16" :stroke-width="1.75" aria-hidden="true" /></a>
+          <a v-if="session.mode === 'demo'" href="#/" class="access-demo">访客访问<ArrowRight :size="16" :stroke-width="1.75" aria-hidden="true" /></a>
         </div>
       </form>
     </section>

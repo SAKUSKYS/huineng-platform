@@ -449,7 +449,7 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
       <section v-if="delivery" aria-label="采集链路" class="run-delivery" :data-connected="delivery.connected && !telemetryError">
         <strong :title="delivery.gatewayId"><RadioTower :size="15" />{{ delivery.gatewayId === 'gateway' ? '采集网关' : delivery.gatewayId }}</strong>
         <span class="run-link-status">{{ telemetryError ? '平台连接中断' : !delivery.sentAt ? '等待首帧' : !delivery.connected ? '网关断联' : !onlineCount && !devices.partial ? '已连接 · 无有效测点' : devices.partial || devices.unknown || devices.offline ? '已连接 · 部分失效' : '上报正常' }}</span>
-        <span>{{ delivery.mode === 'simulation' ? '仿真采集' : '外部采集' }} · {{ delivery.intervalMs / 1000 }} 秒 / 批</span>
+        <span>{{ delivery.mode === 'simulation' ? '网关生成' : '外部采集' }} · {{ delivery.intervalMs / 1000 }} 秒 / 批</span>
         <span>最近发送 <b>{{ liveTime(delivery.sentAt ?? undefined) }}</b></span>
         <span>平台接收 <b>{{ liveTime(delivery.lastReceivedAt ?? undefined) }}</b></span>
         <span title="最近七天内入库的不同批次">已收 <b data-frame-count>{{ nfmt.format(delivery.frames) }}</b> 批</span>
@@ -671,7 +671,7 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
         <section class="station-panel" aria-label="站点统计">
           <header class="panel-head">
             <h2><Building2 :size="17" /><span :title="stationName">{{ stationName === projectName ? '设备状态' : stationName }}</span></h2>
-            <span v-if="delivery?.mode === 'simulation' || (!delivery && !isDistributionProject && session?.mode === 'demo')" class="simulation">仿真数据</span>
+            <span v-if="delivery?.mode === 'simulation' || (!delivery && !isDistributionProject && session?.mode === 'demo')" class="simulation">网关生成</span>
           </header>
           <div class="station-body">
             <div class="gauge">
@@ -761,7 +761,7 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
             <span class="chart-key"><i></i>{{ circuit.name }} · 有功功率</span>
             <span v-if="screenSeries.caption" class="chart-span">{{ screenSeries.caption }}</span>
             <span v-if="historyError && history" class="chart-warning">显示上次历史记录</span>
-            <span v-else-if="history?.source === 'simulation'" class="chart-source">仿真</span>
+            <span v-else-if="history?.source === 'simulation'" class="chart-source">网关生成</span>
           </footer>
         </section>
 

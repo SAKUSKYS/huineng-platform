@@ -92,8 +92,8 @@ const format = (time: number) => siteDateTime(time, true)
     </div>
     <div class="journal-meta">
       <span>{{ lifecycle ? '按发生时间列出各环节，进度为当前状态' : '按告警发生或工单创建时间排序' }} · 北京时间</span>
-      <span v-if="withDefects">缺陷取自本机演示记录</span>
-      <span v-if="alarmsAllowed && alarms.data.value?.source === 'simulation'">仿真告警</span>
+      <span v-if="withDefects">缺陷取自本机记录</span>
+      <span v-if="alarmsAllowed && alarms.data.value?.source === 'simulation'">网关告警</span>
     </div>
     <p v-if="errors.length" role="status">{{ errors.join('、') }}读取失败，关联信息可能不完整或已过期。</p>
     <p v-if="!filtered" role="alert">请检查起止日期，截止日不能早于起始日。</p>

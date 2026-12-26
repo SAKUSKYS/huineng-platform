@@ -111,9 +111,9 @@ try {
   assert.equal(await page.locator('.solar-settings').getByLabel(/直流装机/).inputValue(),'256')
   await go('settings?tab=edge')
   await page.locator('.edge select').selectOption('west')
-  await page.locator('.edge').getByRole('button',{ name:'模拟断网' }).click()
-  await page.locator('.edge').getByRole('button',{ name:'恢复联网' }).click()
-  await page.locator('.edge').getByRole('button',{ name:'模拟断网' }).waitFor()
+  await page.locator('.edge').getByRole('button',{ name:'暂停上报' }).click()
+  await page.locator('.edge').getByRole('button',{ name:'恢复上报' }).click()
+  await page.locator('.edge').getByRole('button',{ name:'暂停上报' }).waitFor()
   assert.deepEqual(commands,[{ action:'pause',gatewayId:'west' },{ action:'resume',gatewayId:'west' }])
   offline = true
   await go('solar-monitoring')

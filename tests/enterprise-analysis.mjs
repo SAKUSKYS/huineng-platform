@@ -36,7 +36,7 @@ export async function testEnterpriseAnalysis(browser, url) {
     await root.getByLabel('第1段结束').fill('07:03')
     await root.getByRole('alert').waitFor()
     assert.ok(await button('导出明细 CSV').isDisabled())
-    await button('恢复示例').click()
+    await button('恢复默认').click()
     await root.locator('summary').click()
     await chooseField(root, '每日结束时间', '1')
     const [download] = await Promise.all([page.waitForEvent('download'), button('导出明细 CSV').click()])

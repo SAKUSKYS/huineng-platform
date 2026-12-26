@@ -35,13 +35,13 @@ const energy = computed(() => series.value[0].samples.slice(0, -1)
     </header>
     <template v-if="current">
       <dl class="microgrid-stat-line" aria-label="充电统计">
-        <div><dt>样例充电端口</dt><dd>{{ chargers.filter(port => port.active).length }} / {{ chargers.length }} 个使用中</dd></div>
+        <div><dt>充电端口</dt><dd>{{ chargers.filter(port => port.active).length }} / {{ chargers.length }} 个使用中</dd></div>
         <div><dt>充电功率</dt><dd>{{ energyNumber(power(current.timestamp)) }} kW</dd></div>
         <div><dt>{{ hours === 168 ? '近 7 天' : '近 24 小时' }}充电量</dt><dd>{{ energyNumber(energy) }} kWh</dd></div>
       </dl>
       <CompareChart class="microgrid-plot" :series="series" :hours="hours" :window="window" :time-zone="microgridTimeZone"
         :sample-interval="renewablesDemoStep" label="充电设施功率曲线" unit="kW" empty="暂无充电设施功率" zero-floor />
-      <p class="microgrid-chart-meta">合成端口负荷已包含在园区负荷。端口状态截至 {{ energyTime(current.timestamp) }}（北京时间）。</p>
+      <p class="microgrid-chart-meta">端口估算负荷已包含在园区负荷。端口状态截至 {{ energyTime(current.timestamp) }}（北京时间）。</p>
       <div class="microgrid-table-scroll" role="region" aria-label="充电端口" tabindex="0">
         <table class="microgrid-table">
           <thead><tr><th scope="col">端口</th><th scope="col">状态</th><th scope="col">充电功率</th><th scope="col">当日充电量</th></tr></thead>

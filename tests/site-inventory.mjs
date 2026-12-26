@@ -7,7 +7,7 @@ import { chooseField } from './select-fields.mjs'
 const customerOrigin = 'http://127.0.0.1:18731'
 const providerOrigin = 'http://127.0.0.1:18732'
 const bridgePath = `${providerOrigin}/inventory-bridge.html`
-const bridgeTitle = '本机演示站点同步'
+const bridgeTitle = '站点档案同步'
 const heading = (page, name) => page.getByRole('heading', { name, exact: true })
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const link = (page, name) => page.getByRole('link', { name, exact: true })
@@ -131,10 +131,10 @@ export async function testSiteInventory(browser, url, { screenshot }) {
     await heading(client, station).waitFor()
     await chooseField(client, '按项目筛选站点', { label: project })
     assert.ok(new URLSearchParams(new URL(client.url()).hash.split('?')[1]).has('project'))
-    assert.equal(await button(client, '园区示例站').count(), 0)
+    assert.equal(await button(client, '园区配电站').count(), 0)
     await heading(client, station).waitFor()
     await chooseField(client, '按项目筛选站点', { label: '全部项目' })
-    await button(client, '园区示例站').waitFor()
+    await button(client, '园区配电站').waitFor()
     const gatewayRow = client.locator('[data-site-device]').filter({ hasText: gateway })
     await gatewayRow.getByText('未登记', { exact: true }).waitFor()
     assert.equal(await gatewayRow.locator('.inventory-readings').count(), 0)
@@ -171,7 +171,7 @@ export async function testSiteInventory(browser, url, { screenshot }) {
     await client.route(bridgePath, route => route.abort())
     await client.reload()
     await client.getByText('主平台档案暂不可用', { exact: true }).waitFor()
-    await button(client, '园区示例站').click()
+    await button(client, '园区配电站').click()
     assert.ok(await client.locator('.inventory-readings').count() > 0)
     await client.goto(`${customerOrigin}/#/product-models?model=${model.id}`)
     await modelPanel.getByText(point.key, { exact: true }).waitFor()

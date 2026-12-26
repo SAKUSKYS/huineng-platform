@@ -50,9 +50,9 @@ async function sendProviderUpdate(page, trigger, confirm, message) {
 }
 
 async function panel(page) {
-  const element = page.locator('iframe[title="汇能服务工单演示"]')
+  const element = page.locator('iframe[title="汇能服务工单"]')
   await element.waitFor({ state: 'visible' })
-  return page.frameLocator('iframe[title="汇能服务工单演示"]')
+  return page.frameLocator('iframe[title="汇能服务工单"]')
 }
 
 export function rememberProviderRequests(page, collection) {
@@ -94,7 +94,7 @@ export async function testServiceTickets(browser, url, { screenshot }) {
       `frame-src ${providerOrigin}/tickets.html ${providerOrigin}/inventory-bridge.html ${providerOrigin}/authorization-bridge.html`)
     await start.click()
     const frame = await panel(customer)
-    const host = customer.locator('iframe[title="汇能服务工单演示"]')
+    const host = customer.locator('iframe[title="汇能服务工单"]')
     assert.equal(await host.getAttribute('sandbox'), 'allow-forms allow-same-origin allow-scripts')
     assert.match(await host.getAttribute('src'), /customer=LOCAL-PARK.*new=1/)
     assert.ok(!(await host.getAttribute('src')).includes('回归条件'))

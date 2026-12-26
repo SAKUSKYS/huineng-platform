@@ -48,7 +48,7 @@ class ServiceInventoryTests(unittest.TestCase):
                                     generatedAt=data["generatedAt"], access="demo", sites=data["sites"]))
         self.assertIs(datetime.fromisoformat(data["generatedAt"]).tzinfo, timezone.utc)
         site, = data["sites"]
-        self.assertEqual(site, dict(id="LOCAL-PARK-01", name="园区示例站", devices=site["devices"]))
+        self.assertEqual(site, dict(id="LOCAL-PARK-01", name="园区配电站", devices=site["devices"]))
         self.assertCountEqual([device["id"] for device in site["devices"]], DEVICE_NAMES.keys())
         remaining = {point["id"]: point for point in telemetry["points"]}
         self.assertCountEqual(remaining.keys(), POINT_IDS)

@@ -26,6 +26,7 @@ from project_runtime import ProjectRuntime, project_info
 from station_dispatch import StationDispatch
 from station_rules import RuleError, change_rule, read_rules
 from station_control import StationControl, ControlError, control_available
+from operation_security import OperationSecurity, SECURITY
 from station_models import ModelError, model_available, station_models
 from gateway.local_controls import CONTROL_PATH as SIMULATOR_CONTROL_PATH
 from gateway.point_table import TABLE_PATH as SIMULATOR_TABLE_PATH
@@ -107,6 +108,7 @@ API_METHODS = {
     "/api/energy-history": ("GET",),
     STATION_RULES: ("GET", "POST"),
     STATION_CONTROL: ("GET", "POST"),
+    SECURITY: ("GET", "POST"),
     POINT_TABLE: ("GET", "POST"),
     "/api/alarms": ("GET",),
     "/api/alarm": ("GET",),
@@ -169,6 +171,8 @@ BUSINESS_PERMISSIONS = {
     (STATION_RULES, "POST"): {"alarms.configure"},
     (STATION_CONTROL, "GET"): {"devices.view"},
     (STATION_CONTROL, "POST"): {"devices.control", "devices.view"},
+    (SECURITY, "GET"): {"devices.view", "notifications.manage"},
+    (SECURITY, "POST"): {"devices.control", "notifications.manage"},
     (POINT_TABLE, "GET"): {"devices.view"},
     (POINT_TABLE, "POST"): {"devices.view"},
     ("/api/alarms", "GET"): {"alarms.view"},
@@ -436,7 +440,7 @@ class Simulator:
     def snapshot(self, scenario=None):
         if scenario is not None:
             if self.ingest:
-                raise RequestError(409, "设备上报模式不支持仿真场景。")
+                raise RequestError(409, "设备上报模式不支持运行工况。")
             # Do not modify the simulation timeline or alarms on a failed gateway
             # read. Only writers serialize. No database lock is held across HTTP.
             with self.scenario_lock:
@@ -444,12 +448,12 @@ class Simulator:
                 state = self.monitoring.state()
                 if not state or self.gateway and (type(state[0]) is not int or not 0 < state[0] <= now
                                                  or state[1] not in ALL_SCENARIOS):
-                    raise RequestError(503, "仿真场景时间异常。")
+                    raise RequestError(503, "运行工况时间异常。")
                 proposed = state if state[1] == scenario else (now, scenario)
                 try:
                     result = self.read_at(now, proposed)
                 except GatewayUnavailable:
-                    raise RequestError(503, "采集网关不可用，未更改仿真场景。") from None
+                    raise RequestError(503, "采集网关不可用，未更改运行工况。") from None
                 self.monitoring.change(now, scenario)
                 return result
 
@@ -676,9 +680,11 @@ class Handler(health.LocalHandler):
             return
         if (path == ENTERPRISE_OPERATIONS or path in POLICY_ROUTES) and not health.local_request(self):
             raise RequestError(403, "仅限本机同源访问。")
+        if path == SECURITY and (not self.server.receiver or not health.local_request(self)):
+            raise RequestError(403, "请在本站访问操作验证。")
         if path in DEMO_TOOLS:
             if not self.server.demo_tool_available(path):
-                raise RequestError(404, "当前项目未开放此仿真功能。")
+                raise RequestError(404, "当前项目未开放此功能。")
             if not health.local_request(self):
                 raise RequestError(403, "仅限本机同源访问。")
         if path == STATION_RULES and not self.server.rules_available():
@@ -697,7 +703,7 @@ class Handler(health.LocalHandler):
                     or not lengths[0].isascii() or not lengths[0].isdigit() or len(lengths[0]) > 3
                     or not 0 < int(lengths[0]) <= 256 or len(self.headers.get_all("Content-Type", [])) != 1
                     or self.headers.get_content_type() != "application/json"):
-                raise RequestError(400, "模拟断网仅接受本机 JSON 请求。")
+                raise RequestError(400, "暂停上报仅接受本机 JSON 请求。")
         account = self.authorize_business(path) if path != "/api/health" else None
         if path in PROJECT_DIAGNOSTICS:
             self.authorize_site_data(query, account)
@@ -720,7 +726,7 @@ class Handler(health.LocalHandler):
             return
         if path in SITE_DATA_ROUTES:
             self.authorize_site_data(query, account)
-        if path in DEMO_TOOLS:
+        if path in DEMO_TOOLS or path == SECURITY:
             self.serve_demo_tool(path, account)
             return
         if path == STATION_RULES:
@@ -856,7 +862,7 @@ class Handler(health.LocalHandler):
                 raise RequestError(403, "仅限本机同源访问。")
             scenario = self.read_json().get("scenario")
             if not isinstance(scenario, str) or scenario not in SCENARIOS:
-                raise RequestError(400, "未知的仿真场景。")
+                raise RequestError(400, "未知的运行工况。")
             result = self.server.visible_snapshot(telemetry.snapshot(scenario))
         elif self.command == "GET":
             result = store.draft()
@@ -1044,10 +1050,10 @@ class Handler(health.LocalHandler):
         policy, unified = self.server.identity.resolve(token)
         if self.server.demo_release and not unified and not accounts.has_administrator() and not (policy and policy.restricted):
             if (path in (REPORT_ARCHIVE, STATION_RULES) or path in PROJECT_DIAGNOSTICS) and not health.local_request(self):
-                raise RequestError(403, "此演示功能仅限本机同源访问。")
-            if path in POLICY_ROUTES or path in (REPORT_ARCHIVE, STATION_RULES, *DEMO_TOOLS) or path in PROJECT_DIAGNOSTICS:
+                raise RequestError(403, "此功能仅限本机同源访问。")
+            if path in POLICY_ROUTES or path in (REPORT_ARCHIVE, STATION_RULES, SECURITY, *DEMO_TOOLS) or path in PROJECT_DIAGNOSTICS:
                 if self.server.telemetry.ingest or self.headers.get_all("X-Role", []) != ["operator"]:
-                    raise RequestError(403, "需要客户管理员权限或演示站运维角色。")
+                    raise RequestError(403, "需要客户管理员权限或本站运维角色。")
             if path in (PROJECT_DIRECTORY, ENTERPRISE_OPERATIONS) and self.server.telemetry.ingest:
                 raise RequestError(403, "需要客户管理员权限。")
             if path in ADMIN_ROUTES:
@@ -1106,22 +1112,33 @@ class Handler(health.LocalHandler):
                                    or len(lengths[0]) > 4 or not 0 < int(lengths[0]) <= 8192
                                    or len(self.headers.get_all("Content-Type", [])) != 1
                                    or self.headers.get_content_type() != "application/json"))):
-            raise RequestError(400, "请使用本站仿真接口和 JSON 请求体。")
+            raise RequestError(400, "请使用本站接口和 JSON 请求体。")
         try:
-            if path == POINT_TABLE:
+            security = self.server.operation_security
+            if path == SECURITY:
+                result = (security.update(account, self.headers.get("X-CSRF-Token"), self.read_json())
+                          if modifying else security.describe(account))
+            elif path == POINT_TABLE:
                 if account and (not account["administrator"] or account.get("sso")):
                     raise RequestError(403, "请使用本站管理员账号查看或发布点表。")
-                actor = account["username"] if account else "演示运维"
+                actor = account["username"] if account else "本站运维"
                 result = station_models(self.server, self.read_json() if modifying else None, actor)
             else:
                 service = self.server.station_control
                 allowed = account is None or (not account.get("sso") and "devices.control" in account["permissions"])
-                result = (service.submit(self.read_json(), account, can_control=allowed)
-                          if modifying else service.snapshot(account, can_control=allowed))
+                if modifying:
+                    if not allowed:
+                        raise RequestError(403, "需要本站开关操作权限。")
+                    operation = security.authorize(account, self.headers.get("X-CSRF-Token"), self.read_json())
+                    result = service.submit(operation, account, can_control=allowed)
+                else:
+                    result = service.snapshot(account, can_control=allowed)
+                    if result["canControl"]:
+                        result["security"] = security.describe(account, brief=True)
         except (ControlError, ModelError) as exc:
             raise RequestError(exc.status, str(exc)) from None
         except GatewayUnavailable:
-            raise RequestError(503, "未收到仿真网关应答，请刷新核对结果。") from None
+            raise RequestError(503, "未收到采集网关应答，请刷新核对结果。") from None
         self.send_json(result)
 
     def serve_station_rules(self, account):
@@ -1142,7 +1159,7 @@ class Handler(health.LocalHandler):
             if not writable:
                 raise RequestError(403, "需要站端值守规则配置权限。")
             body = self.read_json()
-            actor = account["username"] if account else "演示运维"
+            actor = account["username"] if account else "本站运维"
             with server.store.write() as db:
                 result = change_rule(db, monitoring.stream, permitted, body, now_ms(), actor)
         else:
@@ -1266,7 +1283,7 @@ class Handler(health.LocalHandler):
                 if site_id not in (CURRENT_SITE_ID, self.server.project_inventory["siteId"]):
                     raise RequestError(404, "该站点不属于当前采集服务。")
             elif not re.fullmatch(r"[A-Za-z0-9][\w.-]{0,127}", site_id):
-                raise RequestError(400, "请选择有效的演示站点。")
+                raise RequestError(400, "请选择有效的站点。")
             location = self.demo_forecast_location(args)
         forecast_options = self.solar_options(args) if solar else None
         self.send_json(self.server.site_forecasts.get(location, forecast_options))
@@ -1280,10 +1297,10 @@ class Handler(health.LocalHandler):
         if values == (None, None):
             return None
         if any(value is None or not re.fullmatch(r"[+-]?\d{1,3}(?:\.\d{1,12})?", value, re.ASCII) for value in values):
-            raise RequestError(400, "请提供有效的演示站点经纬度。")
+            raise RequestError(400, "请提供有效的站点经纬度。")
         latitude, longitude = map(float, values)
         if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
-            raise RequestError(400, "请提供有效的演示站点经纬度。")
+            raise RequestError(400, "请提供有效的站点经纬度。")
         return latitude, longitude
 
     @staticmethod
@@ -1418,7 +1435,7 @@ class Handler(health.LocalHandler):
         now = time.time_ns() // 1_000_000
         if path == "/api/workorders":
             if not self.server.receiver and (self.server.telemetry.ingest or isinstance(self.server.telemetry, UnboundStation)) and body.get("alarmId") is not None:
-                raise RequestError(409, "设备上报模式不能关联仿真告警。")
+                raise RequestError(409, "设备上报模式不能关联工况告警。")
             order, created = operations.create_order(body, now)
             self.send_json(order, 201 if created else 200)
         elif path.startswith("/api/alarms/"):
@@ -1544,6 +1561,7 @@ class HuinengServer(health.LocalServer):
             self.assets = AssetStore(self.store, devices)
             self.spares = SpareStore(self.store)
             self.notification_preferences = NotificationPreferences(self.store)
+            self.operation_security = OperationSecurity(self)
             if gateway and gateway.get("push"):
                 if self.multi_gateway:
                     self.receiver = MultiGatewayReceiver(self.store, instance_id, gateway)
@@ -1640,9 +1658,11 @@ class HuinengServer(health.LocalServer):
         # The launcher supplies the verified manifest after construction and
         # before serve_forever. Keep the wire catalog intact for frame validation.
         self._project_release = release
+        if self.station_dispatch:
+            self.station_dispatch.site_name = (release or {}).get("name") or self.instance_id
         if self.multi_gateway:
             if self.profile != self.receiver.profile or release.get("mode", "demo") != "demo":
-                raise ValueError("多网关仿真站与发布包不匹配。")
+                raise ValueError("多网关站与发布包不匹配。")
             spec = self.project_inventory
             validate_inventory(spec, self.profile)
             resolved = instance_bindings(spec, list(self.receiver.channels))
@@ -1745,7 +1765,7 @@ class HuinengServer(health.LocalServer):
         simulation = bool(gateway and not receiver.ingest)
         allowed = simulation and local and (self.project_release or {}).get("mode", "demo") == "demo"
         if action != "status" and not allowed:
-            raise RequestError(403, "模拟断网仅向本机仿真站开放。")
+            raise RequestError(403, "暂停上报仅向本机网关模型开放。")
         queue = None
         if simulation:
             try:
@@ -1786,6 +1806,8 @@ class HuinengServer(health.LocalServer):
     def api_catalog(self):
         routes = {}
         for path, methods in API_METHODS.items():
+            if path == SECURITY and not self.receiver:
+                continue
             if path in DEMO_TOOLS and not self.demo_tool_available(path):
                 continue
             if path == STATION_RULES and not self.rules_available():
@@ -1821,6 +1843,8 @@ class HuinengServer(health.LocalServer):
         return catalog("project", info["name"], info["version"], routes, points, usage=self.api_usage)
 
     def project_readable(self, path, method):
+        if path == SECURITY:
+            return bool(self.receiver)
         if path in DEMO_TOOLS:
             return self.demo_tool_available(path)
         if path == STATION_RULES:
@@ -2038,17 +2062,17 @@ class HuinengServer(health.LocalServer):
                     components.append(health.component("collector", "healthy", "设备上报正常"))
             elif self.receiver:
                 if offline:
-                    components.append(health.component("collector", "down", "网关仿真 · 设备离线场景，已签收空帧，本批无测点读数"))
+                    components.append(health.component("collector", "down", "网关生成 · 设备离线场景，已签收空帧，本批无测点读数"))
                 elif not online:
-                    components.append(health.component("collector", "down", "网关仿真 · 已收到推送，本站无有效测点"))
+                    components.append(health.component("collector", "down", "网关生成 · 已收到推送，本站无有效测点"))
                 elif any(p["quality"] == "stale" for p in points):
                     components.append(health.component("collector", "degraded", "等待网关推送完整测点目录"))
                 else:
                     components.append(health.component("collector", "healthy", "网关持续推送，已收到有效测点"))
             elif online == devices:
-                components.append(health.component("collector", "healthy", "仿真测点可按需采样"))
+                components.append(health.component("collector", "healthy", "网关测点可按需采样"))
             else:
-                components.append(health.component("collector", "down", "仿真采集通信中断"))
+                components.append(health.component("collector", "down", "现场采集通信中断"))
         except GatewayUnavailable:
             components.append(health.component("collector", "down", "采集网关未连接或响应无效"))
         except (OSError, ValueError, TypeError, OverflowError, KeyError, AttributeError, IndexError):
@@ -2069,7 +2093,7 @@ def existing_service(url, instance_id="customer"):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="汇能智能 V0.6 本机演示服务")
+    parser = argparse.ArgumentParser(description="汇能智能 V0.6 本机运维服务")
     parser.add_argument("--port", default=DEFAULT_PORT, type=int, help="本机端口，0 表示自动选取")
     parser.add_argument("--db", type=Path, help="SQLite 文件路径")
     parser.add_argument("--instance-id", default="customer", help="客户服务实例 ID")

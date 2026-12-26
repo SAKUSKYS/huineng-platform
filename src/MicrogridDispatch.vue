@@ -20,7 +20,7 @@ const before = computed(() => microgridTotals(actual.value.slice(0, -1)))
 const after = computed(() => result.value && microgridTotals(result.value.preview.slice(0, -1)))
 const savings = computed(() => result.value ? estimatedGridCosts(result.value.preview.slice(0, -1)).savings : undefined)
 const series = computed(() => !result.value ? [] : [
-  { id: 'baseline-grid', name: '样例基线', color: 'var(--theme-chart-axis)', dash: '5 4',
+  { id: 'baseline-grid', name: '参考基线', color: 'var(--theme-chart-axis)', dash: '5 4',
     samples: actual.value.map(item => ({ time: item.timestamp, value: item.gridKw })) },
   { id: 'projected-grid', name: '策略推演', color: 'var(--theme-chart-primary)', dash: '',
     samples: result.value.preview.map(item => ({ time: item.timestamp, value: item.gridKw })) },
@@ -75,7 +75,7 @@ function saveRecord() {
         <label v-if="strategy === 'peak'">目标购电功率（kW）<input v-model.number="target" type="number" min="0" max="500" step="1" required /></label>
         <button type="submit" class="button primary"><Play :size="14" aria-hidden="true" />运行推演</button>
       </form>
-      <p class="microgrid-chart-meta">近 24 小时样例 · 光伏余电优先充电 · 不下发设备</p>
+      <p class="microgrid-chart-meta">近 24 小时测算 · 光伏余电优先充电 · 不下发设备</p>
       <template v-if="result && after">
         <p class="microgrid-chart-meta" role="status">{{ result.mode }} · 最低 SOC {{ result.reserve }}%
           <span v-if="result.target !== null">购电目标 {{ result.target }} kW</span>

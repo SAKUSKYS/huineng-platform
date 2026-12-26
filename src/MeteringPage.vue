@@ -193,7 +193,7 @@ function exportTable() {
   ], file + '.csv')
   else if (tab.value === 'bills') downloadReportCsv([
     ['站点', '账单编号', '数据来源', '账期', `总表用量（${unit}）`, '单价', '金额（元）', '归档时刻（北京时间）'],
-    ...bills.value.map(row => [site, row.id, '仿真抄表', row.period, fixedText(row.usage, 6, false), fixedText(row.rate, 4, false),
+    ...bills.value.map(row => [site, row.id, '本机抄表', row.period, fixedText(row.usage, 6, false), fixedText(row.rate, 4, false),
       fixedText(row.amount, 2, false), siteDateTime(row.archivedAt)]),
   ], file + '.csv')
   else if (tab.value === 'loss' && balance.value) downloadReportCsv([
@@ -212,11 +212,11 @@ function exportTable() {
 
 <template>
   <main class="business-page metering-page" aria-labelledby="metering-title">
-    <iframe v-if="enabled" :key="bridgeKey" ref="frame" :src="inventoryBridgeUrl" title="本机演示站点同步"
+    <iframe v-if="enabled" :key="bridgeKey" ref="frame" :src="inventoryBridgeUrl" title="站点档案同步"
       sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" tabindex="-1" aria-hidden="true" hidden @load="request" />
     <header class="metering-head">
       <h1 id="metering-title">用能计量</h1>
-      <div class="metering-tools"><span v-if="isDemo && station" class="metering-source">仿真抄表</span>
+      <div class="metering-tools"><span v-if="isDemo && station" class="metering-source">本机抄表</span>
         <label v-if="projects.length > 1">项目<select :value="project?.id" @change="changeProject(($event.target as HTMLSelectElement).value)"><option v-for="item in projects" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
         <label>站点<select :value="station?.id ?? ''" :disabled="!sites.length" @change="changeStation(($event.target as HTMLSelectElement).value)">
           <option v-if="!station" value="" disabled>请选择站点</option><option v-for="item in sites" :key="item.id" :value="item.id">{{ item.name }}</option>

@@ -121,7 +121,7 @@ try {
   assert.equal(writes.length,0)
   await page.setViewportSize({width:1366,height:870})
   await chooseField(dialog,'值守测点','in1.p')
-  await button('填入示例').click()
+  await button('套用预设').click()
   assert.equal(await dialog.getByLabel('保存后启用').isChecked(),false)
   await fill('规则名称','进线功率下限')
   await chooseField(dialog,'触发方向','lt')

@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
           </option>
         </select>
       </label>
-      <span v-else-if="data?.gatewayId">{{ data.mode === 'simulation' ? '仿真网关' : '采集网关' }} · {{ data.gatewayId }}</span>
+      <span v-else-if="data?.gatewayId">{{ data.mode === 'simulation' ? '网关生成' : '设备上报' }} · {{ data.gatewayId }}</span>
       <a v-if="canSimulate && !channels.length && canOpen('devices')" :href="routeHref('settings',{tab:'point-table'})">采集模型与点表</a>
       <time v-if="data" :title="stamp(data.serverTime)">更新于 {{ stamp(data.serverTime).slice(11) }}</time>
       <button v-if="failure" type="button" @click="refresh()"><RefreshCw :size="16" />重试</button>
@@ -128,13 +128,13 @@ onBeforeUnmount(() => {
     <template v-if="data">
       <div v-if="canSimulate" class="control" :class="{ paused }">
         <div id="edge-hint">
-          <b>{{ paused ? '模拟断网中' : '模拟断网测试' }}</b>
-          <span>{{ paused ? '网关继续采集，恢复联网后自动补传。' : '仅暂停此网关上报，采集数据保存在本地。' }}</span>
+          <b>网关上报</b>
+          <span>{{ paused ? '采集继续，恢复上报后自动补传。' : '暂停期间采集数据保存在本地。' }}</span>
         </div>
         <button type="button" aria-describedby="edge-hint" :disabled="!!failure || changing || (!paused && !queue?.healthy)"
           @click="refresh(paused ? 'resume' : 'pause')">
           <Wifi v-if="paused" :size="16" /><WifiOff v-else :size="16" />
-          {{ changing ? '处理中…' : paused ? '恢复联网' : '模拟断网' }}
+          {{ changing ? '处理中…' : paused ? '恢复上报' : '暂停上报' }}
         </button>
       </div>
       <p v-if="data.mode === 'unbound'">本站尚未绑定采集网关</p>

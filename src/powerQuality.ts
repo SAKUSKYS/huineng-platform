@@ -283,10 +283,10 @@ export const powerQualityEvents: readonly PqEvent[] = scenarios.map(event => {
     }
     return { id, kind, label, phase, time, endTime, sampleIndex: index, unit: '%',
       get peak() { return peakFrame().phases[phase!].currentThd! }, get peakTime() { return peakFrame().time! },
-      detail: '样例中该相电流谐波含量抬升，代表值为该时段的最高电流 THD。' }
+      detail: '回放中该相电流谐波含量抬升，代表值为该时段的最高电流 THD。' }
   }
   return { id, kind, label, phase, time, endTime, sampleIndex: index, peakTime: time, unit: 'kV',
     get peak() { return buildReplay(index, false).phases[phase ?? 'A'].voltage! },
-    detail: kind === 'voltage-sag' ? '样例相电压暂降，显示事件中的最低采样值。' :
-      kind === 'voltage-swell' ? '样例相电压暂升，显示事件中的最高采样值。' : '样例三相电压在事件时刻均采样为零。' }
+    detail: kind === 'voltage-sag' ? '回放中相电压暂降，显示事件中的最低采样值。' :
+      kind === 'voltage-swell' ? '回放中相电压暂升，显示事件中的最高采样值。' : '回放中三相电压在事件时刻均采样为零。' }
 })

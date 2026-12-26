@@ -192,7 +192,7 @@ function deviceName(asset: Asset) {
 const stale = computed(() => !!props.telemetryError || telemetry?.value?.scenario === 'offline' ||
   telemetry?.value?.delivery?.connected === false)
 const readingSource = computed(() => telemetry?.value?.delivery?.mode === 'ingest' ? '设备上报' :
-  telemetry?.value?.delivery ? '网关仿真' : '仿真数据')
+  telemetry?.value?.delivery ? '网关生成' : '本地推算')
 const associations = computed(() => {
   const devices = new Map(monitorDevices(canReadTelemetry() ? props.points : [], stale.value).map(item => [item.code, item]))
   const localSite = demo.value ? parkSite : currentStation
@@ -381,7 +381,7 @@ onBeforeUnmount(() => controller.abort())
           <button id="asset-tab-ledger" type="button" role="tab" aria-controls="asset-panel-ledger" :aria-selected="tab === 'ledger'" :tabindex="tab === 'ledger' ? 0 : -1" @click="selectTab('ledger')">资产台账</button>
           <button id="asset-tab-map" type="button" role="tab" aria-controls="asset-panel-map" :aria-selected="tab === 'map'" :tabindex="tab === 'map' ? 0 : -1" @click="selectTab('map')">资产地图</button>
         </div>
-        <p v-if="demo" class="asset-workspace-mode"><strong>演示模式</strong> 本浏览器保存</p>
+        <p v-if="demo" class="asset-workspace-mode"><strong>本机台账</strong> 当前浏览器保存</p>
         <p v-else-if="!editable" class="asset-workspace-mode">只读</p>
       </div>
 

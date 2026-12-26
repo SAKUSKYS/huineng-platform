@@ -42,7 +42,7 @@ export function solarDevices(frame?: Telemetry): SolarDevice[] {
     }
     const source = !link.connected || !channel?.connected ? (channel?.sentAt ? '网关上报中断' : '等待网关首次上报')
       : frame.scenario === 'offline' ? '网关在线 · 离线场景' : !points.size ? '暂无有效测点'
-      : channel.mode === 'ingest' ? '设备上报' : '网关仿真'
+      : channel.mode === 'ingest' ? '设备上报' : '网关生成'
     return { code, name: binding?.name || rows[0]?.device || code, binding, gatewayId, link: channel, points, keys, source }
   })
 }

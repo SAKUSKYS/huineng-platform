@@ -85,10 +85,10 @@ function detailHref(record: TopologyNode) {
 <template>
   <main class="business-page topology-page" aria-labelledby="topology-title">
     <header class="topology-header"><h1 id="topology-title">设备拓扑</h1>
-      <div v-if="enabled" class="topology-state"><span role="status">{{ state === 'ready' ? '主平台示例档案已同步' : state === 'loading' ? '正在同步示例档案' : '显示本机档案' }}</span>
+      <div v-if="enabled" class="topology-state"><span role="status">{{ state === 'ready' ? '主平台站点档案已同步' : state === 'loading' ? '正在同步站点档案' : '显示本机档案' }}</span>
         <button v-if="state === 'unavailable'" type="button" class="button outline" @click="retry">重新同步</button></div>
     </header>
-    <iframe v-if="enabled" :key="bridgeKey" ref="frame" hidden tabindex="-1" aria-hidden="true" title="本机演示站点同步"
+    <iframe v-if="enabled" :key="bridgeKey" ref="frame" hidden tabindex="-1" aria-hidden="true" title="站点档案同步"
       :src="inventoryBridgeUrl" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" @load="request" />
     <div class="topology-layout">
       <section class="business-surface topology-directory" aria-labelledby="topology-tree-title">

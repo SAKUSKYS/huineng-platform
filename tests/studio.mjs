@@ -191,7 +191,7 @@ async function testStableSidebar(browser, url) {
         const rail = document.querySelector('.nav-scroll')
         return rail.scrollTop > 0 && rail.scrollHeight - rail.clientHeight - rail.scrollTop <= 1
       })
-      const lastLink = menu.getByRole('link', { name: '示例图', exact: true })
+      const lastLink = menu.getByRole('link', { name: '图纸模板', exact: true })
       assert.equal(await lastLink.evaluate(link => {
         const bounds = link.getBoundingClientRect()
         const viewport = link.closest('.nav-scroll').getBoundingClientRect()
@@ -457,7 +457,7 @@ async function testFullscreenNavigation(browser, url) {
       { name: '一次接线图', group: '实时监测', hash: '#/live', view: diagram(page) },
       { name: '监控大屏', group: '实时监测', hash: '#/screen', view: heading(page, '汇能智能 · 配电监控大屏') },
       { name: '组态工作台', group: '图形配置', hash: '#/editor', view: diagram(page) },
-      { name: '示例图', group: '图形配置', hash: '#/example', view: diagram(page) },
+      { name: '图纸模板', group: '图形配置', hash: '#/example', view: diagram(page) },
     ]
     for (const { name, group, hash, view } of destinations) {
       await navigate(page, name, group)
@@ -504,7 +504,7 @@ async function testFullscreenNavigation(browser, url) {
       ['一次接线图', '实时监测', '全屏', true],
       ['监控大屏', '实时监测', '全屏显示', false],
       ['组态工作台', '图形配置', '全屏', true],
-      ['示例图', '图形配置', '全屏', true],
+      ['图纸模板', '图形配置', '全屏', true],
     ]) {
       await navigate(mobile, name, group)
       await embedded(mobile, false)
@@ -657,7 +657,7 @@ async function testWideWorkspace(browser, url) {
         const panels = await measureInsets('.run-overview', '.run-grid')
         closeTo(panels.top + 64 - kpis.bottom, gap, `${label} 指标和主面板间距`)
         const navScroll = page.locator('.nav-scroll')
-        const lastLink = navScroll.getByRole('link', { name: '示例图', exact: true })
+        const lastLink = navScroll.getByRole('link', { name: '图纸模板', exact: true })
         await lastLink.scrollIntoViewIfNeeded()
         const nav = await lastLink.evaluate(last => {
           const container = last.closest('.nav-scroll')
@@ -1298,7 +1298,7 @@ async function testMonitoring(browser, url) {
     await page.waitForURL(expectedTrend.href)
     await heading(page, '历史趋势').waitFor()
 
-    await navigate(page, '示例图', '图形配置')
+    await navigate(page, '图纸模板', '图形配置')
     await itemText(page, 'main-current', 'in1.i')
     await navigate(page, '运行总览')
     await heading(page, '运行总览').waitFor()
@@ -1700,7 +1700,7 @@ async function testDailyAndInspections(browser, url) {
     await page.setViewportSize({ width: 1180, height: 560 })
     const navScroll = navigation(page).locator('.nav-scroll')
     assert.ok(await navScroll.evaluate(menu => menu.scrollHeight > menu.clientHeight), '短窗口应由左侧菜单独立滚动')
-    await navigation(page).getByRole('link', { name: '示例图', exact: true }).scrollIntoViewIfNeeded()
+    await navigation(page).getByRole('link', { name: '图纸模板', exact: true }).scrollIntoViewIfNeeded()
     assert.ok(await navScroll.evaluate(menu => menu.scrollTop > 0))
     assert.equal(await navigation(page).getByRole('link', { name: '设置', exact: true }).isVisible(), true)
     await noOverflow(page, '短窗口侧栏', false)
@@ -1731,7 +1731,7 @@ async function testDailyAndInspections(browser, url) {
     await heading(page, '分时电费').waitFor()
     await chooseField(page, '费用回路', 'out1.p')
     await page.locator('.tariff-data-table tbody tr').first().waitFor()
-    await button(page, '编辑示例规则').click()
+    await button(page, '编辑基础规则').click()
     const firstEnd = page.getByRole('textbox', { name: '第 1 段结束' })
     const previousEnd = await firstEnd.inputValue()
     await firstEnd.fill('00:01')
@@ -1740,9 +1740,9 @@ async function testDailyAndInspections(browser, url) {
     await firstEnd.fill(previousEnd)
     await page.getByRole('spinbutton', { name: '峰价（元/kWh）' }).fill('1.234')
     await button(page, '保存规则').click()
-    await page.getByText(/示例规则已保存在当前浏览器/).waitFor()
+    await page.getByText(/基础规则已保存在当前浏览器/).waitFor()
     await page.reload()
-    await button(page, '编辑示例规则').click()
+    await button(page, '编辑基础规则').click()
     assert.equal(await page.getByRole('spinbutton', { name: '峰价（元/kWh）' }).inputValue(), '1.234')
     await button(page, '取消').click()
     await page.locator('.tariff-data-table tbody tr').first().waitFor()
@@ -1978,12 +1978,12 @@ async function testStudio(browser, url) {
   assert.ok(exampleRequests.some(([, endpoint]) => endpoint === '/api/example'))
   verifyReadOnly(exampleRequests, ['/api/example', '/api/telemetry', '/api/alarms'])
   await screenshot(sample, 'studio-example.png')
-  await button(sample, '用示例编辑').click()
+  await button(sample, '使用模板').click()
   await button(sample, '取消').click()
   assert.equal(new URL(sample.url()).hash, '#/example')
   verifyReadOnly(exampleRequests, ['/api/example', '/api/telemetry', '/api/alarms'])
-  await button(sample, '用示例编辑').click()
-  await button(sample, '载入示例').click()
+  await button(sample, '使用模板').click()
+  await button(sample, '载入模板').click()
   await sample.waitForURL(`${url}#/editor`)
   await itemText(sample, 'main-current', 'in1.i')
   assert.equal(await sample.locator('[data-item-id]').count(), total)

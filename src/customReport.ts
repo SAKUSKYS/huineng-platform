@@ -77,7 +77,7 @@ export function buildCustomRows(circuits: PowerCircuit[], feeds: ReadonlyMap<str
     if (!feed) return buckets.map(span => ({ ...span, circuit, source: '', state: '读取失败' as const, cells: emptyFields() }))
     const step = feed.step || queryStep(feed.hours)
     const intervals = powerIntervals(withBreaks(feed.samples, step), feed.hours === 168 ? 168 : 24)
-    const source = feed.source === 'simulation' ? '仿真历史' : feed.source ? '站点历史' : '来源未标注'
+    const source = feed.source === 'simulation' ? '网关历史' : feed.source ? '站点历史' : '来源未标注'
     return buckets.map((span): CustomRow => {
       const stats = queryStatistics(feed.samples, span, step)
       const usage = calculateEnergy(intervals, span, feed.samples, false)

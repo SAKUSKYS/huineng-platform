@@ -51,7 +51,7 @@ async function capture(page, name) { if (screenshots) await page.screenshot({ pa
 try {
   const { page, measurements } = await visit()
   await heading(page, '用能计量').waitFor()
-  await text(page, '仿真抄表')
+  await text(page, '本机抄表')
   const bottom = Number((await page.locator('.metering-metrics dd').nth(2).innerText()).match(/[\d,.]+/)[0].replaceAll(',', ''))
   assert.ok(bottom > 0)
   await capture(page, 'metering-readings-1366.png')
@@ -87,7 +87,7 @@ try {
   await reading.getByLabel(timelabel, exact(timelabel)).fill('2026-12-17T08:45')
   await reading.getByLabel('表底（kWh）', exact('表底（kWh）')).fill('400000')
   await button(reading, '保存记录').click()
-  await text(page, '增量高于示例用量上限，请复核并填写异常说明。')
+  await text(page, '增量高于预设用量上限，请复核并填写异常说明。')
   await reading.getByLabel('备注', exact('备注')).fill('样例异常，已对照纸质记录')
   await reading.getByRole('checkbox', exact('已核对异常读数')).check()
   await button(reading, '保存记录').click()

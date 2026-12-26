@@ -13,7 +13,7 @@ export function stationTariff() {
     const stored = JSON.parse(localStorage.getItem('huineng.tariffs.v1') || 'null') as TariffPlan | null
     if (stored && !validateTariffPlan(stored).error) return { plan: stored, label: '本机分时规则' }
   } catch { /* Storage may be disabled. Always identify the default tariff. */ }
-  return { plan: defaultPlan, label: '示例分时电价' }
+  return { plan: defaultPlan, label: '默认分时电价' }
 }
 
 export function spread(points: Map<string, Point>, key: 'v' | 't') {

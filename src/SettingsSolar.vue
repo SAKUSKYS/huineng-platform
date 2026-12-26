@@ -17,7 +17,7 @@ import { defaultSolarOptions, projectedGeneration, solarOptionsError, useSolarOp
 
 const { key, source, site, label, devices, rating, ready, read } = useSolarOptions()
 const legacy = computed(() => source.value === 'legacy')
-const names = { simulation: '网关仿真', ingest: '设备上报', legacy: '园区历史仿真' }
+const names = { simulation: '网关生成', ingest: '设备上报', legacy: '园区历史估算' }
 const schemeFields = [
   ['installedKwp', '直流装机', 'kWp'], ['ratedKw', '交流额定', 'kW'], ['lossPercent', '系统损耗', '%'],
   ['tilt', '倾角', '°'], ['azimuth', '方位角', '°'],
@@ -164,8 +164,8 @@ function adopt() {
     </div>
     <section aria-label="测算预览">
       <div><span>{{ legacy ? '方案发电量' : '预计日发电量' }}</span><strong>{{ fmt(generation) }} <small>kWh</small></strong></div>
-      <div><span>{{ legacy ? '原仿真电量收益' : '预计日收益' }}</span><strong>{{ fmt(revenue) }} <small>元</small></strong></div>
-      <p v-if="legacy">{{ siteDate(yesterday.start) }} 北京时间 · 方案按历史仿真辐照测算，收益沿用原仿真自用和上网电量。方位从正北顺时针计。</p>
+      <div><span>{{ legacy ? '基准方案收益' : '预计日收益' }}</span><strong>{{ fmt(revenue) }} <small>元</small></strong></div>
+      <p v-if="legacy">{{ siteDate(yesterday.start) }} 北京时间 · 按历史辐照估算，收益采用基准方案的自用和上网电量。方位从正北顺时针计。</p>
       <p v-else>单日发电量 = 直流装机 × 峰值日照 × 性能比。性能比留空时，本页不预估，分析和监控页采用本期统计值。</p>
     </section>
     <p class="scope">本机测算默认值 · 不修改设备、不用于结算 · 临时调整不回写</p>

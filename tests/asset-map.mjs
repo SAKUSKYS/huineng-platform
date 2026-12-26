@@ -103,7 +103,7 @@ try {
   assert.equal(await lat.count(), 0)
 
   const { page: simulation, traffic: simulationTraffic } = await visit({ mode: 'unconfigured' })
-  const base = simulation.getByRole('region', exact('园区仿真地图'))
+  const base = simulation.getByRole('region', exact('园区示意图'))
   await base.waitFor()
   const before = await base.getAttribute('data-camera')
   assert.ok(await base.evaluate(element => {
@@ -143,7 +143,7 @@ try {
   await button(simulation, '适应范围').click()
   await station(simulation, 'station-draft').click()
   await button(simulation, '登记坐标').click()
-  await button(simulation, '仿真取点').click()
+  await button(simulation, '图上取点').click()
   await base.click({ position: { x: 45, y: 185 } })
   assert.ok(Number(await simulation.getByRole('spinbutton', exact('纬度')).inputValue()) > 30)
   await button(simulation, '保存坐标').click()

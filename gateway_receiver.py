@@ -106,7 +106,7 @@ class GatewayReceiver:
                 try:
                     self.station_control.process()
                 except Exception:
-                    logging.exception("暂时无法核对仿真分合闸结果，将在下一周期重试")
+                    logging.exception("暂时无法核对开关操作结果，将在下一周期重试")
 
     def validate(self, frame, *, backfill_at=None):
         if (not isinstance(frame, dict)
@@ -322,7 +322,7 @@ class GatewayReceiver:
         if scenario is None:
             return self.committed()
         if self.ingest:
-            raise ReceiverError(409, "设备上报模式不支持仿真场景。")
+            raise ReceiverError(409, "设备上报模式不支持运行工况。")
         # The gateway posts back on a separate HTTP thread before acknowledging
         # the command. Hold neither the database nor an ingestion lock here.
         with self.scenario_lock:

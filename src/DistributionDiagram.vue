@@ -72,9 +72,9 @@ const branches = computed(() => cabinets.map((item, index) => {
             :x="c.incoming ? -268 + j * 89 : 19" :y="c.incoming ? 52 : 77 + j * 22">{{ row.text }}</text>
         </a>
         <rect v-if="!c.pt && control?.has(c.id + '.s')" class="sim-switch-hit" x="-14" y="30" width="123" height="32" rx="3"
-          role="button" tabindex="0" aria-haspopup="dialog" :aria-label="c.code + ' 仿真开关 · ' + c.status" :data-switch-point="c.id + '.s'"
+          role="button" tabindex="0" aria-haspopup="dialog" :aria-label="c.code + ' 开关 · ' + c.status" :data-switch-point="c.id + '.s'"
           @click.stop="control.open(c.id + '.s')" @keydown.enter.prevent="control.open(c.id + '.s')" @keydown.space.prevent="control.open(c.id + '.s')">
-          <title>{{ c.code }} · {{ c.status }} · 查看仿真开关</title>
+          <title>{{ c.code }} · {{ c.status }} · 查看开关</title>
         </rect>
       </g>
     </svg>

@@ -15,14 +15,14 @@ const permissions: Permission[] = [
   { id: 'analysis.view', label: '查看历史和用能分析', category: '运行监测' },
   { id: 'alarms.view', label: '查看告警', category: '告警处置' },
   { id: 'alarms.manage', label: '确认告警和添加备注', category: '告警处置' },
-  { id: 'devices.control', label: '仿真出线分合闸', category: '设备管理' },
+  { id: 'devices.control', label: '出线分合闸', category: '设备管理' },
   { id: 'alarms.configure', label: '配置和停用站端值守规则', category: '告警处置' },
   { id: 'workorders.view', label: '查看工单', category: '工单与巡检' },
   { id: 'workorders.manage', label: '创建和处理工单', category: '工单与巡检' },
   { id: 'inspections.view', label: '查看巡检计划和记录', category: '工单与巡检' },
   { id: 'inspections.manage', label: '维护计划和提交巡检', category: '工单与巡检' },
-  { id: 'drawings.view', label: '查看一次图和示例图', category: '图形组态' },
-  { id: 'drawings.edit', label: '编辑画面和切换仿真', category: '图形组态' },
+  { id: 'drawings.view', label: '查看一次图和图纸模板', category: '图形组态' },
+  { id: 'drawings.edit', label: '编辑画面和切换工况', category: '图形组态' },
   { id: 'drawings.publish', label: '发布画面', category: '图形组态' },
   { id: 'notifications.manage', label: '保存个人通知偏好', category: '通知' },
 ]
@@ -49,11 +49,11 @@ const sampleTime = Date.now()
 function sampleEvents(): AuditEvent[] {
   return [
     { id: 3, action: 'account.update', type: 'operation', result: 'success', occurredAt: new Date(sampleTime - 22 * 60_000).toISOString(),
-      actorId: null, actorUsername: '示例管理员', targetId: 'demo-viewer', targetLabel: 'demo.viewer', detail: '将站点授权调整为' + stationName },
+      actorId: null, actorUsername: '本机管理员', targetId: 'demo-viewer', targetLabel: 'demo.viewer', detail: '将站点授权调整为' + stationName },
     { id: 2, action: 'login', type: 'login', result: 'success', occurredAt: new Date(sampleTime - 35 * 60_000).toISOString(),
-      actorId: 'demo-operator', actorUsername: 'demo.operator', targetId: null, targetLabel: null, detail: '登录成功 · 样例' },
+      actorId: 'demo-operator', actorUsername: 'demo.operator', targetId: null, targetLabel: null, detail: '预置登录记录 · 成功' },
     { id: 1, action: 'login', type: 'login', result: 'failure', occurredAt: new Date(sampleTime - 40 * 60_000).toISOString(),
-      actorId: null, actorUsername: null, targetId: null, targetLabel: null, detail: '验证未通过 · 样例' },
+      actorId: null, actorUsername: null, targetId: null, targetLabel: null, detail: '预置登录记录 · 验证未通过' },
   ]
 }
 
@@ -67,11 +67,11 @@ function examples(): DemoDirectory {
     { id: 'demo-position-inspect', name: '巡检员', departmentId: 'demo-department-inspections' },
     { id: 'demo-position-engineer', name: '组态工程师', departmentId: 'demo-department-engineering' },
   ], accounts: [
-    { id: 'demo-viewer', username: 'demo.viewer', name: '示例 · 值班查看', groupId: 'viewer', enabled: true, grants: [], denials: [],
+    { id: 'demo-viewer', username: 'demo.viewer', name: '运行值班员', groupId: 'viewer', enabled: true, grants: [], denials: [],
       departmentId: 'demo-department-ops', positionId: 'demo-position-duty', siteScope: [sites[0]!.id] },
-    { id: 'demo-operator', username: 'demo.operator', name: '示例 · 巡检运维', groupId: 'operator', enabled: true, grants: [], denials: [],
+    { id: 'demo-operator', username: 'demo.operator', name: '巡检运维员', groupId: 'operator', enabled: true, grants: [], denials: [],
       departmentId: 'demo-department-inspections', positionId: 'demo-position-inspect', siteScope: 'all' },
-    { id: 'demo-editor', username: 'demo.editor', name: '示例 · 画面组态', groupId: 'editor', enabled: false, grants: [], denials: [],
+    { id: 'demo-editor', username: 'demo.editor', name: '组态工程师', groupId: 'editor', enabled: false, grants: [], denials: [],
       departmentId: 'demo-department-engineering', positionId: 'demo-position-engineer', siteScope: [] },
   ] }
 }
@@ -99,7 +99,7 @@ function write(directory: DemoDirectory) {
   try {
     localStorage.setItem(storageKey, JSON.stringify(directory))
   } catch {
-    throw new Error('当前浏览器无法保存演示账号。')
+    throw new Error('当前浏览器无法保存本机账号。')
   }
   revision.value++
 }
@@ -115,7 +115,7 @@ export function demoSiteScope(id: string): string[] | null | undefined {
 
 function audit(state: DemoDirectory, action: string, target: { id: string; name: string }, detail = '') {
   state.events = [{ id: (state.events[0]?.id ?? 0) + 1, type: 'operation', action, result: 'success',
-    occurredAt: new Date().toISOString(), actorId: null, actorUsername: '演示管理员', targetId: target.id, targetLabel: target.name, detail,
+    occurredAt: new Date().toISOString(), actorId: null, actorUsername: '本机管理员', targetId: target.id, targetLabel: target.name, detail,
   }, ...state.events.slice(0, 299)]
 }
 
@@ -146,7 +146,7 @@ export function saveDemoAccount(fields: AccountFields, id?: string, enabled?: bo
   const state = read()
   const groups = [...builtinGroups, ...state.groups]
   const previous = state.accounts.find(account => account.id === id)
-  if (id && !previous) throw new Error('找不到该演示账号。')
+  if (id && !previous) throw new Error('找不到该本机账号。')
   if (!groups.some(group => group.id === fields.groupId)) throw new Error('请选择有效的权限组。')
   if (!fields.name || fields.name.length > 48) throw new Error('请输入 1 至 48 个字符的姓名。')
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(fields.username)) throw new Error('登录账号须以英文字母或数字开头，共 3 至 40 位。')
@@ -169,7 +169,7 @@ export function saveDemoAccount(fields: AccountFields, id?: string, enabled?: bo
 export function toggleDemoAccount(id: string) {
   const state = read()
   const selected = state.accounts.find(account => account.id === id)
-  if (!selected) throw new Error('找不到该演示账号。')
+  if (!selected) throw new Error('找不到该本机账号。')
   selected.enabled = !selected.enabled
   audit(state, selected.enabled ? 'account.enable' : 'account.disable', { id, name: selected.username }, selected.enabled ? '启用子账号' : '停用子账号')
   write(state)

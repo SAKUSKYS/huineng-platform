@@ -11,7 +11,7 @@ import { platformRouteRestriction } from './platformAuthorization'
 import { livePins, sampleClock, selection, viewedDevice, zones } from './twin/catalog'
 import { instrumentPins } from './twin/instruments'
 import { allows, canOpen } from './permissions'
-import { isSolarProject, isSpecialist, stationName } from './projectProfile'
+import { isSolarProject, stationName } from './projectProfile'
 import { previewId } from './distributionRoom'
 import TwinViewport from './twin/TwinViewport.vue'
 import TwinReadings from './twin/TwinReadings.vue'
@@ -119,14 +119,14 @@ onBeforeUnmount(() => observer?.disconnect())
     <div class="twin-layout">
       <header class="twin-header">
         <h1>三维看板</h1>
-        <span class="twin-subhead">{{ isSpecialist ? stationName : '示例模型' }}</span>
+        <span class="twin-subhead">{{ stationName }}</span>
         <div class="twin-health">
           <span v-if="telemetry" class="twin-count">有效测点 <b>{{ readings.values.size }}</b> / {{ points.length }}</span>
           <a v-if="allows('alarms.view') && canOpen('alarms')" href="#/alarms" :class="{ 'has-alarm': unresolved }">未恢复告警 <b>{{ unresolved ?? '—' }}</b></a>
         </div>
         <span class="twin-time" :title="readings.source" :class="{ lost: !connected || telemetry?.scenario === 'offline' }">{{ signal }}</span>
-        <button v-if="control?.available.value.size" type="button" class="twin-action twin-switch-list" title="仿真开关"
-          aria-label="仿真开关" aria-haspopup="dialog" @click="control.list()"><ToggleRight :size="16" /><span>仿真开关</span></button>
+        <button v-if="control?.available.value.size" type="button" class="twin-action twin-switch-list" title="开关列表"
+          aria-label="开关列表" aria-haspopup="dialog" @click="control.list()"><ToggleRight :size="16" /><span>开关列表</span></button>
         <a v-if="library" class="twin-action" :href="library" aria-label="三维模型库" title="三维模型库"><Box :size="15"/><span>模型库</span></a>
         <button type="button" class="twin-action" :aria-label="fullscreen ? '退出全屏' : '全屏显示'" @click="$emit('toggle-fullscreen')">
           <Minimize v-if="fullscreen" :size="15" /><Maximize v-else :size="15" />

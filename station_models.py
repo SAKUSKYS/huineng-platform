@@ -45,7 +45,7 @@ def _command(body, actor, allowed):
 
 def station_models(server, body, actor):
     if not model_available(server):
-        raise ModelError("本站未开放仿真点表。", 404)
+        raise ModelError("本站未开放点表。", 404)
     client = server.receiver.gateway
     scope = server.store.point_ids & server.monitoring.review_scope
     editable = scope.intersection(EDITABLE)

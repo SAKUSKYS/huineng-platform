@@ -29,7 +29,8 @@ FIELD_RUNTIME_FILES = PROBE_RUNTIME_FILES + ("gateway/binding.py",)
 RULE_RUNTIME_FILES = FIELD_RUNTIME_FILES + ("station_rules.py", "station_dispatch.py")
 CONTROL_RUNTIME_FILES = RULE_RUNTIME_FILES + ("station_control.py", "station_models.py",
                                                "gateway/local_controls.py", "gateway/point_table.py")
-RUNTIME_FILES = CONTROL_RUNTIME_FILES + ("gateway/catalog.py", "multi_gateway.py")
+MULTI_RUNTIME_FILES = CONTROL_RUNTIME_FILES + ("gateway/catalog.py", "multi_gateway.py")
+RUNTIME_FILES = MULTI_RUNTIME_FILES + ("operation_security.py",)
 
 
 def runtime_files(root):
@@ -37,9 +38,11 @@ def runtime_files(root):
     # requirements to their manifests or include commissioning credentials.
     server = root / "server.py"
     imports = server.read_bytes() if server.is_file() else b""
-    if (root == ROOT or (root / "gateway/catalog.py").is_file() or (root / "multi_gateway.py").is_file()
-            or b"from multi_gateway import" in imports or b"from gateway.catalog import" in imports):
+    if root == ROOT or (root / "operation_security.py").is_file() or b"from operation_security import" in imports:
         return RUNTIME_FILES
+    if ((root / "gateway/catalog.py").is_file() or (root / "multi_gateway.py").is_file()
+            or b"from multi_gateway import" in imports or b"from gateway.catalog import" in imports):
+        return MULTI_RUNTIME_FILES
     if ((root / "station_control.py").is_file() or (root / "station_models.py").is_file()
             or b"from station_control import" in imports):
         return CONTROL_RUNTIME_FILES

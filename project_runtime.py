@@ -27,7 +27,7 @@ def project_info(server):
     return {
         "id": project,
         "name": inventory.get("name") or release.get("name") or (
-            "汇能综合企业演示站" if project == "enterprise-demo" else project),
+            "综合能源管理站" if project == "enterprise-demo" else project),
         "profile": release.get("profile") or "enterprise",
         "version": release.get("release") or "开发环境",
         "instanceId": server.instance_id,

@@ -32,7 +32,7 @@ function newRule() {
 }
 
 function reset() {
-  const base = fromStation(defaultPlan, '示例分时电价')
+  const base = fromStation(defaultPlan, '默认分时电价')
   rule.value.rates = base.rates
   rule.value.bands = base.bands
 }
@@ -67,7 +67,7 @@ function save() {
   <dialog ref="dialog" class="tariff-editor business-surface" aria-labelledby="rule-title" @cancel.prevent="emit('close')">
     <form novalidate @submit.prevent="save">
       <header class="energy-panel-head">
-        <h2 id="rule-title">{{ station ? '编辑峰平谷示例规则' : '电价方案' }}</h2>
+        <h2 id="rule-title">{{ station ? '编辑峰平谷基础规则' : '电价方案' }}</h2>
         <button type="button" class="tariff-text-button" aria-label="关闭" @click="emit('close')"><X :size="18" /></button>
       </header>
       <div class="editor-content">
@@ -104,7 +104,7 @@ function save() {
             <button type="button" :aria-pressed="rule.flat" @click="rule.flat = true">不分时</button>
           </div>
           <span>单价（元/kWh）</span>
-          <button v-if="station" type="button" class="tariff-text-button" @click="reset">恢复示例值</button>
+          <button v-if="station" type="button" class="tariff-text-button" @click="reset">恢复默认值</button>
         </div>
         <div class="line prices">
           <label v-for="kind in (rule.flat ? ['平'] as const : inherited ? tariffKinds : allowed)" :key="kind" class="energy-field">

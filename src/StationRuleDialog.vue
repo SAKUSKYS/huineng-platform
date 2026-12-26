@@ -78,7 +78,7 @@ function submit() {
         <div class="station-example ops-full">
           <span v-if="sample">采样 {{ sample.value }} {{ sample.unit }} · {{ siteDateTime(sample.time, true) }}</span>
           <span v-else>{{ pointIssue ? reasonLabel(pointIssue) : '暂无有效采样' }}</span>
-          <button v-if="!form.id" class="ops-button" type="button" :disabled="!sample" @click="example">填入示例</button>
+          <button v-if="!form.id" class="ops-button" type="button" :disabled="!sample" @click="example">套用预设</button>
         </div>
         <label class="ops-field"><span>触发方向</span>
           <select v-model="form.operator" aria-label="触发方向"><option value="gt">上限 · 大于</option><option value="lt">下限 · 小于</option></select>

@@ -64,7 +64,7 @@ const lifetime = computed(() => {
   return { month: valueSince(month, end), year: valueSince(year, end), total: valueSince(start, end),
     since: beijing.getUTCFullYear() - 1 + ' 年 01 月 01 日' }
 })
-const archiveSource = computed(() => standalone.value ? '演示数据' : source.value)
+const archiveSource = computed(() => standalone.value ? '本地测算' : source.value)
 const periodName = computed(() => hours.value === 24 ? '近 24 小时' : '近 7 天')
 const coverage = computed(() => coverageText((totals.value?.duration ?? 0) / (hours.value * HOUR)))
 const reportRows = computed(() => {
@@ -91,7 +91,7 @@ const pdfReport = computed(() => ({
   subtitle: [siteName.value, archiveSource.value, readingPeriod.value, '北京时间'].join('   /   '),
   columns: ['统计时段', '覆盖率', ...reportColumns],
   rows: reportValues.value.map(row => [row.label.replace(' 至 ', '\n至 '), row.coverage, ...row.values.map(n => n?.toFixed(2) ?? '—')]),
-  note: '仅计有效采样时段。节省按示例分时电价估算，购电 0.36 / 0.74 / 1.16 元/kWh，上网 0.32 元/kWh。',
+  note: '仅计有效采样时段。节省按默认分时电价估算，购电 0.36 / 0.74 / 1.16 元/kWh，上网 0.32 元/kWh。',
 }))
 const powerStats = computed(() => visible.value.map(line => ({
   ...line, ...queryStatistics(line.samples, { start: window.value.start, end: window.value.end + 1 }, renewablesDemoStep),
@@ -154,7 +154,7 @@ function exportReport() {
             <AssetSiteWeather v-if="canRead" :site-id="siteId" :location-revision="positionRevision" :demo="demo" />
             <div class="microgrid-site-link-row">
               <a v-if="canOpen('power-quality')" class="microgrid-link" :href="demo ? routeHref('power-quality') : routeHref('power-quality', { mode: 'site' })">
-                {{ demo ? '电能质量样例' : '并网电能质量' }} <ArrowUpRight :size="14" aria-hidden="true" /></a>
+                {{ demo ? '电能质量回放' : '并网电能质量' }} <ArrowUpRight :size="14" aria-hidden="true" /></a>
               <a v-if="canOpen('storage')" class="microgrid-link" :href="routeHref('storage', { site: siteId })">储能监控 <ArrowUpRight :size="14" /></a>
               <a v-if="canOpen('solar-monitoring')" class="microgrid-link" :href="routeHref('solar-monitoring', { site: siteId })">光伏监测 <ArrowUpRight :size="14" aria-hidden="true" /></a>
             </div>
@@ -168,16 +168,16 @@ function exportReport() {
             <dl v-if="lifetime" class="microgrid-stat-line">
               <div><dt>本月</dt><dd>{{ energyNumber(lifetime.month) }} 元</dd></div>
               <div><dt>本年</dt><dd>{{ energyNumber(lifetime.year) }} 元</dd></div>
-              <div><dt>样例累计</dt><dd>{{ energyNumber(lifetime.total) }} 元</dd></div>
+              <div><dt>累计估算</dt><dd>{{ energyNumber(lifetime.total) }} 元</dd></div>
             </dl>
-            <p v-if="lifetime" class="microgrid-chart-meta">样例起点 {{ lifetime.since }}</p>
+            <p v-if="lifetime" class="microgrid-chart-meta">统计起点 {{ lifetime.since }}</p>
             <template v-else-if="totals">
               <dl class="microgrid-stat-line mg-costs">
                 <div><dt>无储能 (元)</dt><dd>{{ money(costs.withoutStorage) }}</dd></div>
                 <div><dt>有储能 (元)</dt><dd>{{ money(costs.withStorage) }}</dd></div>
                 <div><dt>节省 (元)</dt><dd>{{ money(costs.savings) }}</dd></div>
               </dl>
-              <p class="microgrid-chart-meta">{{ periodName }} · 时长覆盖 {{ coverage }} · 示例分时电价</p>
+              <p class="microgrid-chart-meta">{{ periodName }} · 时长覆盖 {{ coverage }} · 默认分时电价</p>
             </template>
             <p v-else class="microgrid-empty">暂无连续的功率记录。</p>
           </section>
@@ -294,7 +294,7 @@ function exportReport() {
           <dl v-if="tab === 'report'" class="microgrid-stat-line">
             <div><dt>购电峰值</dt><dd>{{ energyNumber(totals.peakImport) }} kW</dd></div>
             <div><dt>充入 / 放出</dt><dd>{{ energyNumber(totals.charge) }} / {{ energyNumber(totals.discharge) }} kWh</dd></div>
-            <div><dt>示例电价节省</dt><dd>{{ money(costs.savings) }} 元</dd></div>
+            <div><dt>参考电价节省</dt><dd>{{ money(costs.savings) }} 元</dd></div>
           </dl>
           <div class="microgrid-table-scroll" role="region" :aria-label="tab === 'returns' ? '收益报表明细' : '微网电量明细'" tabindex="0">
             <table class="microgrid-table mg-wide">
@@ -318,7 +318,7 @@ function exportReport() {
               </tr></tbody>
             </table>
           </div>
-          <p v-if="tab === 'returns'" class="microgrid-chart-meta">示例电价 · 购电 0.36 / 0.74 / 1.16 元/kWh · 上网 0.32 元/kWh</p>
+          <p v-if="tab === 'returns'" class="microgrid-chart-meta">参考电价 · 购电 0.36 / 0.74 / 1.16 元/kWh · 上网 0.32 元/kWh</p>
         </template>
       </template>
     </section>

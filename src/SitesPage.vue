@@ -52,7 +52,7 @@ const active = computed(() => requestedSite.value === null ? projectSites.value[
 const liveSite = computed(() => active.value?.id === (demo.value ? parkSite : currentStation))
 const project = computed(() => directory.value.projects.find(row => row.id === active.value?.projectId))
 const noSiteReason = computed(() => {
-  if (scope.value?.length === 0) return preview.value ? '该演示账号没有可访问的站点。' : '本站尚未分配给当前账号。请联系本站管理员。'
+  if (scope.value?.length === 0) return preview.value ? '该本机账号没有可访问的站点。' : '本站尚未分配给当前账号。请联系本站管理员。'
   if (syncDirectory.value && state.value === 'loading') return '正在查找可访问的站点。'
   if (syncDirectory.value && state.value === 'unavailable' && (scope.value === null || requestedSite.value === null || scope.value.includes(requestedSite.value))) {
     return '暂时无法读取该站点档案，请重新连接后重试。'
@@ -143,7 +143,7 @@ async function inspect(id: string) {
       <h1 id="sites-title">站点总览</h1>
       <div v-if="demo" class="inventory-sync">
         <span class="inventory-preview-label">
-          {{ preview ? '演示账号预览' : '本机演示' }}
+          {{ preview ? '账号权限预览' : '本机档案' }}
           <span v-if="previewAccount" class="inventory-preview-name" :title="previewAccount.username">{{ previewAccount.name }}</span>
         </span>
         <span v-if="syncDirectory" role="status">{{ state === 'ready' ? '主平台档案已同步' : state === 'loading' ? '正在读取主平台档案' : '主平台档案暂不可用' }}</span>
@@ -151,7 +151,7 @@ async function inspect(id: string) {
         <button v-if="syncDirectory && state === 'unavailable'" type="button" class="button outline" @click="retry">重新连接</button>
       </div>
     </header>
-    <iframe v-if="syncDirectory" :key="bridgeKey" ref="frame" hidden tabindex="-1" aria-hidden="true" title="本机演示站点同步"
+    <iframe v-if="syncDirectory" :key="bridgeKey" ref="frame" hidden tabindex="-1" aria-hidden="true" title="站点档案同步"
       :src="inventoryBridgeUrl" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" @load="request" />
 
     <div class="inventory-layout">
@@ -190,7 +190,7 @@ async function inspect(id: string) {
             <span class="inventory-status" :data-status="siteStatus.kind">{{ siteStatus.text }}</span>
           </header>
           <div class="inventory-summary"><span>区域 <b>{{ active.areas.length }}</b></span><span>设备与网关 <b>{{ rows.length }}</b></span><span>在线 <b>{{ online }}</b></span><span>待接入 <b>{{ pending }}</b></span></div>
-          <p class="inventory-boundary">{{ liveSite ? (demo ? '本机仿真测点' : '本机采集服务') : '设备已建档 · 采集待接入' }}</p>
+          <p class="inventory-boundary">{{ liveSite ? (demo ? '网关生成测点' : '本机采集服务') : '设备已建档 · 采集待接入' }}</p>
           <AssetSiteWeather v-if="!preview" :site-id="active.id" :demo="demo" />
         </section>
 

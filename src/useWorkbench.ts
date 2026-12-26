@@ -414,7 +414,7 @@ export function useWorkbench() {
     await draftRequest
     if (token !== routeToken || !draftLoaded.value) return
     const changed = apply(sample, [])
-    notify(changed ? '示例已载入编辑区，可撤销。请手动保存或发布。' : '当前编辑区已使用此示例。')
+    notify(changed ? '模板已载入编辑区，可撤销。请手动保存或发布。' : '当前编辑区已使用此模板。')
   }
 
   function beforeUnload(event: BeforeUnloadEvent) {

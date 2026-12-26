@@ -36,7 +36,7 @@ const values = computed(() => {
     { label: '上网比例', value: data.exportShare, unit: '%' },
     ...(!props.inverterId ? [{ label: '直接供负荷占比', value: data.directCoverage, unit: '%' }] : []),
     { label: '水平累计辐照量', value: data.horizontalIrradiation, unit: 'kWh/m²' }, { label: '阵面累计辐照量', value: data.irradiation, unit: 'kWh/m²' },
-    { label: '仿真性能比', value: data.performanceRatio, unit: '%' }, { label: '出力时长', value: data.productionHours, unit: 'h' },
+    { label: '估算性能比', value: data.performanceRatio, unit: '%' }, { label: '出力时长', value: data.productionHours, unit: 'h' },
   ]
 })
 const signedPercent = (value: number | null) => value === null ? '—' : `${value > 0 ? '+' : ''}${solarValue(value, '%')}`
@@ -45,7 +45,7 @@ const range = (window: Span) => `${siteDateTime(window.start)} – ${siteDateTim
 function exportPerformance() {
   if (!performance.value) return
   const row = (section: string, window: Span, metric: string, value: number | string | null, unit = '', scope = selectedScope.value) =>
-    [section, props.siteName, scope, '历史仿真', siteDateTime(window.start), siteDateTime(window.end), metric,
+    [section, props.siteName, scope, '历史测算', siteDateTime(window.start), siteDateTime(window.end), metric,
       typeof value === 'number' ? Number(value.toFixed(3)) : value ?? '', unit]
   downloadReportCsv([
     ['类别', '站点', '设备范围', '数据来源', '起始时间（北京时间）', '截止时间（北京时间）', '指标', '数值', '单位'],
@@ -66,7 +66,7 @@ function exportPerformance() {
   <div v-if="performance" class="solar-analysis-extra solar-performance-layout">
     <section class="solar-surface solar-extra-section" aria-labelledby="solar-performance-title">
       <header class="solar-card-head"><div class="solar-extra-meta"><h2 id="solar-performance-title">发电绩效</h2>
-        <span>{{ selectedScope }} · 历史仿真 · {{ range(window) }}（北京时间）</span></div>
+        <span>{{ selectedScope }} · 历史测算 · {{ range(window) }}（北京时间）</span></div>
         <button type="button" class="button outline" @click="exportPerformance"><Download :size="15" aria-hidden="true" />导出绩效 CSV</button>
       </header>
       <dl class="solar-field-table solar-performance-values">
@@ -89,11 +89,11 @@ function exportPerformance() {
         <span style="--solar-series-color: var(--theme-chart-3)"><i class="dashed"></i>上期等时段</span>
       </div>
       <CompareChart :series="chart" :hours="compareHours" :window="match.current" :sample-interval="interval" :time-zone="solarTimezone"
-        label="历史仿真发电量对比" unit="kWh" empty="当前窗口没有可比较的发电量" zero-floor />
+        label="历史测算发电量对比" unit="kWh" empty="当前窗口没有可比较的发电量" zero-floor />
     </section>
 
     <section v-if="inverterRows.length" class="solar-surface solar-extra-section solar-extra-full" aria-labelledby="solar-inverter-comparison">
-      <header class="solar-card-head"><div class="solar-extra-meta"><h2 id="solar-inverter-comparison">逆变器发电对比</h2><span>历史仿真 · 交流功率按额定容量分配</span></div></header>
+      <header class="solar-card-head"><div class="solar-extra-meta"><h2 id="solar-inverter-comparison">逆变器发电对比</h2><span>历史测算 · 交流功率按额定容量分配</span></div></header>
       <div class="solar-table-scroll solar-extra-table" role="region" aria-label="逆变器发电对比表" tabindex="0">
         <table class="solar-table"><thead><tr><th scope="col">逆变器</th><th scope="col">直流装机 (kWp)</th><th scope="col">发电量 (kWh)</th>
           <th scope="col">单位装机 (kWh/kWp)</th><th scope="col">峰值功率 (kW)</th><th scope="col">峰值利用率</th></tr></thead>

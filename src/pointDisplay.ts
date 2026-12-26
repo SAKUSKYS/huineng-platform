@@ -33,5 +33,5 @@ export function highlightName(point: Point) {
 }
 
 export function historyLabel(source?: string) {
-  return source === 'simulation' ? '仿真历史' : source === 'ingest' ? '设备上报历史' : '站点历史'
+  return source === 'simulation' ? '网关历史' : source === 'ingest' ? '设备上报历史' : '站点历史'
 }

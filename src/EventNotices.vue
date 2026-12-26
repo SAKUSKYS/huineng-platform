@@ -40,7 +40,7 @@ function appearance(notice: EventNotice) {
     case 'recovery': return { icon: CircleCheck, tone: 'success', label: '告警恢复' }
     case 'communication-restored': return { icon: CircleCheck, tone: 'success', label: '通信恢复' }
     case 'communication-lost': return { icon: WifiOff, tone: 'alarm', label: `${alarmLevelNames[notice.level]} · 通信故障` }
-    case 'automation': return { icon: Zap, tone: 'alarm', label: `联动模拟 · ${alarmLevelNames[notice.level]}` }
+    case 'automation': return { icon: Zap, tone: 'alarm', label: `本机联动 · ${alarmLevelNames[notice.level]}` }
     default: return {
       icon: notice.level === 3 ? CircleAlert : notice.level === 2 ? TriangleAlert : Bell,
       tone: 'alarm',

@@ -36,7 +36,7 @@ const pointName = computed(() => selectedPoint.value?.name ?? (pointId.value ===
 const deviceName = computed(() => selectedPoint.value?.device ?? (pointId.value === primaryPower ? primaryDeviceName : '测点'))
 const url = computed(() => trendUrl(pointId.value, hours.value, Number(query.value.get('end')), query.value.get('resolution') === '5m'))
 const { data, pending, error, updatedAt, refresh } = useMonitoringFeed<HistoryFeed>(url)
-const loadingMessage = computed(() => pending.value && !data.value ? (isEnergyProject ? '正在读取历史数据' : '正在读取仿真历史') : undefined)
+const loadingMessage = computed(() => pending.value && !data.value ? '正在读取历史数据' : undefined)
 const directoryMessage = computed(() => {
   if (props.points.length) return '没有匹配的测点'
   if (props.telemetryError) return '测点目录加载失败'

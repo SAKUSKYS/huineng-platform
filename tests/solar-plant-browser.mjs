@@ -89,7 +89,7 @@ try {
   }
   await page.goto(url+'/#/solar-monitoring')
   await main.getByText('86',{exact:true}).first().waitFor().catch(async error=>{console.error(await page.locator('body').innerText());throw error})
-  assert.doesNotMatch(await main.innerText(),/配电|储能|园区示例站/)
+  assert.doesNotMatch(await main.innerText(),/配电|储能|园区配电站/)
   await screenshot('solar-plant')
   assert.doesNotMatch(page.url(),/pvArea|pvDays|pvChart/)
   await button('逆变器').click()

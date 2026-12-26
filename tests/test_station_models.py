@@ -9,12 +9,13 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from gateway.model import sampled_values
 from gateway.protocol import encode, now_ms
 from gateway.server import GatewayServer
 from server import HOST, Handler, HuinengServer, POINT_TABLE, STATION_CONTROL
+from operation_security import SECURITY, masked_phone
 
 
 ROLE = {"X-Role": "operator"}
@@ -100,9 +101,72 @@ class StationDemoHTTP(unittest.TestCase):
         self.call("/api/accounts", data, headers=admin, expect=201)
         headers = {}
         self.call("/api/session/login", login, headers={}, capture=headers)
-        self.call("/api/session/password", dict(currentPassword=login["password"], newPassword=token_hex(16)),
+        self.login_password = token_hex(16)
+        self.call("/api/session/password", dict(currentPassword=login["password"], newPassword=self.login_password),
                   headers=headers, capture=headers)
         return headers
+
+    def test_sms_verification_is_bound_to_the_session_and_single_command(self):
+        self.pair()
+        admin = self.admin()
+        user = self.operator(admin, ["devices.control"])
+        self.assertEqual(masked_phone("+1234567"), "****4567")
+        security = self.site.operation_security
+        security.relay = Mock(ready=False)
+        password = token_hex(16)
+
+        def update(action, status=200, **extra):
+            return self.call(SECURITY, dict(action=action, **extra), headers=user, expect=status)
+
+        update("sync", 403)
+        update("password", newPassword=password, currentPassword=self.login_password)
+        binding = dict(password=password, phone="13900000000")
+        update("bindSend", 409, **binding)
+        security.relay.send.assert_not_called()
+        security.relay.ready = True
+        challenge = update("bindSend", **binding)
+        code = security.relay.send.call_args.args[2]["code"]
+        self.assertNotIn(code, json.dumps(challenge))
+        update("bindSend", 429, **binding)
+        proof = dict(code=code, challengeId=challenge["challengeId"])
+        self.assertEqual(update("bind", **proof)["phone"], "139****0000")
+        update("bind", 403, **proof)
+        update("method", password=password, method="sms")
+        update("method", 400, password=password, method="password")
+        data = dict(requestId=token_hex(16), pointId="out1.s", expected=1, target=0, reason="设备检修")
+        def request_code():
+            security.sent.clear()
+            issued = update("controlSend", **data)
+            return dict(challengeId=issued["challengeId"], method="sms",
+                        code=security.relay.send.call_args.args[2]["code"])
+
+        def submit(verification, status, **overrides):
+            points = self.call(STATION_CONTROL, headers=user)["points"]
+            point = next(p for p in points if p["pointId"] == data["pointId"])
+            command = dict(data, verification=verification, sampleTime=point["sampleTime"], **overrides)
+            return self.call(STATION_CONTROL, command, headers=user, expect=status)
+
+        submit(dict(method="password", password=password), 403)
+        proof = request_code()
+        submit(proof, 403, reason="不同原因")
+        submit(proof, 403)
+        proof = request_code()
+        security.challenges[proof["challengeId"]]["expires"] = 0
+        submit(proof, 403)
+        proof = request_code()
+        wrong = dict(proof, code="000000" if proof["code"] != "000000" else "111111")
+        for _ in range(5):
+            submit(wrong, 403)
+        submit(proof, 403)
+        self.assertEqual(self.call(STATION_CONTROL, headers=user)["records"], [])
+        proof = request_code()
+        security.challenges[proof["challengeId"]]["session"] = "other-session"
+        submit(proof, 403)
+        proof = request_code()
+        record = submit(proof, 200)["record"]
+        self.assertNotIn("verification", record)
+        self.assertNotIn(proof["challengeId"], json.dumps(record))
+        submit(proof, 403)
 
     def test_point_table_ack_new_live_frame_rollback_and_idempotence(self):
         self.pair()
@@ -112,7 +176,7 @@ class StationDemoHTTP(unittest.TestCase):
         first = self.call(body=command)
         self.assertEqual(first["models"], initial["models"])
         self.assertEqual(first["entries"], [ENTRY])
-        self.assertEqual(first["history"][0]["actor"], "演示运维")
+        self.assertEqual(first["history"][0]["actor"], "本站运维")
         self.assertEqual(self.call(body=command), first)
         self.call(body=dict(command, note="不同变更"), expect=409)
         self.call(body=publish(), expect=409)
@@ -198,6 +262,7 @@ class StationDemoHTTP(unittest.TestCase):
         self.assertEqual(saved["history"][0]["actor"], "chief")
         regular = self.operator(admin, [])
         authorized = self.operator(admin, ["devices.control"])
+        initial = self.login_password
         hidden = self.operator(admin, ["devices.control"], scope=[])
         for headers in (regular, authorized, hidden):
             self.call(headers={**ROLE, **headers}, expect=403)
@@ -212,7 +277,20 @@ class StationDemoHTTP(unittest.TestCase):
         point = next(p for p in controls["points"] if p["pointId"] == "out1.s")
         command = dict(requestId=token_hex(16), pointId="out1.s", expected=1, target=0,
                        reason="测试分闸", sampleTime=point["sampleTime"])
+        self.call(STATION_CONTROL, command, headers=authorized, expect=409)
+        password = token_hex(16)
+        setup = dict(action="password",currentPassword=initial,newPassword=password)
+        self.call(SECURITY, setup, headers=regular,expect=403)
+        self.call(SECURITY, dict(setup,currentPassword="incorrect"), headers=authorized,expect=403)
+        self.call(SECURITY, dict(setup,newPassword=initial), headers=authorized,expect=400)
+        self.assertTrue(self.call(SECURITY,setup,headers=authorized)["passwordSet"])
+        self.call(STATION_CONTROL, command, headers=authorized, expect=403)
+        self.call(STATION_CONTROL,dict(command,verification=dict(method="password",password=initial)),
+                  headers=authorized,expect=403)
+        self.assertEqual(self.call(STATION_CONTROL,headers=authorized)["records"],[])
+        command["verification"] = dict(method="password",password=password)
         receipt = self.call(STATION_CONTROL, command, headers=authorized)["record"]
+        self.assertNotIn("verification", receipt)
         self.assertEqual(receipt["status"], "awaiting", receipt)
         self.assertIsNone(receipt["readAt"])
         deadline = time.monotonic() + 5

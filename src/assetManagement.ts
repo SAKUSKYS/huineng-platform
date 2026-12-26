@@ -49,7 +49,7 @@ const referenceTime = new Date().toISOString()
 const chargingSample: Asset = {
   id: 'demo-asset-ev01', code: 'PARK-EV-001', name: '园区停车场充电桩', category: '充电设施', siteId: 'LOCAL-PARK-01',
   areaId: null, deviceId: null, owner: '园区能源组', commissionedOn: null, warrantyUntil: null,
-  status: 'active', notes: '演示充电档案，未关联采集设备。', revision: 1, updatedAt: referenceTime,
+  status: 'active', notes: '充电设施尚未关联采集设备。', revision: 1, updatedAt: referenceTime,
 }
 
 function samples(): LocalDirectory {
@@ -70,10 +70,10 @@ function samples(): LocalDirectory {
         status: 'spare', notes: '实物已入库，未关联监测设备。', revision: 1, updatedAt: referenceTime },
       { id: 'demo-asset-pv01', code: 'PARK-PV-001', name: '园区屋顶光伏阵列', category: '光伏组件', siteId: 'LOCAL-PARK-01',
         areaId: null, deviceId: null, owner: '园区能源组', commissionedOn: null, warrantyUntil: null,
-        status: 'active', notes: '演示光伏档案，未关联采集设备。', revision: 1, updatedAt: referenceTime },
+        status: 'active', notes: '光伏阵列尚未关联采集设备。', revision: 1, updatedAt: referenceTime },
       { id: 'demo-asset-bess01', code: 'PARK-BESS-001', name: '园区储能电池柜', category: '储能电池', siteId: 'LOCAL-PARK-01',
         areaId: null, deviceId: null, owner: '园区能源组', commissionedOn: null, warrantyUntil: null,
-        status: 'spare', notes: '演示储能档案，未关联采集设备。', revision: 1, updatedAt: referenceTime },
+        status: 'spare', notes: '储能设备尚未关联采集设备。', revision: 1, updatedAt: referenceTime },
       chargingSample,
     ],
     positions: [
@@ -112,7 +112,7 @@ export function demoAssetDirectory(): LocalDirectory {
 
 function storeDemo(directory: LocalDirectory) {
   try { localStorage.setItem(localKey, JSON.stringify(directory)) }
-  catch { throw new Error('浏览器无法保存演示资产。') }
+  catch { throw new Error('浏览器无法保存本机资产。') }
   revision.value++
 }
 
@@ -120,7 +120,7 @@ export function demoAssetAuditRows() { return demoAssetDirectory().events }
 
 function recordAudit(directory: LocalDirectory, action: string, targetId: string, targetLabel: string, detail: string) {
   directory.events = [{ id: (directory.events[0]?.id ?? 0) + 1, type: 'operation', action, result: 'success',
-    occurredAt: new Date().toISOString(), actorId: null, actorUsername: '演示管理员', targetId, targetLabel, detail,
+    occurredAt: new Date().toISOString(), actorId: null, actorUsername: '本机管理员', targetId, targetLabel, detail,
   }, ...directory.events.slice(0, 299)]
 }
 

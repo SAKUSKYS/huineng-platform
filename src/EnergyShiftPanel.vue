@@ -20,7 +20,7 @@ const circuits = computed(() => circuitList(props.points).filter(circuit => prop
 const selected = computed(() => circuits.value.find(item => item.id === query.value.get('point')) ?? circuits.value[0])
 const { snapshot, pending, failures, stale, refresh } = useEnergyHistory(computed(() => selected.value ? [selected.value] : []), ref<168>(168), '5m')
 const feed = computed(() => snapshot.value?.reads.get(selected.value?.id ?? ''))
-const source = computed(() => feed.value?.source === 'simulation' ? '仿真历史' : feed.value?.source === 'ingest' ? '采集历史' : '回路历史')
+const source = computed(() => feed.value?.source === 'simulation' ? '网关历史' : feed.value?.source === 'ingest' ? '采集历史' : '回路历史')
 const status = computed(() => {
   if (!selected.value) return props.telemetryError ? '回路目录读取失败' : props.timestamp ? '暂无用电回路' : '正在读取回路目录'
   if (pending.value) return '正在读取历史数据'

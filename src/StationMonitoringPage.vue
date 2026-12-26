@@ -234,13 +234,13 @@ function viewTrend(event: MonitoringEvent) {
           <option v-if="!activeSite" value="">选择站房</option>
           <option v-for="site in stations" :key="site.id" :value="site.id">{{ site.name }}</option>
         </select></label>
-        <label v-if="demo"><span>仿真场景</span><select :value="scenario" aria-label="仿真场景"
+        <label v-if="demo"><span>运行工况</span><select :value="scenario" aria-label="运行工况"
           @change="showEvent = undefined; updateRouteQuery({ scenario: ($event.target as HTMLSelectElement).value, at: null })">
           <option v-for="(name, id) in monitoringScenarios" :key="id" :value="id">{{ name }}</option>
         </select></label>
-        <span v-if="demo && activeSite" class="station-monitor-source">{{ delivery ? '离线样例' : '仿真数据' }}</span>
+        <span v-if="demo && activeSite" class="station-monitor-source">离线回放</span>
         <button v-if="delivery && directory.demo.value" class="button outline" type="button" @click="changeSource">
-          {{ demo ? '返回站点数据' : '查看离线样例' }}
+          {{ demo ? '返回站点数据' : '查看离线回放' }}
         </button>
       </div>
     </header>
@@ -255,13 +255,13 @@ function viewTrend(event: MonitoringEvent) {
         <span>{{ activeSite.room }}</span>
         <label>北京时间 <input type="datetime-local" aria-label="监测时刻（北京时间）" :value="opsLocalDateTime(at)"
           :min="opsLocalDateTime(anchor - 24 * HOUR)" :max="opsLocalDateTime(anchor)" :step="monitoringStep / 1000" @change="setTime" /></label>
-        <button v-if="at !== anchor" type="button" class="button outline" @click="updateRouteQuery({ at: null })"><RotateCcw :size="14" aria-hidden="true" />回到样例时刻</button>
+        <button v-if="at !== anchor" type="button" class="button outline" @click="updateRouteQuery({ at: null })"><RotateCcw :size="14" aria-hidden="true" />回到回放起点</button>
       </div>
 
       <template v-if="delivery && !demo && tab === 'equipment'">
         <div class="station-monitor-toolbar">
           <strong>1 号进线</strong>
-          <span>{{ delivery.mode === 'simulation' ? '网关仿真推送' : '设备上报' }}</span>
+          <span>{{ delivery.mode === 'simulation' ? '网关生成' : '设备上报' }}</span>
           <span v-if="!delivery.sentAt">等待网关上报</span>
           <span v-else-if="!delivery.connected || received?.scenario === 'offline'">采集中断，暂无有效读数</span>
           <span v-else>上报于 {{ siteDateTime(delivery.sentAt) }}</span>
@@ -275,7 +275,7 @@ function viewTrend(event: MonitoringEvent) {
       <section v-if="gateway && tab === 'safety' && gatewayDevices.length" class="business-surface station-monitor-panel">
         <header class="station-monitor-panel-head">
           <h2>测温与电能质量</h2>
-          <span class="station-monitor-source">{{ delivery?.mode === 'simulation' ? '网关仿真推送' : '设备上报' }}</span>
+          <span class="station-monitor-source">{{ delivery?.mode === 'simulation' ? '网关生成' : '设备上报' }}</span>
         </header>
         <div class="station-monitor-table-scroll" role="region" aria-label="电气安全读数" tabindex="0">
           <table class="station-monitor-table station-gateway-table">
@@ -297,7 +297,7 @@ function viewTrend(event: MonitoringEvent) {
         :frame="received" :delivery="delivery" />
       <section v-else-if="gateway && tab === 'events'" class="business-surface station-monitor-panel">
         <header class="station-monitor-panel-head">
-          <h2>{{ delivery?.mode === 'simulation' ? '网关仿真告警' : '配电告警' }}</h2>
+          <h2>{{ delivery?.mode === 'simulation' ? '网关告警' : '配电告警' }}</h2>
           <select v-if="canOpen('alarms')" v-model="alarmFilter" aria-label="告警状态">
             <option value="">全部状态</option>
             <option v-for="(label, state) in alarmStateNames" :key="state" :value="state">{{ label }}</option>
@@ -388,7 +388,7 @@ function viewTrend(event: MonitoringEvent) {
 
       <section v-else-if="demo" class="business-surface station-monitor-panel" aria-labelledby="station-monitor-event-list">
         <header class="station-monitor-panel-head">
-          <div class="station-monitor-device-heading"><h2 id="station-monitor-event-list">仿真异常记录</h2><span>{{ activeIncidents.length }} 项在报</span></div>
+          <div class="station-monitor-device-heading"><h2 id="station-monitor-event-list">异常记录</h2><span>{{ activeIncidents.length }} 项在报</span></div>
           <select :value="severity" aria-label="异常级别筛选"
             @change="updateRouteQuery({ severity: ($event.target as HTMLSelectElement).value || null })">
             <option value="">全部级别</option><option v-for="(name, id) in monitorEventLevels" :key="id" :value="id">{{ name }}</option>
@@ -434,7 +434,7 @@ function viewTrend(event: MonitoringEvent) {
       </section>
     </template>
 
-    <OpsDialog v-if="activeEvent && eventDevice" title="仿真异常详情" :subtitle="activeEvent.title" @close="showEvent = undefined">
+    <OpsDialog v-if="activeEvent && eventDevice" title="异常详情" :subtitle="activeEvent.title" @close="showEvent = undefined">
       <dl class="ops-grid">
         <div><dt>设备</dt><dd>{{ eventDevice.name }}</dd></div>
         <div><dt>监测点</dt><dd>{{ eventMetric?.label ?? '—' }}</dd></div>
@@ -442,7 +442,7 @@ function viewTrend(event: MonitoringEvent) {
         <div><dt>恢复时间</dt><dd>{{ closedEvent(activeEvent) ? siteDateTime(activeEvent.end!) : '未恢复' }}</dd></div>
         <div><dt>触发读数</dt><dd>{{ eventMetric ? monitoringValue(activeEvent.value ?? null, eventMetric) : '—' }}
           <small v-if="eventMetric?.unit && activeEvent.value !== undefined">{{ eventMetric.unit }}</small></dd></div>
-        <div><dt>数据来源</dt><dd>站房仿真</dd></div>
+        <div><dt>数据来源</dt><dd>站房工况回放</dd></div>
       </dl>
       <div class="ops-form-actions"><button type="button" class="ops-button ops-primary" @click="viewTrend(activeEvent)">查看设备趋势</button></div>
     </OpsDialog>

@@ -23,7 +23,7 @@ const records = computed(() => site.value && device.value ? linkedAssets(assets.
 
 <template>
   <section v-if="site" class="business-surface device-archive" aria-labelledby="device-archive-title">
-    <iframe v-if="enabled" :key="bridgeKey" ref="frame" hidden tabindex="-1" aria-hidden="true" title="本机演示站点同步"
+    <iframe v-if="enabled" :key="bridgeKey" ref="frame" hidden tabindex="-1" aria-hidden="true" title="站点档案同步"
       :src="inventoryBridgeUrl" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" @load="request" />
     <header>
       <h2 id="device-archive-title">设备档案</h2>

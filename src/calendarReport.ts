@@ -29,7 +29,7 @@ export function calendarFeed(data: unknown, point: string, unit: string, now: nu
   if (end !== undefined && end - rows[0].time === historyLimit && end <= now) now = end
   return {
     now, samples: rows.filter(r => r.time >= now - historyLimit && r.time <= now),
-    source: feed.source === 'ingest' ? '设备上报历史' : feed.source === 'simulation' ? '仿真历史' : '站点历史',
+    source: feed.source === 'ingest' ? '设备上报历史' : feed.source === 'simulation' ? '网关历史' : '站点历史',
   }
 }
 

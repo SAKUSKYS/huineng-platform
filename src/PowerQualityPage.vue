@@ -33,8 +33,8 @@ const mode = computed(() => {
   return received?.value && !delivery.value ? 'replay' : 'site'
 })
 const replay = computed(() => mode.value === 'replay')
-const sourceLabel = computed(() => replay.value ? '样例回放' : !delivery.value ? '站点现有仿真'
-  : delivery.value.mode === 'ingest' ? '设备上报' : '网关仿真推送')
+const sourceLabel = computed(() => replay.value ? '波形回放' : !delivery.value ? '本地数据'
+  : delivery.value.mode === 'ingest' ? '设备上报' : '网关生成')
 const model = computed<PqModel>({
   get: () => powerQualityModels.find(model => model === query.value.get('replayModel')) ?? powerQualityModels[0],
   set: value => updateRouteQuery({ replayModel: value }, { replace: true }),
@@ -54,7 +54,7 @@ const stationStatus = computed(() => {
   if (!hasCurrentStationAccess()) return '站点访问受限'
   if (delivery.value && bound.value) return '1 号进线 · ' + sourceLabel.value
   if (!received?.value && !hasArchiveContext.value) return '当前采集站'
-  return !device.value ? '设备档案' : !bound.value ? '待接入' : stationReading.value.time !== null ? '已关联本机仿真' : '暂无有效采集数据'
+  return !device.value ? '设备档案' : !bound.value ? '待接入' : stationReading.value.time !== null ? '已关联本机采集源' : '暂无有效采集数据'
 })
 const stationReason = computed(() => {
   if (!hasCurrentStationAccess()) return '当前账号没有本站访问权限。'
@@ -151,7 +151,7 @@ const activeEvent = computed(() => powerQualityEvents.find(event => event.id ===
 const filteredActiveEvent = computed(() => activeEvent.value && !visibleEvents.value.includes(activeEvent.value) ? activeEvent.value : undefined)
 const showTrend = computed(() => replay.value || (canReadHistory.value && stationReading.value.time !== null))
 const showWorkspace = computed(() => showTrend.value || canReadHistory.value && Boolean(analysisKind.value))
-const trendEmpty = computed(() => replay.value ? '此时段暂无样例读数。' : '本机采集源暂无该指标的有效历史。')
+const trendEmpty = computed(() => replay.value ? '此时段暂无回放读数。' : '本机采集源暂无该指标的有效历史。')
 const fromSite = computed(() => returnHref(query.value.get('from'), 'sites') ?? routeHref('sites', { site: requested.value.site, device: requested.value.device }))
 
 const siteTime = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -284,8 +284,8 @@ function exportEvents() {
   if (!replay.value || !visibleEvents.value.length) return
   downloadReportCsv([
     ['数据来源', '型号', '开始时间（UTC+8）', '结束时间（UTC+8）', '类型', '相别', '代表读数', '单位', '说明'],
-    ...visibleEvents.value.map(event => ['样例回放', model.value, displayTime(event.time), displayTime(event.endTime), eventKinds[event.kind], event.phase ?? '三相', event.peak, event.unit, event.detail]),
-  ], `电能质量-样例回放-${model.value}-事件.csv`)
+    ...visibleEvents.value.map(event => ['波形回放', model.value, displayTime(event.time), displayTime(event.endTime), eventKinds[event.kind], event.phase ?? '三相', event.peak, event.unit, event.detail]),
+  ], `电能质量-波形回放-${model.value}-事件.csv`)
 }
 </script>
 
@@ -294,14 +294,14 @@ function exportEvents() {
     <header class="pq-heading">
       <h1 id="pq-title">电能质量</h1>
       <div class="pq-source" role="group" aria-label="电能质量数据来源">
-        <button type="button" :aria-pressed="replay" @click="setMode('replay')">样例回放</button>
+        <button type="button" :aria-pressed="replay" @click="setMode('replay')">波形回放</button>
         <button type="button" :aria-pressed="!replay" @click="setMode('site')">站点数据</button>
       </div>
     </header>
     <iframe v-if="bridgeEnabled && hasArchiveContext" :src="inventoryBridgeUrl" ref="frame" hidden tabindex="-1" aria-hidden="true"
-      title="本机演示站点同步" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" @load="request" />
+      title="站点档案同步" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" @load="request" />
     <div v-if="replay" class="business-surface pq-replay">
-      <label class="pq-field"><span>型号</span><select v-model="model" aria-label="样例型号"><option v-for="item in powerQualityModels" :key="item">{{ item }}</option></select></label>
+      <label class="pq-field"><span>型号</span><select v-model="model" aria-label="回放型号"><option v-for="item in powerQualityModels" :key="item">{{ item }}</option></select></label>
       <button type="button" class="pq-control pq-play" :disabled="Boolean(analysisKind)" @click="togglePlayback"><Pause v-if="playing" :size="15" :stroke-width="1.5" aria-hidden="true" /><Play v-else :size="15" :stroke-width="1.5" aria-hidden="true" />{{ playing ? '暂停' : '播放' }}</button>
       <label class="pq-timeline"><span class="sr-only">回放定位</span><input type="range" min="0" :max="powerQualitySampleCount - 1" :value="index"
         :style="{ '--pq-progress': index * 100 / (powerQualitySampleCount - 1) + '%' }"
@@ -350,7 +350,7 @@ function exportEvents() {
       </div>
 
       <div v-if="replay" v-show="activeTab === 'spectrum'" id="pq-panel-spectrum" class="pq-content" role="tabpanel" aria-labelledby="pq-tab-spectrum">
-        <PqSpectrumChart v-if="hasOpenedSpectrum" :snapshot="selectedSnapshot" embedded empty-message="当前样例回放帧没有频谱数据。" />
+        <PqSpectrumChart v-if="hasOpenedSpectrum" :snapshot="selectedSnapshot" embedded empty-message="当前回放帧没有频谱数据。" />
       </div>
 
     <section v-if="replay" v-show="activeTab === 'phase'" id="pq-panel-phase" class="pq-content pq-phase" role="tabpanel" aria-labelledby="pq-tab-phase">
@@ -384,7 +384,7 @@ function exportEvents() {
               <td><SearchHit :text="event.phase ? `${event.phase} 相` : '三相'" :query="eventSearch" /></td><td>{{ display(event.peak) }} {{ event.unit }}</td><td><SearchHit :text="event.detail" :query="eventSearch" /></td>
             </tr></tbody></table>
         </div>
-        <p v-else class="pq-empty" role="status">未找到匹配的样例事件。</p>
+        <p v-else class="pq-empty" role="status">未找到匹配的回放事件。</p>
     </section>
     <div v-if="analysisKind" :id="'pq-panel-' + analysisKind" class="pq-content" role="tabpanel" :aria-labelledby="'pq-tab-' + analysisKind">
       <PqAdvancedAnalysis :kind="analysisKind" :replay="replay" :push="!replay && Boolean(delivery)" :frame-index="index" :source="sourceLabel"

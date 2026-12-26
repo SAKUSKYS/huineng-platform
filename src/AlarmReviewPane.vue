@@ -90,7 +90,7 @@ watch([() => props.mode, eventTime, () => point.value?.id, hours, analogAccess, 
     if (payload.point !== pointId || payload.unit !== chosen.unit || !Array.isArray(payload.samples)) throw new Error()
     const read = replaySamples(payload.samples, range, width, payload)
     history.value = read
-    historySource.value = payload.source === 'simulation' ? '仿真历史' : payload.source ? '站点历史' : '来源未标注'
+    historySource.value = payload.source === 'simulation' ? '网关历史' : payload.source ? '站点历史' : '来源未标注'
     historyState.value = read.valid ? 'ready' : 'empty'
   } catch {
     if (!controller.signal.aborted) historyState.value = 'unavailable'

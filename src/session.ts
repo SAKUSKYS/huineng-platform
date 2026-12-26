@@ -14,6 +14,12 @@ export type Session = {
   csrfToken?: string
 }
 
+// The original site administrator may still use the old seeded display name.
+// Keep the saved profile, login name and audit identity intact.
+export function accountDisplayName(user: Pick<SessionUser, 'name' | 'username' | 'administrator'>): string {
+  return user.administrator && user.username === 'admin' && user.name === '演示账号' ? '站点管理员' : user.name
+}
+
 export const session = shallowRef<Session>()
 export const sessionError = shallowRef('')
 let refresh: Promise<void> | undefined

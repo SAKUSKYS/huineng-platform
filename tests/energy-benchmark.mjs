@@ -57,13 +57,13 @@ async function capture(page, file) { if (screenshots) await page.screenshot({ pa
 try {
   const { page, queries } = await visit()
   await page.getByRole('heading', exact('用能分析')).waitFor()
-  await main(page).getByText('电耗 · 仿真历史', exact('电耗 · 仿真历史')).first().waitFor()
+  await main(page).getByText('电耗 · 网关历史', exact('电耗 · 网关历史')).first().waitFor()
   assert.deepEqual(queries.map(row => row.point).sort(), ['out1.p', 'out2.p'])
   const rows = page.getByRole('region', exact('同日产品对标表')).locator('tbody tr')
   const units = rows.filter({ hasText: '结构件' })
   const packs = rows.filter({ hasText: '装配组件' })
   assert.match(await units.innerText(), /600.*kWh\/件/s)
-  assert.match(await units.innerText(), /产值 · 仿真产量/)
+  assert.match(await units.innerText(), /产值 · 预设产量/)
   assert.match(await packs.innerText(), /电耗覆盖不足/)
   await page.locator('.energy-benchmark .comparison-plot').waitFor()
   const dates = await page.locator('.energy-benchmark .comparison-canvas text').allTextContents()
@@ -106,7 +106,7 @@ try {
   const csv = await readFile(await (await captureCsv).path(), 'utf8')
   assert.match(csv, /用电量\(kWh\).*万元产值电耗/s)
   assert.match(csv, /零产量及零产值/)
-  assert.match(csv, /仿真历史/)
+  assert.match(csv, /网关历史/)
 
   const beforeSwitch = queries.length
   await chooseField(main(page), '站点', 'LOCAL-PARK-02')

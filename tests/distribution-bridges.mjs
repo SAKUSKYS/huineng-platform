@@ -11,7 +11,7 @@ const sites = [
 ].map(([tenant, port, site, project, brand]) => ({
   tenant, site, project, brand, url: 'http://127.0.0.1:' + port + '/', subject: '隔离验收工单 ' + tenant,
 }))
-const form = 'iframe[title="汇能服务工单演示"]'
+const form = 'iframe[title="汇能服务工单"]'
 const analytics = '[data-authorization-module="analytics"] .authorization-module-grant'
 const browser = await chromium.launch({ channel: 'msedge' })
 try {

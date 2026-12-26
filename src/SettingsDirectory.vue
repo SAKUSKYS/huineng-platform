@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import SearchHit from './SearchHit.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Activity, BatteryCharging, Bell, Braces, Building2, ClipboardCheck, FileText, KeyRound, List, Monitor, Palette, Radio, Router, ScanLine, Search, Send, Server, Sun, X, Zap } from 'lucide-vue-next'
+import { Activity, BatteryCharging, Bell, Braces, Building2, ClipboardCheck, FileText, KeyRound, List, Monitor, Palette, Radio, Router, ScanLine, Search, Send, Server, ShieldCheck, Sun, X, Zap } from 'lucide-vue-next'
 import { followLink } from './navigation'
 type Link = { id: string; label: string; href: string }
 const props = defineProps<{ links: Link[]; active: string }>()
 const directory: Record<string,[string, typeof Palette, string]> = {
   appearance: ['个人偏好', Palette, '外观 界面风格 主题 工业风 工业UI industrial 直角 圆角 无框 毛玻璃 颜色 动效 深色 浅色 启动 首页'],
   menu: ['个人偏好', List, '菜单 显示 隐藏 目录 导航'],
+  'operation-security': ['个人偏好', ShieldCheck, '操作 二次验证 密码 短信 手机号 模板 同步 分合闸 开关'],
   patrol: ['监测业务', Monitor, '企业 总览 巡视 轮播 子站 刷新 趋势 异常 跟踪'],
   monitoring: ['监测业务', Activity, '实时 测点 置顶 排序 设备 目录 关注 异常 优先 越限 失效'],
   distribution: ['监测业务', Zap, '配电 回路 进出线 高压 低压 分时 电费 负荷 用能 总览 曲线 时长'],
@@ -18,12 +19,12 @@ const directory: Record<string,[string, typeof Palette, string]> = {
   'station-notifications': ['告警与报表', Radio, '站点 通道 告警 策略 下发 级别 批量 恢复'],
   reports: ['告警与报表', FileText, '报表 日报 定时 计划 归档 签名 打印 抬头 PDF'],
   runtime: ['站点维护', Server, '后台 服务 数据库 SQLite API 监控 连接 网关 采集 健康 诊断 日志 记录 历史 异常 恢复'],
-  edge: ['站点维护', Router, '网关 仿真 模拟 断网 离线 缓存 队列 补传 上报 恢复 联网 逐点 核对 签收 读数 实写 重复 过期 缺口'],
-  'point-table': ['站点维护', List, '模型 点表 版本 仿真 发布 回退 偏移 倍率 测点 校准'],
+  edge: ['站点维护', Router, '网关 断网 离线 缓存 队列 补传 上报 恢复 联网 逐点 核对 签收 读数 实写 重复 过期 缺口'],
+  'point-table': ['站点维护', List, '模型 点表 版本 发布 回退 偏移 倍率 测点 校准'],
   api: ['站点维护', Braces, 'API 接口 调用 试调 调试 请求 响应 参数 查询 GET JSON'],
   station: ['站点维护', Building2, '站点 档案 网关 设备 位置 地图 采集 接入'],
   commissioning: ['站点维护', ScanLine, '接入 调试 网关 协议 测点 数据 诊断'],
-  checks: ['站点维护', ClipboardCheck, '配置 检查 测试 验收 质量'],
+  checks: ['站点维护', ClipboardCheck, '配置 检查 验收 质量'],
   security: ['站点维护', KeyRound, '账号 安全 个人 修改密码'],
 }
 const search = ref('')

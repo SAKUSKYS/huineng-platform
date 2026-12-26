@@ -43,7 +43,7 @@ const devices = computed(() => {
   return { ...counts, rate: counts.total ? pct(counts.online / counts.total) : '—' }
 })
 const pdfReport = computed<PdfReport>(() => ({
-  title: '企业运行日报', subtitle: '北京时间 ' + last.value + (available.value.some(s => s.source === 'simulation') ? '  ·  网关仿真' : ''),
+  title: '企业运行日报', subtitle: '北京时间 ' + last.value + (available.value.some(s => s.source === 'simulation') ? '  ·  网关生成' : ''),
   metrics: [{ label: '子站在线', value: available.value.length + ' / ' + sites.value.length }, { label: '设备在线率', value: devices.value.rate },
     { label: '异常与未恢复告警', value: String(events.value.length) }],
   columns: ['项目', '采集状态', '功率 (kW)', '今日 (kWh)', '昨日同期 (kWh)', '变化', '今日覆盖', '未恢复'],
@@ -144,7 +144,7 @@ onUnmounted(() => {
   <main class="business-page enterprise-overview">
     <header class="enterprise-heading">
       <div><h1>{{ analysis ? '多站分析' : '企业总览' }}</h1><span v-if="snapshot && sites.length" class="site-state" :class="{ abnormal: available.length < sites.length }">{{ available.length }} / {{ sites.length }} 站在线</span>
-        <span v-if="available.some(s => s.source === 'simulation')">网关仿真</span></div>
+        <span v-if="available.some(s => s.source === 'simulation')">网关生成</span></div>
       <div>
         <span v-if="snapshot">{{ last }} 更新</span>
         <a v-if="canAnalyze" class="button" :href="analysis ? '#/project-hub' : '#/project-hub?view=analysis'">

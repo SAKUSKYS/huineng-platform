@@ -52,7 +52,7 @@ async function testDemoAccounts(page, { navigate, screenshot }) {
   await page.goto(customer + '/#/overview')
   await navigate(page, '账号管理', '系统管理')
   await heading(page, '账号管理').waitFor()
-  await page.getByText('演示模式', { exact: true }).waitFor()
+  await page.getByText('本机账号', { exact: true }).waitFor()
   const initialTitle = await heading(page, '账号管理').boundingBox()
   const viewer = page.locator('[data-customer-account="demo.viewer"]')
   await viewer.waitFor()
@@ -84,7 +84,7 @@ async function testDemoAccounts(page, { navigate, screenshot }) {
   await chooseField(edit, '部门', demoOrg.id)
   await chooseField(edit, '岗位', demoOrg.positionId)
   await chooseField(edit, '权限组', { label: groupName })
-  const currentSite = edit.getByRole('checkbox', { name: '园区示例站', exact: true })
+  const currentSite = edit.getByRole('checkbox', { name: '园区配电站', exact: true })
   const third = edit.getByRole('checkbox', { name: '东区新增站', exact: true })
   await third.waitFor()
   const inventoryFrame = page.frame({ url: inventoryBridge })
@@ -145,7 +145,7 @@ async function testDemoAccounts(page, { navigate, screenshot }) {
   await page.locator('[data-customer-account="demo.qa"]').waitFor()
   await viewer.getByText('已停用', { exact: true }).waitFor()
   await button(viewer, '编辑').click()
-  await edit.getByRole('checkbox', { name: '园区示例站', exact: true }).waitFor()
+  await edit.getByRole('checkbox', { name: '园区配电站', exact: true }).waitFor()
   assert.equal(await edit.getByRole('checkbox', { name: '未同步 · LOCAL-PARK-03', exact: true }).isChecked(), true)
   await button(edit, '取消').click()
   await page.unroute(inventoryBridge, disconnectInventory)
@@ -228,7 +228,7 @@ export async function testAccounts(browser, url, { navigate, screenshot }) {
       function publishInventory(next = label) {
         if (next !== label) revision++
         label = next
-        const names = [['LOCAL-PARK-01', '园区示例站'], ['LOCAL-PARK-02', '西区配电站']]
+        const names = [['LOCAL-PARK-01', '园区配电站'], ['LOCAL-PARK-02', '西区配电站']]
         if (label) names.push(['LOCAL-PARK-03', label])
         parent.postMessage({ type: 'huineng:inventory-snapshot', version: 1, revision, customerId: 'LOCAL-PARK',
           catalogVersion: null, projects: [], sites: names.map(([id, name]) => ({ id, name, projectId: null, areas: [], devices: [] })) }, '${customer}')
@@ -269,7 +269,7 @@ export async function testAccounts(browser, url, { navigate, screenshot }) {
     await admin.setViewportSize({ width: 390, height: 844 })
     await screenshot(admin, 'login-demo-mobile.png')
     assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth), 390)
-    await admin.getByRole('link', { name: '进入演示站' }).click()
+    await admin.getByRole('link', { name: '访客访问' }).click()
     await admin.locator('.workbench').waitFor()
     await admin.setViewportSize({ width: 1366, height: 768 })
     await testDemoAccounts(admin, { navigate, screenshot })

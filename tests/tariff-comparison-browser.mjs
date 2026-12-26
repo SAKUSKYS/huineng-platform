@@ -74,7 +74,7 @@ try {
     await pageMain.locator('.bars button').nth(7).waitFor()
     await click('差额')
     await click('电量')
-    await click('编辑示例规则')
+    await click('编辑基础规则')
     const end = page.getByLabel('第 1 段结束')
     await end.fill('00:01')
     await click('保存规则')

@@ -43,7 +43,7 @@ try {
     const stat = await page.evaluate(() => {
       const content = document.querySelector('main') || document.body
       const text = content.innerText
-      return [text.length, text.slice(0,56).replace(/\s+/g,' '), text.match(/.{0,6}(?:暂无权限|无权访问|没有权限|未找到页面|页面不存在|加载失败|西区配电站|园区示例站|屋顶光伏|储能系统|光伏监测|微网分析).{0,12}/g),
+      return [text.length, text.slice(0,56).replace(/\s+/g,' '), text.match(/.{0,6}(?:暂无权限|无权访问|没有权限|未找到页面|页面不存在|加载失败|西区配电站|园区配电站|屋顶光伏|储能系统|光伏监测|微网分析).{0,12}/g),
         document.documentElement.scrollWidth - innerWidth]
     })
     if (stat[2] || stat[3] > 1 || stat[0] === 0) problems.push([name, ...stat])

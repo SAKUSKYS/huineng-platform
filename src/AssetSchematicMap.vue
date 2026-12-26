@@ -214,7 +214,7 @@ defineExpose({ fit, locate, fitFocus })
 <template>
   <div class="asset-map-viewport asset-sim-map">
     <div ref="stage" class="asset-map-canvas asset-sim-stage" :class="{ 'is-picking': picking, 'is-panning': panning }"
-      role="region" aria-label="园区仿真地图" aria-description="方向键平移，加减键缩放，Home 键恢复全览" tabindex="0"
+      role="region" aria-label="园区示意图" aria-description="方向键平移，加减键缩放，Home 键恢复全览" tabindex="0"
       :data-camera="landscapeTransform" @keydown="keys" @pointerdown="pointerDown" @pointermove="pointerMove"
       @pointerup="pointerUp" @pointercancel="cancelPointer" @lostpointercapture="cancelPointer">
       <svg :viewBox="`0 0 ${dimensions.width} ${dimensions.height}`" class="asset-sim-base" aria-hidden="true">
@@ -239,8 +239,8 @@ defineExpose({ fit, locate, fitFocus })
         </button>
       </div>
     </div>
-    <span class="asset-sim-badge">仿真底图</span>
-    <p v-if="picking" class="asset-map-pick-hint" role="status">点击底图填写示例坐标</p>
+    <span class="asset-sim-badge">园区底图</span>
+    <p v-if="picking" class="asset-map-pick-hint" role="status">点击底图填写参考坐标</p>
     <p v-else-if="!pins.length" class="asset-map-pick-hint" role="status">站点尚未登记坐标</p>
     <span class="asset-sim-north" aria-label="北向"><Navigation2 :size="14" aria-hidden="true" />北</span>
     <div class="asset-map-zoom asset-sim-zoom" role="group" aria-label="地图缩放">

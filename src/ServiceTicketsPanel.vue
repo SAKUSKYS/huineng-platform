@@ -64,7 +64,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="business-surface service-tickets" aria-label="汇能服务工单">
     <div class="service-tickets-header">
-      <div><h2>汇能服务工单</h2><p>本机演示 · 仅填写示例内容</p></div>
+      <div><h2>汇能服务工单</h2><p>本机工单 · 请勿填写敏感信息</p></div>
       <span v-if="readOnly" class="service-tickets-readonly">只读</span>
     </div>
     <div v-if="!supported" class="service-tickets-placeholder" role="status">
@@ -75,7 +75,7 @@ onBeforeUnmount(() => {
         <p>{{ state === 'loading' ? '正在打开汇能服务工单…' : '暂时无法打开本机汇能服务台，请重试。' }}</p>
         <button v-if="state === 'unavailable'" class="ops-button" type="button" @click="openTicketPage"><RefreshCw :size="14" />重试</button>
       </div>
-      <iframe v-if="state !== 'unavailable'" :key="requestNumber" ref="frame" :src="frameUrl" title="汇能服务工单演示"
+      <iframe v-if="state !== 'unavailable'" :key="requestNumber" ref="frame" :src="frameUrl" title="汇能服务工单"
         :class="{ 'is-loading': state === 'loading' }" :style="{ height: `${height}px` }" :tabindex="state === 'loading' ? -1 : undefined"
         sandbox="allow-forms allow-same-origin allow-scripts" referrerpolicy="no-referrer" />
     </div>

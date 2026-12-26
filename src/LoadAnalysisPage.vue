@@ -236,7 +236,7 @@ function exportCsv() {
         </dl>
       </section>
     </div>
-    <p class="energy-note load-note">{{ snapshot?.reads.get(circuit.id)?.source === 'ingest' ? '网关采集' : '仿真' }} · 按有效时长加权 · 负荷率 = 平均功率 / 峰值功率</p>
+    <p class="energy-note load-note">{{ snapshot?.reads.get(circuit.id)?.source === 'ingest' ? '网关采集' : '网关生成' }} · 按有效时长加权 · 负荷率 = 平均功率 / 峰值功率</p>
   </main>
 </template>
 

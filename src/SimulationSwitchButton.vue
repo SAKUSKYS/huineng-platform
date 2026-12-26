@@ -7,8 +7,8 @@ const control = useSimulationSwitch()
 
 <template>
   <button v-if="control?.has(pointId)" type="button" class="sim-switch-open" :data-switch-point="pointId"
-    aria-haspopup="dialog" :title="'仿真开关 · ' + pointId" @click.stop="control.open(pointId)">
-    {{ control.writable.value ? '仿真分合闸' : '开关记录' }}
+    aria-haspopup="dialog" :title="'开关操作 · ' + pointId" @click.stop="control.open(pointId)">
+    {{ control.writable.value ? '分合闸' : '开关记录' }}
   </button>
 </template>
 
