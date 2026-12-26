@@ -116,7 +116,11 @@ foreach ($file in Get-ChildItem -LiteralPath $www -File -Recurse) {
     $name = 'assets/www/' + $file.FullName.Substring($www.Length + 1).Replace('\','/')
     $payload[$name] = $file.FullName
 }
+$buildTwin = Join-Path $mobile 'build-twin.mjs'
+Invoke-AndroidCommand 'node' @($buildTwin)
+$payload['assets/www/tablet-twin.js'] = Join-Path $tools 'tablet-twin.js'
 $webCount = $payload.Count
+$payload['assets/licenses/three-LICENSE.txt'] = Join-Path (Split-Path $mobile -Parent) 'node_modules/three/LICENSE'
 foreach ($file in 'ZXing-LICENSE.txt','ZXing-NOTICE.txt','THIRD_PARTY_NOTICES.md') {
     $payload["assets/licenses/$file"] = Join-Path $PSScriptRoot "licenses/$file"
 }

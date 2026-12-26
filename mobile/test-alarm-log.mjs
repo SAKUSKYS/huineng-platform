@@ -29,6 +29,8 @@ async function exercise(role, width, height) {
   page.on('pageerror', error => errors.push(error.message))
   await page.route('**/*', route => {
     const url = route.request().url()
+    // The GPU renderer has its own integration test. Exercise graceful fallback here.
+    if (url === base + 'tablet-twin.js') return route.fulfill({contentType:'text/javascript',body:''})
     const file = url.slice(base.length)
     if (url.startsWith(base) && /^[a-z0-9-]+\.(html|css|js|json|svg|webp)$/.test(file)) {
       return route.fulfill({path:fileURLToPath(new URL(file,web))})

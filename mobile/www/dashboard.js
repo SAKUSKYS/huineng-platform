@@ -239,6 +239,10 @@ function devicesView() {
 let sheetHistory = []
 function openSheet(kind,id,row) {
   window.switchPanel.detach()
+  if (selected && window.tablet.docked() && row && $('monitor').contains(row)) {
+    sheetHistory = []
+    selected = null
+  }
   if (selected) {
     selected.scroll = $('sheet').scrollTop
     sheetHistory.push(selected)
@@ -250,14 +254,14 @@ function openSheet(kind,id,row) {
   details()
   $('close').focus()
   $('sheet').scrollTop = 0
-  $('monitor').setAttribute('aria-hidden','true')
-  $('monitor').inert = true
+  window.tablet.layoutSheet()
 }
 function closeSheet() {
   window.switchPanel.detach()
   selected = null
   sheetHistory = []
   $('overlay').hidden = true
+  window.tablet.layoutSheet()
   $('detail').textContent = ''
   $('monitor').removeAttribute('aria-hidden')
   $('monitor').inert = false
@@ -299,6 +303,7 @@ function detailDevice(panel,name) {
   const times = rows.map(p=>reading(p).time).filter(t=>Number.isFinite(t))
   if (times.length) info.push(['最近采样',date(times.reduce((a,b)=>Math.max(a,b)),true)])
   panel.append(fields(info))
+  window.tablet.deviceLink(panel,rows)
   window.switchPanel.link(panel,rows)
   const tabs = el('div','device-tabs')
   const showAlarms = selected.mode === 'alarms'

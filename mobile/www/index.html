@@ -29,6 +29,8 @@
   <script defer src="dashboard.js"></script>
   <link rel="stylesheet" href="switch-panel.css">
   <script defer src="switch-panel.js"></script>
+  <link rel="stylesheet" href="tablet.css">
+  <script defer src="tablet.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -105,6 +107,10 @@
     <main id="content">
       <p id="notice" role="alert" hidden></p>
       <section id="overview"></section>
+      <section id="spatial" aria-label="三维看板" hidden>
+        <div id="modelDock"></div>
+        <aside id="modelInspector"></aside>
+      </section>
       <section id="devices" hidden>
         <h2>设备</h2>
         <div class="lookup"><span data-icon="search"></span><input type="search" id="deviceSearch" aria-label="搜索设备" placeholder="搜索设备或网关" autocomplete="off"></div>
@@ -169,6 +175,7 @@
     </main>
     <nav aria-label="主导航">
       <button data-tab="overview"><span data-icon="home"></span>概览</button>
+      <button data-tab="spatial" hidden><span data-icon="cube"></span>三维</button>
       <button data-tab="devices"><span data-icon="cabinet"></span>设备</button>
       <button data-tab="points"><span data-icon="pulse"></span>测点</button>
       <button data-tab="analysis"><span data-icon="analysis"></span>分析</button>

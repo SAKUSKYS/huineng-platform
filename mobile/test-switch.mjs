@@ -21,6 +21,8 @@ async function check(mode,width = 390) {
   page.on('pageerror',error => errors.push(error.message))
   await page.route('**/*', route => {
     const url = route.request().url()
+    // The GPU renderer has its own integration test. Exercise graceful fallback here.
+    if (url === base + 'tablet-twin.js') return route.fulfill({contentType:'text/javascript',body:''})
     const asset = url.slice(base.length)
     if (url.startsWith(base) && /^[a-z0-9-]+\.(?:html|css|js|json|webp|svg)$/.test(asset)) {
       return route.fulfill({path:fileURLToPath(new URL(asset,root))})

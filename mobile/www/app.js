@@ -2,6 +2,10 @@
 
 const $ = id => document.getElementById(id)
 const paths = {
+  cube:'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10',
+  plus:'M5 12h14M12 5v14', minus:'M5 12h14',
+  fit:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6',
+  expand:'M14 3h7v7M21 3l-8 8M10 21H3v-7M3 21l8-8',
   analysis:'M3 3v18h18M7 16v-2m5 2v-6m5 6v-4M6 9l5-4 5 2 5-5',
   star:'M12 2.75l2.9 5.92 6.55.94-4.74 4.62 1.12 6.52L12 17.67l-5.83 3.08 1.12-6.52L2.55 9.61l6.55-.94z',
   cabinet:'M4 21V3h16v18H4zM8 7h8M8 10h8M8 17h.1M12 17h.1M16 17h.1',
@@ -248,6 +252,7 @@ function task(value) {
   $('entry').setAttribute('aria-busy',String(value))
 }
 function clear(resetNative = true) {
+  window.tablet.reset()
   window.switchPanel.reset()
   epoch++
   clearTimeout(timer)
@@ -517,6 +522,7 @@ function highlight(root, text, keyword) {
 }
 function pointRow(p, keyword) {
   const row = button('point-row row','',() => openSheet('point',p.id,row))
+  row.dataset.point = p.id
   const head = el('div','grow')
   const title = el('strong')
   const label = el('span')
@@ -541,6 +547,7 @@ function pointRow(p, keyword) {
 }
 function alarmRow(a, keyword) {
   const row = button('alarm-row row','',() => openSheet('alarm',a.id,row))
+  row.dataset.alarm = a.id
   const head = el('div','grow')
   const message = el('strong')
   const meta = el('small')
@@ -745,12 +752,14 @@ function render() {
   fresh.textContent = sample ? '离线样例 · 采样于 '+date(frame().timestamp,true) :
     (visible.error ? (visible.at ? '缓存数据' : '未获取数据') : source())+' · '+
     (visible.at ? date(visible.at)+' 更新' : visible.error ? '请重试' : '正在同步…')
-  ;({overview,devices:devicesView,points:pointsView,analysis,alarms:alarmsView,profile})[tab]()
+  ;({overview,spatial:window.tablet.spatial,devices:devicesView,points:pointsView,analysis,alarms:alarmsView,profile})[tab]()
+  window.tablet.update()
   if (tab === 'profile') window.onHuinengAlerts()
   if (selected) details()
   if (!sample) scheduleExpiry()
 }
 function switchTab(next, reset = false) {
+  if (selected) closeSheet()
   if (tab === 'analysis' && next !== tab) resetAnalysis()
   tab = next
   limit = 60
@@ -788,6 +797,7 @@ window.onHuinengBack = () => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && window.onHuinengBack()) e.preventDefault()
 })
+window.tablet.start()
 if (binding) {
   chosen = binding
   origin = binding.origin
