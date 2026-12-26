@@ -170,14 +170,7 @@ window.stationHome = (() => {
     if (!rows.length) return
     const head = title(sample ? '采样时网关' : '采集链路','profile')
     const group = el('div','group')
-    for (const c of rows) {
-      const row = button('row gateway-entry','',()=>switchTab('profile'))
-      const name = el('div','grow')
-      const status = connectionStatus(c)
-      name.append(el('strong','',c.gatewayId || '网关'),el('small','','最后接收 '+date(c.lastReceivedAt,true)))
-      row.append(icon('network'),name,el('span',status === '已连接' ? 'ok' : 'warn',status),icon('next'))
-      group.append(row)
-    }
+    for (const c of rows) group.append(window.linkMonitor.navRow(c))
     host.append(head,group)
   }
   return {health,illustrate,update,gatewayHealth}

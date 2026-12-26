@@ -246,6 +246,14 @@ async function exercise(width, height, debug) {
     await id('close').click()
     await tab('profile')
     await check('profile')
+    await page.locator('#account .gateway-entry').first().click()
+    assert.equal(await page.locator('.lm-device').count(),9)
+    assert.equal(await page.locator('.lm-select').count(),0)
+    await page.locator('.lm-device').first().click()
+    await id('detailTitle').getByText('设备详情').waitFor()
+    await id('detailBack').click()
+    await id('detailTitle').getByText('连接诊断').waitFor()
+    await id('close').click()
     await id('switch').click()
     assert.equal(requests.length, 0)
     if (hasLive && width === 390) {
@@ -281,6 +289,15 @@ async function exercise(width, height, debug) {
         assert.equal(await page.locator('#stationArt svg').getAttribute('data-kind'),port === 18751 ? 'solar' : 'storage')
         if (port === 18761) await page.locator('.battery-cells').waitFor()
         await check('site-' + port)
+        if (port===18751) {
+          await page.locator('#gatewayHealth .gateway-entry').first().click()
+          assert.equal(await page.locator('.lm-select option').count(),3)
+          const name = await page.locator('.lm-device strong').innerText()
+          await page.locator('.lm-select').selectOption({index:2})
+          assert.notEqual(await page.locator('.lm-device strong').innerText(),name)
+          await check('second-gateway')
+          await id('close').click()
+        }
         await tab('analysis')
         await bars.first().waitFor()
         assert.equal(await page.locator('.lp-select').inputValue(),primary)
@@ -335,8 +352,16 @@ async function exercise(width, height, debug) {
     await id('refresh').click()
     await id('fresh').getByText(/缓存/).waitFor()
     await check('disconnected')
+    await tab('profile')
+    await page.locator('.lm-status').click()
+    await page.locator('.lm-fault').first().waitFor()
+    assert.ok(await page.locator('.lm-pass').count() >= 2)
+    await check('api-failure')
     state = 'login'
-    await id('refresh').click()
+    await page.locator('.lm-refresh').click()
+    await page.locator('#refresh:enabled').waitFor()
+    assert.equal(await page.locator('.lm-log .ok').count(),2)
+    await id('close').click()
     await id('fresh').getByText(/网关上报/).waitFor()
     if (debug) {
       state = 'expired'

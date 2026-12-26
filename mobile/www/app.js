@@ -252,6 +252,7 @@ function task(value) {
   $('entry').setAttribute('aria-busy',String(value))
 }
 function clear(resetNative = true) {
+  window.linkMonitor.reset()
   window.tablet.reset()
   window.switchPanel.reset()
   epoch++
@@ -410,8 +411,10 @@ function schedule() {
 }
 async function read(target, path, key) {
   const version = epoch
+  const start = performance.now()
   const { status, data } = await station.request(origin,path)
   if (version !== epoch) return
+  window.linkMonitor.record(key,status === 200 && Array.isArray(data[key]),status,start)
   if (status === 401) {
     clear()
     entry('credentials','会话已过期，请重新登录。')
@@ -477,11 +480,16 @@ const allPoints = () => feed.data ? feed.data.points : []
 const events = () => alarmFeed.data ? alarmFeed.data.events : []
 const frame = () => feed.data || {}
 const gateway = () => frame().delivery || {}
+function channelFor(point,root) {
+  const channels = root.channels || []
+  return channels.find(c => c.gatewayId === point.gatewayId) ||
+    (!point.gatewayId && channels.find(c => c.devices?.includes(point.id.split('.')[0]))) || root
+}
 function reason(point) {
   if (feed.error) return '连接中断'
   if (point.quality === 'stale' || !Number.isFinite(point.value)) return reasons[point.staleReason] || '暂无读数'
   const root = gateway()
-  const link = (root.channels || []).find(c => c.gatewayId === point.gatewayId) || root
+  const link = channelFor(point,root)
   if (sample) return ''
   const now = (frame().timestamp || feed.at) + Math.max(0, Date.now() - feed.at)
   if (link.connected === false || (link.sentAt && link.staleMs && now >= link.sentAt + link.staleMs)) return '网关超时'
@@ -497,13 +505,13 @@ function valueOf(point) {
 }
 function scheduleExpiry() {
   clearTimeout(expiry)
-  if (!feed.data || feed.error || document.hidden) return
+  if (!feed.data || feed.error || sample || document.hidden) return
   const link = gateway()
   const times = []
   for (const channel of [link].concat(link.channels || [])) {
     if (channel.sentAt && channel.staleMs) times.push(channel.sentAt + channel.staleMs)
   }
-  for (const p of allPoints()) if (p.time) times.push(p.time + (link.freshMs || 60000))
+  for (const p of allPoints()) if (p.time) times.push(p.time + (channelFor(p,link).freshMs || link.freshMs || 60000))
   const now = (frame().timestamp || feed.at) + Date.now() - feed.at
   const next = times.reduce((min, ms) => ms > now ? Math.min(min, ms) : min, Infinity)
   if (next < Infinity) expiry = setTimeout(render, Math.min(next - now + 20, 2147483647))

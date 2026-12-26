@@ -1,0 +1,22 @@
+.lm-status>svg:first-child { width:22px; height:22px; margin:0 12px 0 0; color:var(--accent) }
+.lm-status>span { font-size:13px }
+.lm-node { display:flex; align-items:center; gap:10px; padding:8px 0 14px }
+.lm-node svg { color:var(--accent) }
+.lm-node strong { min-width:0; flex:1; font-size:17px }
+.lm-node>span,.lm-log .line>span { font-size:14px }
+.lm-select { margin:8px 0 12px }
+.lm-clock { display:grid; grid-template-columns:1fr 1fr; background:var(--field); border-radius:12px; padding:14px 0; margin-bottom:8px }
+.lm-clock>div { display:grid; text-align:center }
+.lm-clock>div+div { border-left:1px solid #36516e }
+.lm-clock strong { font-size:23px; font-weight:500; color:#c6e7ff }
+.lm-log { background:#0a1b30; border-radius:12px; padding:14px; margin-bottom:10px }
+.lm-log h3 { font-size:15px }
+.lm-log small { font-size:12px }
+.lm-strip { display:grid; grid-template-columns:repeat(24,1fr); gap:3px; margin:10px 0 }
+.lm-strip i { background:#253951; height:24px; border-radius:2px }
+.lm-strip .lm-pass { background:var(--ok) }
+.lm-strip .lm-fault { background:var(--urgent) }
+.lm-failure { display:block; margin-top:6px; color:var(--alarm) }
+.lm-device>span { font-size:14px }
+.lm-refresh { width:100%; color:var(--accent); background:#173457; border-radius:10px; margin-top:10px }
+.lm-refresh svg { width:17px; margin-right:7px }

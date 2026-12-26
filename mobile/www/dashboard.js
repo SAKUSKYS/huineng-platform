@@ -274,6 +274,7 @@ function detailBack() {
   selected = sheetHistory.pop()
   $('detail').textContent = ''
   details()
+  window.tablet.layoutSheet()
   if (selected) $('sheet').scrollTop = selected.scroll
 }
 function relation(id,label,action) {
@@ -396,12 +397,17 @@ function details() {
     $('favorite').setAttribute('aria-pressed',String(pinned))
     $('favoriteLabel').textContent = pinned ? '已加常用' : '加为常用'
   }
-  $('detailTitle').textContent = {point:'测点详情',alarm:'告警详情',device:'设备详情'}[selected.kind]
+  $('detailTitle').textContent = {point:'测点详情',alarm:'告警详情',device:'设备详情',connection:'连接诊断'}[selected.kind]
   if (!$('detailInfo')) {
     if (sample) root.append(el('p','sample-note','离线样例 · '+date(frame().timestamp,true)))
     root.append(block('detailInfo'))
   }
   const panel = $('detailInfo')
+  if (selected.kind === 'connection') {
+    window.linkMonitor.render(panel)
+    $('sheet').scrollTop = y
+    return
+  }
   if (selected.kind === 'device') {
     detailDevice(panel,selected.id)
     if (selected && selected.kind === 'device') $('sheet').scrollTop = y
@@ -416,7 +422,7 @@ function details() {
 }
 function connectionStatus(channel) {
   if (feed.error) return '连接中断'
-  const now = (frame().timestamp || feed.at) + (sample ? 0 : Date.now()-feed.at)
+  const now = (frame().timestamp || feed.at) + (sample ? 0 : Math.max(0,Date.now()-feed.at))
   const expired = channel.sentAt && channel.staleMs && now >= channel.sentAt+channel.staleMs
   if (channel.connected === false || expired) return '已断开'
   return channel.connected ? '已连接' : '状态未知'
@@ -435,6 +441,7 @@ function profile() {
     ['当前连接',sample ? '未连接站点' : origin],['站点编号',(frame().site || {}).id],['数据来源',source()],
     ['采样时间',date(frame().timestamp,true)],['上次刷新',sample ? '固定快照' : date(feed.at,true)],
   ]))
+  if (!sample) group.append(window.linkMonitor.summary())
   root.append(group)
   const link = gateway()
   if (link.gatewayId || (link.channels && link.channels.length)) {
@@ -443,14 +450,7 @@ function profile() {
     header.append(el('h3','',sample ? '采样时网关状态' : '网关状态'),el('small','',channels.length+' 个通道'))
     root.append(header)
     const block = el('div','group connections')
-    for (const c of channels) {
-      const row = el('div','row')
-      const left = el('div','grow')
-      const status = connectionStatus(c)
-      left.append(el('strong','',c.gatewayId || '网关'),el('small','','最后接收 '+date(c.lastReceivedAt,true)))
-      row.append(left,el('span',status==='已连接' ? 'ok' : 'warn',status))
-      block.append(row)
-    }
+    for (const c of channels) block.append(window.linkMonitor.navRow(c))
     root.append(block)
   }
   $('interval').parentElement.parentElement.hidden = sample
