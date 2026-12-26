@@ -120,13 +120,27 @@ def bound(condition):
         raise IdentityMismatch("本机实例或项目绑定不匹配。")
 
 
+def validate_mobile(value, now_ms):
+    # An optional v1 extension. Never forward IDs, names, origins or additional fields.
+    exact(value, {"apiVersion", "configured", "version", "lastSeenAt"})
+    require(type(value["apiVersion"]) is int and value["apiVersion"] == 1)
+    require(type(value["configured"]) is bool)
+    seen = timestamp(value["lastSeenAt"], now_ms)
+    version = value["version"]
+    if seen is None:
+        require(version is None)
+    else:
+        require(isinstance(version, str) and re.fullmatch(r"[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}", version))
+    return value
+
+
 def local_status(target, role, timeout):
     health = get_local(target["port"], "/api/service-health", timeout)
     if health is None:
         return "down", None
     bound(health.get("role") == role and health.get("instanceId") == target["id"])
     status = health.get("status")
-    return status if status in STATUSES else "unknown", health.get("summary")
+    return status if status in STATUSES else "unknown", health
 
 
 def gateway_report(customer, gateway, timeout):
@@ -156,7 +170,8 @@ def probe(customer, gateway=None, timeout=2, *, strict=False):
     result = dict(status="down", projectId=None, release=None, devices=None, onlineDevices=None,
                   lastSampleAt=None, gateway=None)
     try:
-        status, summary = local_status(customer, "customer", timeout)
+        status, health = local_status(customer, "customer", timeout)
+        summary = health.get("summary") if health else None
         result["status"] = status
         if status != "down":
             manifest = get_local(customer["port"], "/api/management/v1/manifest", timeout)
@@ -174,6 +189,9 @@ def probe(customer, gateway=None, timeout=2, *, strict=False):
                     bound(not customer.get("projectId") and manifest.get("mode") == "workspace")
             elif customer.get("projectId"):
                 result["status"] = "unknown"
+            if (not customer.get("projectId") or result["projectId"]) and "mobile" in health:
+                with suppress(ValueError):
+                    result["mobile"] = validate_mobile(health["mobile"], now_ms())
             if isinstance(summary, dict) and (not customer.get("projectId") or result["projectId"]):
                 try:
                     devices, online = summary.get("devices"), summary.get("onlineDevices")
@@ -218,6 +236,9 @@ def validate_site(item, *, sender):
     require(isinstance(item, dict))
     props = {"id", "tenantId", "projectId", "gateway"}
     props.update(("port", "center") if sender else ("name", "tenantName"))
+    if sender and "includeMobile" in item:
+        require(type(item["includeMobile"]) is bool)
+        props.add("includeMobile")
     exact(item, props | (item.keys() & {"tokenEnv", "tokenFile", "intervalSeconds"}))
     validate_instance_id(item["id"])
     validate_instance_id(item["tenantId"])
@@ -241,7 +262,12 @@ def validate_site(item, *, sender):
 
 
 def validate_report(report, site, sent_at):
-    exact(report, REPORT_KEYS)
+    if isinstance(report, dict) and "mobile" in report:
+        exact(report, REPORT_KEYS | {"mobile"})
+        require(report["projectId"] is not None)
+        validate_mobile(report["mobile"], sent_at)
+    else:
+        exact(report, REPORT_KEYS)
     require(report["status"] in STATUSES)
     if report["projectId"] is None:
         require(report["status"] in ("down", "unknown") and report["release"] is None)
@@ -439,6 +465,8 @@ class SiteLink:
         path = Path(config_path)
         item = read_json(path)
         self.interval = validate_site(item, sender=True)
+        # Keep sending the original strict schema until the central receiver is upgraded.
+        self._include_mobile = item.get("includeMobile", False)
         center_origin(item["center"])
         self._token = secret(item, path.parent)
         self._origin = item["center"]
@@ -448,6 +476,8 @@ class SiteLink:
 
     def send(self):
         report = probe(self._customer, self._gateway, strict=True)
+        if not self._include_mobile:
+            report.pop("mobile", None)
         data = dict(self._ids, sentAt=now_ms(), report=report)
         validate_message(data, dict(self._ids, gateway=self._gateway), now_ms())
         post(self._origin, self._token, data)

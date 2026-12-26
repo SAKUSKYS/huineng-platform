@@ -49,6 +49,7 @@ from monitoring import DailyReports, DEMAND_HISTORY_STEP, HISTORY_STEPS, HOUR, S
 from multi_gateway import MultiGatewayReceiver
 from notification_preferences import NotificationPreferences, PreferenceError, expected_revision, station_settings
 import field_records
+import mobile_access
 from operations import OPERATOR, OperationsError, OperationsStore
 from qweather import SiteForecasts
 from spare_parts import SpareStore
@@ -92,6 +93,7 @@ API_METHODS = {
     "/api/service-health": ("GET",),
     "/api/service-inventory": ("GET",),
     MANIFEST: ("GET",),
+    mobile_access.PATH: ("GET", "POST"),
     "/api/draft": ("GET", "PUT"),
     "/api/publish": ("POST",),
     "/api/live": ("GET",),
@@ -163,6 +165,8 @@ BUSINESS_PERMISSIONS = {
     ("/api/live", "GET"): {"drawings.view"},
     ("/api/example", "GET"): {"drawings.view"},
     ("/api/telemetry", "GET"): READ_PERMISSIONS,
+    (mobile_access.PATH, "GET"): READ_PERMISSIONS,
+    (mobile_access.PATH, "POST"): READ_PERMISSIONS,
     (PROJECT_DIRECTORY, "GET"): READ_PERMISSIONS,
     (ENTERPRISE_OPERATIONS, "GET"): {"monitor.view", "analysis.view", "alarms.view"},
     **{(path, method): {"alarms.view", "notifications.manage"}
@@ -605,7 +609,7 @@ class Handler(health.LocalHandler):
                 self.serve_static("/sso.html" if path == "/sso" else path)
             else:
                 self.send_json({"error": "此资源仅供读取。"}, 405, allow=("GET", "HEAD"))
-        except (RequestError, ReceiverError, OperationsError, AccountError, PreferenceError, MapServiceError, ReportError, RuleError) as error:
+        except (RequestError, ReceiverError, OperationsError, AccountError, PreferenceError, MapServiceError, ReportError, RuleError, mobile_access.MobileError) as error:
             value = {"error": str(error)}
             if isinstance(error, RequestError) and error.code:
                 value["code"] = error.code
@@ -640,6 +644,9 @@ class Handler(health.LocalHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
+            if (self.command == "GET" and status == 200 and
+                    self._api_path in ("/api/telemetry", "/api/alarms", "/api/field-events")):
+                self.server.mobile_access.observe(self.headers)
 
     def read_json(self):
         length = self.headers.get("Content-Length", "")
@@ -714,6 +721,9 @@ class Handler(health.LocalHandler):
                     or self.headers.get_content_type() != "application/json"):
                 raise RequestError(400, "暂停上报仅接受本机 JSON 请求。")
         account = self.authorize_business(path) if path != "/api/health" else None
+        if path == mobile_access.PATH:
+            self.serve_mobile_access(account)
+            return
         if path in PROJECT_DIAGNOSTICS:
             self.authorize_site_data(query, account)
             if path == EDGE_COLLECTION:
@@ -1120,6 +1130,32 @@ class Handler(health.LocalHandler):
         if self.command not in ("GET", "HEAD"):
             self.require_csrf(csrf)
         return account
+
+    def serve_mobile_access(self, account):
+        modifying = self.command == "POST"
+        self.require_same_origin(mandatory=modifying)
+        lengths = self.headers.get_all("Content-Length", [])
+        if (self.path != mobile_access.PATH or "Transfer-Encoding" in self.headers
+                or len(self.headers.get_all("Origin", [])) > 1
+                or (not modifying and lengths not in ([], ["0"]))
+                or (modifying and (len(lengths) != 1 or not re.fullmatch(r"[1-9][0-9]{0,3}", lengths[0])
+                                   or int(lengths[0]) > 2048 or self.headers.get_content_type() != "application/json"))):
+            raise RequestError(400, "移动端设置仅接受本站的配置表单。")
+        site = self.server
+        can_manage = bool(account["administrator"]) if account else (
+            site.demo_release and not site.telemetry.ingest and health.local_request(self)
+            and self.headers.get_all("X-Role", []) == ["operator"])
+        if modifying and not can_manage:
+            raise RequestError(403, "需要本站管理员权限。")
+
+        def enabled(route):
+            return not site.project_inventory or site.project_readable(route, "GET")
+
+        capabilities = dict(workorders=enabled("/api/workorders"), inspections=enabled("/api/inspections"),
+                            photos=enabled(field_records.ORDER_PHOTOS) or enabled(field_records.VISIT_PHOTOS),
+                            notifications=enabled("/api/alarms"))
+        self.send_json(site.mobile_access.settings(project_info(site)["name"], can_manage, capabilities,
+                                                   self.read_json() if modifying else None, account))
 
     def serve_demo_tool(self, path, account):
         modifying = self.command == "POST"
@@ -1605,6 +1641,7 @@ class HuinengServer(health.LocalServer):
             self.map_configuration = self.store.path.parent / "amap.local.json"
             self.site_forecasts = SiteForecasts(self.store.path.parent / "qweather.local.json")
             self.accounts = CustomerAccounts(self.store)
+            self.mobile_access = mobile_access.MobileAccess(self.store, self.accounts)
             self.identity = CustomerIdentity(self.store, instance_id, control)
             self.assets = AssetStore(self.store, devices)
             self.spares = SpareStore(self.store)
@@ -1898,7 +1935,7 @@ class HuinengServer(health.LocalServer):
             return self.demo_tool_available(path)
         if path == STATION_RULES:
             return self.rules_available()
-        if path in PROJECT_DIAGNOSTICS:
+        if path in PROJECT_DIAGNOSTICS or path == mobile_access.PATH:
             return self.station_project
         modules = self.project_release["modules"]
         if path in ("/api/health", "/api/service-health", "/api/service-inventory", MANIFEST, "/api/telemetry"):
@@ -2055,6 +2092,7 @@ class HuinengServer(health.LocalServer):
             with closing(sqlite3.connect(self.store.path.as_uri() + "?mode=ro", uri=True, timeout=0.5)) as db:
                 db.execute("BEGIN")
                 configured = managed or self.accounts.configured(db)
+                mobile = self.mobile_access.health(db)
                 try:
                     state = self.station_state(db)
                     invalid_state = False
@@ -2080,7 +2118,7 @@ class HuinengServer(health.LocalServer):
         if isinstance(self.telemetry, UnboundStation):
             # A project with no configured collector still serves its API, UI
             # and device catalogue. Never report a healthy or failed gateway.
-            return health.report("customer", self, components)
+            return health.report("customer", self, components) | {"mobile": mobile}
         try:
             if invalid_state:
                 raise ValueError
@@ -2128,7 +2166,7 @@ class HuinengServer(health.LocalServer):
             components.append(health.component("collector", "down", "采集网关未连接或响应无效"))
         except (OSError, ValueError, TypeError, OverflowError, KeyError, AttributeError, IndexError):
             components.append(health.component("collector", "down", "采集状态不可用"))
-        return health.report("customer", self, components, summary)
+        return health.report("customer", self, components, summary) | {"mobile": mobile}
 
 
 def existing_service(url, instance_id="customer"):

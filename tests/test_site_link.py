@@ -183,6 +183,29 @@ class SiteLinkTest(unittest.TestCase):
             self.assertEqual(link.main(["--once","--config",str(self.sender)]),2)
         self.assertNotIn(self.token, log.getvalue())
 
+    def test_optional_mobile_summary_is_strict_and_compatible(self):
+        center = self.server()
+        summary = dict(apiVersion=1,configured=True,version="0.11.2",lastSeenAt=link.now_ms()-5)
+        customer = self.server(**{
+            "/api/service-health":dict(role="customer",instanceId="field-room",status="healthy",mobile=summary),
+            "/api/management/v1/manifest":dict(role="customer",instanceId="field-room",managementApi="v1",
+                mode="release",projectId="power-room",release="1.0.1")})
+        gateway = self.server()
+        config = dict(self.identity, port=customer.server_port, gateway=dict(self.gateway,port=gateway.server_port),
+                      tokenEnv="HN_LINK_QA_ONE", center="http://127.0.0.1:"+str(center.server_port))
+        self.write(self.sender, config)
+        link.SiteLink(self.sender).send()
+        self.assertNotIn("mobile", self.receiver.snapshot()[0]["report"])
+        self.write(self.sender, dict(config, includeMobile=True))
+        link.SiteLink(self.sender).send()
+        self.assertEqual(self.receiver.snapshot()[0]["report"]["mobile"],summary)
+        for extra in [dict(name="private"),dict(version="1.2.3-dev"),dict(configured=1),dict(lastSeenAt=None),
+                      dict(lastSeenAt=link.now_ms()+100000),dict(apiVersion=True),dict(version=None)]:
+            with self.assertRaises(ValueError):
+                link.validate_report(dict(self.report,mobile=dict(summary,**extra)),self.site,link.now_ms())
+        customer.data["/api/service-health"]["mobile"]["user"]="private"
+        self.assertNotIn("mobile", link.probe(dict(id="field-room",port=customer.server_port)))
+
     def test_loopback_sender_bound_identity_no_redirect_or_payload_leaks(self):
         center = self.server()
         customer = self.server(**{

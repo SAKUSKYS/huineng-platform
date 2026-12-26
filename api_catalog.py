@@ -15,7 +15,7 @@ NAMES = {
     "health": "接口存活", "service-health": "服务健康", "service-inventory": "服务与站点清单",
     "service-status": "节点状态与事件", "service-status/check": "立即检查节点",
     "architecture": "平台部署关系", "topology": "项目实时拓扑", "management/v1/manifest": "运行版本",
-    "api-catalog": "接口目录", "project-runtime": "项目运行状态", "project-directory": "项目目录",
+    "mobile-access": "移动端接入", "api-catalog": "接口目录", "project-runtime": "项目运行状态", "project-directory": "项目目录",
     "enterprise-operations": "企业运行汇总", "enterprise-notifications": "企业告警策略",
     "station-notifications": "本站告警策略", "notifications/preferences": "通知订阅",
     "edge-collection": "现场采集", "internal/edge-link": "网关上报链路",
@@ -55,6 +55,7 @@ READS = {
     "service-status": "generatedAt intervalSeconds staleAfterSeconds services events",
     "topology": "generatedAt refreshSeconds infrastructure sites",
     "architecture": "generatedAt intervalSeconds monitorAvailable services",
+    "mobile-access": "name origin revision configured canManage qr mobile capabilities",
     "api-catalog": "scope name version items",
     "station-rules": "rules events canManage",
     "station-control": "canControl points records",
@@ -134,6 +135,8 @@ def describe(path, method, points, provider=False):
                 fields=READS[key].split() if action else [])
     if action and key in OPTIONAL_FIELDS:
         item["optionalFields"] = OPTIONAL_FIELDS[key].split()
+    if key == "service-health" and not provider:
+        item["optionalFields"] = ["mobile"]
     if action and key in DETAIL_FIELDS:
         item["detailFields"] = DETAIL_FIELDS[key].split()
     if key == "internal/edge-link":
@@ -172,6 +175,11 @@ def describe(path, method, points, provider=False):
         item["note"] = "站端告警的 stationRule 保留触发版本、回差、读数与结束依据。closedManually 为真表示人工结束。"
     if key == "alarms" and action:
         item["note"] = "events[].end 为结束时刻。closedManually 为真时按人工结束统计，排除在自然恢复时长之外。"
+    if key == "mobile-access" and not provider:
+        if action:
+            item.update(note="查询站点码与现场功能。仅管理员和本机运维可查看本次服务启动后的安卓访问记录。")
+        else:
+            item.update(access="客户管理员 / 本机运维", note="提交站点名称 name、HTTPS 地址 origin 和当前 revision。清空地址将撤下绑定码。")
     if key == "operation-security" and not provider:
         item.update(access="本站开关操作员 / 管理员", note="操作密码、手机绑定与单次验证码仅在本站校验。模板同步仅限本站管理员。")
     if key == "station-control" and not provider:

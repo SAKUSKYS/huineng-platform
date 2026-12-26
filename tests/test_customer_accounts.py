@@ -101,6 +101,75 @@ class CustomerAccountTests(unittest.TestCase):
     def change_password(self, session, old=INITIAL_PASSWORD, new=USER_PASSWORD):
         return self.accept_session(self.signed(session, "POST", "/api/session/password", {"currentPassword": old, "newPassword": new}))
 
+    def test_mobile_access_admin_qr_revision_scope_and_observation(self):
+        path = "/api/mobile-access"
+        native = {"X-Huineng-App":"android/0.11.2"}
+        form = dict(name="华东 1 号站", origin="HTTPS://Power.Example.com:443/", revision=0)
+        def get(session):
+            status, data, _ = self.signed(session, "GET", path)
+            self.assertEqual(status, 200)
+            return data
+
+        self.assertEqual(self.request("POST", path, form)[0], 403)
+        role = {"X-Role":"operator"}
+        self.assertEqual(self.request("GET", path, headers=role)[1]["canManage"], True)
+        self.assertEqual(self.request("POST", path, form, headers={**role,"X-Forwarded-For":"127.0.0.1"})[0], 403)
+        admin = self.setup_admin()
+        self.assertEqual(self.request("GET", path, headers=role)[0], 401)
+        self.assertEqual(self.request("GET", "/api/telemetry", headers=native)[0], 401)
+        self.assertEqual(self.request("POST", path, form, cookie=admin[0])[0], 403)
+        self.assertEqual(self.signed(admin, "GET", path+"?id=other")[0], 400)
+        self.assertEqual(self.signed(admin, "POST", path, form, headers={"Origin":"https://other.example.com"})[0], 403)
+        initial = get(admin)
+        self.assertIsNone(initial["qr"])
+        self.assertFalse(initial["configured"])
+        self.assertIsNone(initial["mobile"]["lastSeenAt"])
+        self.assertEqual(self.signed(admin, "POST", path, form)[0], 200)
+        current = get(admin)
+        self.assertEqual(current["revision"], 1)
+        self.assertTrue(current["configured"])
+        self.assertEqual(json.loads(current["qr"]), dict(type="huineng-station", version=1,
+                         name=form["name"], origin="https://power.example.com"))
+        self.assertEqual(self.signed(admin, "POST", path, form)[0], 409)
+        self.create_account(admin)
+        viewer = self.change_password(self.log_in("viewer-team", INITIAL_PASSWORD))
+        self.assertEqual(self.signed(viewer, "POST", path, dict(form,revision=1), headers=role)[0], 403)
+        self.assertFalse(get(viewer)["canManage"])
+        self.assertEqual(get(viewer)["qr"], current["qr"])
+        for value in ("android/1", "android/1.2.3 extra", "ios/1.2.3", "android/0.11.2/secret"):
+            self.assertEqual(self.signed(viewer,"GET","/api/telemetry",headers={"X-Huineng-App":value})[0],200)
+        self.assertIsNone(get(admin)["mobile"]["lastSeenAt"])
+        self.assertEqual(self.signed(viewer,"GET","/api/telemetry",headers=native)[0],200)
+        summary = get(admin)["mobile"]
+        self.assertGreater(summary["lastSeenAt"],0)
+        self.assertEqual(summary["version"],"0.11.2")
+        self.assertEqual(self.request("GET", "/api/service-health")[1]["mobile"],summary)
+        self.assertEqual(set(summary), {"lastSeenAt","version","apiVersion","configured"})
+        self.assertIsNone(get(viewer)["mobile"]["version"])
+        self.stop_server()
+        self.start_server()
+        stored = get(admin)
+        self.assertEqual(stored["qr"], current["qr"])
+        self.assertIsNone(stored["mobile"]["lastSeenAt"])
+        self.assertEqual(self.signed(admin, "POST", path, dict(form,revision=1,origin=""))[0],200)
+        self.assertIsNone(get(admin)["qr"])
+        with closing(sqlite3.connect(self.database)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM customer_audit_event WHERE action='mobile-access.update'").fetchone()[0], 2)
+
+    def test_mobile_site_qr_rejects_ambiguous_origins_and_credentials(self):
+        path = "/api/mobile-access"
+        post = lambda data: self.request("POST", path, data, headers={"X-Role":"operator"})[0]
+        valid = dict(name="东区", revision=0, origin="https://site.example.com:8443")
+        for url in ("http://site.example.com","https://user@host","https://a/b","https://a?x=2","https://a#/",
+                    "https://127.1","https://2130706433","https://0x7f000001","https://[::1]",
+                    "https://localhost","https://appassets.androidplatform.net","https://0.0.0.0",
+                    "https://[::ffff:127.0.0.1]", "https://[::2]junk", "https://a:0","https://a:65536",
+                    "https://192.168.01.1","https://a%2eb",None,False):
+            self.assertEqual(post(dict(valid,origin=url)),400,url)
+        for invalid in (dict(name="A\u202e"),dict(name="x"*81),dict(revision=False),dict(token="invalid")):
+            self.assertEqual(post(dict(valid,**invalid)),400)
+        self.assertEqual(post(valid),200)
+
     def test_alarm_and_workorder_records_use_the_session_actor(self):
         # A note written before enrollment must retain its original attribution.
         alarm = self.request("GET", "/api/alarms")[1]["events"][0]["id"]
