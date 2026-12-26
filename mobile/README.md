@@ -1,6 +1,6 @@
 # 汇能智能 Android 客户端
 
-0.5.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。WebView 只加载随包发布的手机界面。手机直接访问客户站，官网提供安装包。
+0.6.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
 
 ## 首次使用
 
@@ -9,7 +9,20 @@
 3. 使用站点账号登录。需要改初始密码时按页面提示操作。未认领的站点须先由管理员在站点服务器上完成首次设置。演示站按既有策略免登录。
 4. 再次启动时直接连接已绑定站点。退出登录会保留绑定。选择「切换站点」可改连其他站点，选择「解绑」并确认后移除本机记录。
 
-概览、测点和告警仅供查看。测点可按设备、质量和关键词筛选。「我的」可调整刷新周期。断线保留本次会话中最后一次成功读取的结果和时间，退出、切站或结束进程后不保留。没有后台告警推送或分合闸控制。
+测点可按设备、质量和关键词筛选。「我的」可调整刷新周期。断线保留本次会话中最后一次成功读取的结果和时间，退出、切站或结束进程后不保留。
+
+## 平板与三维看板
+
+- 常规手机窗口使用竖屏。平板可随系统旋转。屏幕短边和当前窗口宽度均达到 600 CSS 像素时显示三维看板，窗口宽度达到 960 CSS 像素时，设备、测点和告警列表可与详情并排查看。
+- 在概览点模型、标注或底部设备名，镜头会移至设备。选中配电柜后点柜上的仪表可放大，再点设备可退出特写。单指旋转、双指缩放，点「回到全景」复位。
+- 从「设备」进入详情，点「三维定位」可直接查看对应设备和实时读数。三维页按站点加载配电、光伏或储能模型。未匹配模型的测点仍可在测点页查看。
+
+## 告警与开关操作
+
+- 在「我的 → 系统告警通知」选择级别并允许系统通知。默认关闭，按站点和账号保存。首次读取记录作为基准，此后提醒新增且尚未恢复的告警。点系统通知进入告警列表。
+- 前台随刷新检查。后台向 Android 申请每 15 分钟检查一次，实际时间由系统调度。进程结束或会话失效后停止。两次检查之间已恢复的告警可能没有通知，值守时请查看站点记录。
+- 告警处置仅对接口支持的记录开放，当前支持 `simulation-数字` 编号。有权限的用户可确认、写备注并查看处置记录。本机免登录联调使用站点的运维角色。
+- 开关操作仅在调试包中对本机回环地址的仿真站点开放。核对测点、开关位置、操作原因后按站点配置输入操作密码或短信验证码。短信方式需站点配置发送服务。提交后检查网关新采样的回读结果。若结果不明，先核对站点记录和当前开关位置。正式站点及离线样例不提供此入口。
 
 ## 常用测点和趋势
 
@@ -38,13 +51,15 @@
 
 - 没有服务器时，选「查看离线样例」。148 个测点及 4 条告警取自配电房仿真网关在 2026-12-26 的一次采样，数据固定。连接失败时不会自动切换到样例。
 - 电脑上的配电房演示站正常运行后，安卓模拟器可在「选择服务器」的「模拟器」一栏选择综合能源、配电房、光伏或储能站点。真机使用 USB 反向端口转发，保持电脑上的服务只监听本机。正式账号请使用 HTTPS。
-- 以下命令从项目根目录运行。USB 需要 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 和一台已授权此电脑调试的手机。脚本每次只映射指定的仿真项目。默认配电房 18741，也可用 `-Project solar-station` 连接光伏 18751 或 `-Project storage-station` 连接储能 18761。解除对应映射时传入相同的项目名。找不到 adb 时可指定 `-Adb` 路径。
+- 以下命令从项目根目录运行。USB 需要 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 和一台已授权此电脑调试的手机。双击项目根目录的「连接安卓平板.bat」可一次接通三个已启动的仿真站点。拔线后重新接入时再运行一次，保留已安装的应用和站点绑定。脚本会核对项目和数据来源，跳过不可用的站点及端口冲突。单独运行 PowerShell 脚本时默认配电房 18741，也可用 `-Project solar-station` 连接光伏 18751 或 `-Project storage-station` 连接储能 18761。解除对应映射时传入相同的项目名。找不到 adb 时可指定 `-Adb` 路径。
 
 ```powershell
 # 已安装时省略 -Install，然后在应用中选择「配电房 · USB」并确认连接
 .\mobile\android\connect-usb.ps1 -Install
-# 测试结束后解除转发
+# 解除配电房转发
 .\mobile\android\connect-usb.ps1 -Disconnect
+# 解除三个项目的转发
+.\mobile\android\connect-usb.ps1 -AllProjects -Disconnect
 ```
 
 ## 项目接口
@@ -54,12 +69,17 @@
 | 检查会话 | `GET /api/session` |
 | 登录、改密、退出 | `POST /api/session/login`、`/api/session/password`、`/api/session/logout` |
 | 实时读数和采集状态 | `GET /api/telemetry` |
-| 告警记录 | `GET /api/alarms` |
+| 告警记录与详情 | `GET /api/alarms`、`GET /api/alarm?id=…` |
+| 告警确认与备注 | `POST /api/alarms/acknowledge`、`POST /api/alarms/notes` |
+| 本机开关状态、操作与回读 | `GET /api/station-control`、`POST /api/station-control` |
+| 本机操作验证码 | `POST /api/operation-security`，仅允许 `controlSend` |
 | 单测点趋势 | `GET /api/history?point=in1.p&hours=1`，支持 1、6、24 小时 |
 
 原生层只访问选定站点和白名单接口。设备列表按本次可见测点分组，曲线沿用项目历史数据，缺测段保留空白。调试样例中部分测点附有同一采样时刻向前的历史片段，未附历史的测点不能在样例中查曲线。
 
 ## 构建与站点码
+
+先在平台项目根目录用 Node.js 和 `npm ci` 安装依赖。联调目录直接使用 `src/twin`。独立检出时将 `huineng-models` 放在 `huineng-platform` 同级，构建脚本自动打包平板三维模块并附上 Three.js 许可。
 
 Windows PowerShell 5.1 或 PowerShell 7，JDK 17 或更高。脚本可使用 Android SDK 35，也可在没有完整 SDK 时下载校验过的独立编译工具。首次联网获取依赖后可重复离线构建。调试密钥、密码保护文件和工具留在本机 `.qa/android-tools` 中，不随源码发布。清空这个目录会失去原调试签名。
 
@@ -71,6 +91,10 @@ Windows PowerShell 5.1 或 PowerShell 7，JDK 17 或更高。脚本可使用 And
 # 依赖平台项目的 playwright-core 和本机 Edge
 node mobile/test-ui.mjs
 node mobile/test-ui.mjs --live
+node mobile/test-tablet.mjs
+node mobile/test-alarm-log.mjs
+node mobile/test-switch.mjs
+python -B -X utf8 mobile/android/tests/check_bridge.py --live
 ```
 
 产物为 `.qa/android/huineng-debug.apk`。第二条命令核验已有包的签名和资源，改动原生代码后需重新构建。`--live` 会从本机配电房、光伏和储能站点读取数据。界面测试使用模拟的原生回调，不涵盖实体摄像头、系统授权弹窗和 USB 设备。
@@ -79,4 +103,4 @@ node mobile/test-ui.mjs --live
 
 ## 发布前检查
 
-本项目当前提供调试构建。正式发布需独立保管发行密钥，关闭调试和明文访问，移除调试站点及样例资源，验证真机相机、图片选择、系统返回、权限拒绝、掉线重连及覆盖升级。确认正式包签名后，再按独立官网的下载配置发布。详见 [ZXing 第三方声明](android/licenses/THIRD_PARTY_NOTICES.md)。
+本项目当前提供调试构建。正式发布需独立保管发行密钥，关闭调试和明文访问，移除调试站点及样例资源，验证真机相机、图片选择、系统返回、权限拒绝、掉线重连及覆盖升级。确认正式包签名后，再按独立官网的下载配置发布。详见 [ZXing 与 Three.js 第三方声明](android/licenses/THIRD_PARTY_NOTICES.md)。
