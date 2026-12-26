@@ -13,6 +13,12 @@
   <script defer src="trend.js"></script>
   <link rel="stylesheet" href="alarm-stats.css">
   <script defer src="alarm-stats.js"></script>
+  <link rel="stylesheet" href="analysis.css">
+  <link rel="stylesheet" href="compare.css">
+  <link rel="stylesheet" href="phases.css">
+  <script defer src="power-profile.js"></script>
+  <script defer src="compare.js"></script>
+  <script defer src="phases.js"></script>
   <script defer src="dashboard.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -107,6 +113,18 @@
         </div>
         <div id="pointList"></div>
       </section>
+      <section id="analysis" hidden>
+        <h2>数据分析</h2>
+        <div id="analysisModes" role="group" aria-label="分析方式">
+          <button data-mode="power">负荷分析</button>
+          <button data-mode="compare">曲线对比</button>
+          <button data-mode="phase">三相参数</button>
+        </div>
+        <p id="analysisEmpty" class="empty" hidden></p>
+        <div id="powerPanel" hidden></div>
+        <div id="comparePanel" hidden></div>
+        <div id="phasePanel" hidden></div>
+      </section>
       <section id="alarms" hidden>
         <div class="points-title"><h2>告警</h2><button id="clearAlarmFilters" class="link" hidden>重置筛选</button></div>
         <div id="alarmStats"></div>
@@ -134,6 +152,7 @@
       <button data-tab="overview"><span data-icon="home"></span>概览</button>
       <button data-tab="devices"><span data-icon="cabinet"></span>设备</button>
       <button data-tab="points"><span data-icon="pulse"></span>测点</button>
+      <button data-tab="analysis"><span data-icon="analysis"></span>分析</button>
       <button data-tab="alarms"><span data-icon="alarm"></span>告警</button>
       <button data-tab="profile"><span data-icon="user"></span>我的</button>
     </nav>

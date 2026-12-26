@@ -2,6 +2,7 @@
 
 const $ = id => document.getElementById(id)
 const paths = {
+  analysis:'M3 3v18h18M7 16v-2m5 2v-6m5 6v-4M6 9l5-4 5 2 5-5',
   star:'M12 2.75l2.9 5.92 6.55.94-4.74 4.62 1.12 6.52L12 17.67l-5.83 3.08 1.12-6.52L2.55 9.61l6.55-.94z',
   cabinet:'M4 21V3h16v18H4zM8 7h8M8 10h8M8 17h.1M12 17h.1M16 17h.1',
   room:'M3 21V9l6 3V9l6 3 1-9h3l2 18H3zM7 16h2M12 16h2M17 16h.1',
@@ -245,6 +246,7 @@ function clear(resetNative = true) {
   favorites = []
   alarmDevice = ''
   window.alarmStats.reset()
+  resetAnalysis(true)
   $('onlyFavorites').setAttribute('aria-pressed','false')
   $('alarmSearch').value = ''
   $('search').value = $('status').value = $('level').value = $('quality').value = ''
@@ -427,6 +429,7 @@ async function refresh() {
 }
 $('interval').onchange = () => { schedule(); render() }
 $('refresh').onclick = () => {
+  if (tab === 'analysis' && !loading) analysisRefresh++
   refresh()
   if (window.monitorTrend && tab === 'overview' && !sample) window.monitorTrend.refresh()
 }
@@ -611,6 +614,69 @@ function source() {
   if (frame().source === 'ingest') return '现场采集'
   return '站点数据'
 }
+let analysisMode = 'power'
+let analysisRefresh = 0
+let comparePrimary = ''
+function resetAnalysis(clearMode = false) {
+  window.monitorCompare.reset()
+  window.powerProfile.reset()
+  window.phasePanel.reset()
+  for (const id of ['powerPanel','comparePanel','phasePanel','analysisEmpty']) $(id).textContent = ''
+  if (clearMode) {
+    analysisMode = 'power'
+    comparePrimary = ''
+    analysisRefresh = 0
+  }
+}
+function changeAnalysis(next,pointId = '') {
+  if (analysisMode !== next || pointId) resetAnalysis()
+  analysisMode = next
+  comparePrimary = pointId
+  switchTab('analysis')
+}
+for (const b of $('analysisModes').children) {
+  b.onclick = () => { if (analysisMode !== b.dataset.mode) changeAnalysis(b.dataset.mode) }
+}
+function analysis() {
+  const points = allPoints()
+  const first = primaryPoint(points)
+  const power = points.some(p => p.unit === 'kW')
+  const modes = {power,compare:true,phase:window.phasePanel.available(points)}
+  if (!modes[analysisMode]) {
+    resetAnalysis()
+    analysisMode = power ? 'power' : 'compare'
+  }
+  for (const b of $('analysisModes').children) {
+    const key = b.dataset.mode
+    if (key === 'power') b.textContent = first && /^pv\d+\./.test(first.id) ? '出力分析' :
+      first && /^ess\d+\./.test(first.id) ? '充放电分析' : '负荷分析'
+    b.hidden = !modes[key]
+    b.setAttribute('aria-pressed',String(analysisMode === key))
+    $(key+'Panel').hidden = !points.length || analysisMode !== key
+  }
+  $('analysisModes').hidden = !points.length
+  showText('analysisEmpty',points.length ? '' : !feed.at && !feed.error ? '正在读取测点…' : '暂无可分析的测点')
+  if (!points.length) {
+    window.monitorCompare.reset()
+    window.powerProfile.reset()
+    window.phasePanel.reset()
+    return
+  }
+  const version = epoch
+  const opts = {points,origin,epoch,refresh:analysisRefresh,manual:$('interval').value === '0',
+    sample:sample ? sampleHistory || {} : null,
+    primary:pointById(comparePrimary) || first,
+    onUnauthorized() {
+      if (version !== epoch || sample) return
+      clear()
+      entry('credentials','会话已过期，请重新登录。')
+    },
+    openPoint:(id,item)=>openSheet('point',id,item),
+  }
+  if (analysisMode === 'phase') window.phasePanel.mount($('phasePanel'),opts)
+  else if (analysisMode === 'compare') window.monitorCompare.mount($('comparePanel'),opts)
+  else window.powerProfile.mount($('powerPanel'),opts)
+}
 function render() {
   if (!feed) return
   $('refresh').hidden = sample
@@ -630,11 +696,12 @@ function render() {
   fresh.textContent = sample ? '离线样例 · 采样于 '+date(frame().timestamp,true) :
     (visible.error ? (visible.at ? '缓存数据' : '未获取数据') : source())+' · '+
     (visible.at ? date(visible.at)+' 更新' : visible.error ? '请重试' : '正在同步…')
-  ;({overview,devices:devicesView,points:pointsView,alarms:alarmsView,profile})[tab]()
+  ;({overview,devices:devicesView,points:pointsView,analysis,alarms:alarmsView,profile})[tab]()
   if (selected) details()
   if (!sample) scheduleExpiry()
 }
 function switchTab(next, reset = false) {
+  if (tab === 'analysis' && next !== tab) resetAnalysis()
   tab = next
   limit = 60
   if (reset && tab === 'devices') $('deviceSearch').value = ''

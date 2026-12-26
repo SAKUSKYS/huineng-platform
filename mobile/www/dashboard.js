@@ -347,6 +347,12 @@ function detailPoint(panel,p) {
     ['测点名称',p.name],['测点编号',p.id],['采集状态',state],
     ['采样时间',date(reading(p).time,true)],['网关',p.gatewayId || gateway().gatewayId],
   ]))
+  if (!p.id.endsWith('.s') && allPoints().some(other => other.id !== p.id && !other.id.endsWith('.s') && other.unit === p.unit)) {
+    info.append(relation('comparePoint','曲线对比',() => {
+      closeSheet()
+      changeAnalysis('compare',p.id)
+    }))
+  }
   if (p.device) info.append(deviceLink(p.device))
   const alarms = events().filter(a=>a.pointId===p.id)
   if (alarms.length) info.append(el('h3','related-title','相关告警'),list(alarms,alarmRow,''))
