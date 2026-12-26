@@ -14,7 +14,7 @@ ASSETS = (
     *PAGES, "assets/css/style.css",
     *(f"assets/js/{name}.js" for name in ("main", "catalog", "milestones", "screen-carousel", "work-flow")),
     *(f"assets/img/{name}" for name in (
-        "cabinet-front.png", "company-linework.png", "favicon-32.png", "gateway-front.webp",
+        "cabinet-front.png", "company-linework.png", "favicon-32.png", "gateway-front.webp", "gongan.png",
         "hn9200-a-thumb.png", "hn9200-b-thumb.png", "logo.png", "mark-180.png", "mark-64.png",
         "mark.png", "meter-front.webp")),
     *(f"assets/img/catalog/{name}.svg" for name in (

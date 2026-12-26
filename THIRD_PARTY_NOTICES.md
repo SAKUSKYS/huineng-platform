@@ -4,6 +4,10 @@
 
 本文的文件路径相对于 `huineng-platform` 源码根目录，离线还原后相对于 `汇能智能/`。安装包可能仅含部分文件，具体以所部署的组件为准。
 
+## 公安备案图标
+
+登录页的 `public/gongan.png` 与内嵌官网的 `website/site/assets/img/gongan.png` 沿用独立官网的公安备案图标，链接至[浙公网安备 33038202005207 号](https://beian.mps.gov.cn/#/query/webSearch?code=33038202005207)。按[独立官网声明](https://github.com/SAKUSKYS/huineng-site/blob/main/THIRD_PARTY_NOTICES.md)，图标来源为[中国政府网](https://www.gov.cn/images/2018guohui03.png)。仓库未附图标的独立再许可文件。HSL-NC 和 HSL-Commercial 均不授予将图标或备案信息挪作其他用途的权利。
+
 ## 一次接线图
 
 图元渲染组件 `src/ElectricalGlyph.vue` 使用下列素材。分发图元或包含它们的前端时，请一并保留对应的署名、许可和修改说明。

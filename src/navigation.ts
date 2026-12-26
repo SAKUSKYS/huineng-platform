@@ -49,14 +49,16 @@ function syncLocation() {
 }
 
 export function useNavigation() {
+  // Multiple nested consumers can mount and unmount independently.
+  const sync = () => syncLocation()
   onMounted(() => {
-    window.addEventListener('popstate', syncLocation)
-    window.addEventListener('hashchange', syncLocation)
+    window.addEventListener('popstate', sync)
+    window.addEventListener('hashchange', sync)
     syncLocation()
   })
   onBeforeUnmount(() => {
-    window.removeEventListener('popstate', syncLocation)
-    window.removeEventListener('hashchange', syncLocation)
+    window.removeEventListener('popstate', sync)
+    window.removeEventListener('hashchange', sync)
   })
   return currentLocation
 }

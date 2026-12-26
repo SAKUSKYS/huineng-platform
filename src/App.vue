@@ -2,12 +2,17 @@
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import AccountAccess from './AccountAccess.vue'
 import Workbench from './Workbench.vue'
-import { navigateTo } from './navigation'
+import { navigateTo, useNavigation } from './navigation'
 import { platformTitle, projectName } from './projectProfile'
 import { refreshSession, session, sessionError } from './session'
 import './industrial.css'
 
 document.title = `${projectName} · ${platformTitle}`
+const location = useNavigation()
+const loginEntry = computed(() => location.value.hash.split('?')[0] === '#/login')
+watch([loginEntry, () => session.value?.mode], ([entry, mode]) => {
+  if (entry && mode === 'authenticated') navigateTo('#/', { replace: true })
+}, { immediate: true })
 
 const workbenchKey = computed(() => {
   const user = session.value?.user
@@ -42,7 +47,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AccountAccess v-if="session?.mode === 'login'" mode="login" />
+  <AccountAccess v-if="session?.mode === 'login' && session.canSetup && location.route === 'account-setup'" key="first-setup" mode="setup" standalone />
+  <AccountAccess v-else-if="session?.mode === 'login' || (session?.mode === 'demo' && loginEntry)" key="login" mode="login" />
   <AccountAccess v-else-if="session?.user?.mustChangePassword" mode="password" forced />
   <Workbench v-else-if="session" :key="workbenchKey" />
   <main v-else class="session-status">

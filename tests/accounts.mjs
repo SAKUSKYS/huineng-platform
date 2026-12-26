@@ -257,6 +257,21 @@ export async function testAccounts(browser, url, { navigate, screenshot }) {
   }
   reader.on('request', request => readerRequests.push(new URL(request.url()).pathname))
   try {
+    await admin.goto(customer + '/#/login')
+    await heading(admin, '登录汇能智能').waitFor()
+    await button(admin, '显示密码').click()
+    assert.equal(await admin.getByLabel('密码', { exact: true }).getAttribute('type'), 'text')
+    await button(admin, '隐藏密码').click()
+    assert.equal(await admin.getByLabel('密码', { exact: true }).getAttribute('type'), 'password')
+    assert.deepEqual(await admin.locator('.access-filing a').evaluateAll(links => links.map(link => link.href)), [
+      'https://beian.miit.gov.cn/', 'https://beian.mps.gov.cn/#/query/webSearch?code=33038202005207',
+    ])
+    await admin.setViewportSize({ width: 390, height: 844 })
+    await screenshot(admin, 'login-demo-mobile.png')
+    assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth), 390)
+    await admin.getByRole('link', { name: '进入演示站' }).click()
+    await admin.locator('.workbench').waitFor()
+    await admin.setViewportSize({ width: 1366, height: 768 })
     await testDemoAccounts(admin, { navigate, screenshot })
     await admin.getByRole('link', { name: '启用本站账号', exact: true }).click()
     await heading(admin, '启用账号管理').waitFor()

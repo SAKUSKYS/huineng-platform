@@ -876,8 +876,20 @@ article p{text-wrap:pretty}
   font-size:13px;color:var(--text-3);
 }
 .footer-bottom span{display:block}
-.footer-bottom .beian{color:inherit;text-decoration:none;border-bottom:1px solid transparent;transition:color .2s,border-color .2s}
-.footer-bottom .beian:hover{color:var(--brand-deep);border-bottom-color:currentColor}
+.footer-legal{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+.footer-bottom .beian{
+  display:inline-flex;align-items:center;gap:4px;white-space:nowrap;
+  color:inherit;text-decoration:none;border-bottom:1px solid transparent;transition:color .2s,border-color .2s;
+}
+.footer-bottom .beian:is(:hover,:focus-visible){color:var(--brand-deep);border-bottom-color:currentColor}
+/* 预留固定返回顶部按钮的位置，窄屏将按钮留在文字下方。 */
+@media (min-width:361px) and (max-width:1424px){
+  .footer-bottom > span{margin-right:52px}
+}
+@media (max-width:360px){
+  .footer-bottom{padding-bottom:70px}
+  .footer-legal > span{font-size:12px}
+}
 
 /* ---------- 回到顶部 ---------- */
 .to-top{

@@ -433,6 +433,7 @@ onBeforeUnmount(() => {
           <a :href="routeHref('settings', { tab: 'security' })" :title="session.user.name" aria-label="个人账号">{{ session.user.name }}</a>
           <button type="button" :disabled="signingOut" @click="signOut">退出</button>
         </div>
+        <a v-else-if="session?.mode === 'demo'" class="login-entry" href="#/login" :target="dirty ? '_blank' : undefined" rel="noopener">登录</a>
       </div>
     </header>
     <Transition name="navigation-scrim">
@@ -635,6 +636,8 @@ onBeforeUnmount(() => {
 @media(max-width:840px) { .project-hub-switch {padding-inline:6px;font-size:12px}.site-context:has(.project-hub-switch) .topbar-site{display:none} }
 @media(max-width:550px){.project-hub-switch{display:none}}
 .session-tools { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.login-entry { flex: none; padding: 8px 4px; white-space: nowrap; color: var(--theme-topbar-text); text-decoration: none; }
+.login-entry:hover, .login-entry:focus-visible { color: var(--theme-accent); text-decoration: underline; }
 .session-tools a { max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session-tools button { min-height: 30px; padding-inline: 8px; border: 1px solid var(--theme-topbar-border); border-radius: var(--shape-component-radius, 6px); background: transparent; color: var(--theme-topbar-text); white-space: nowrap; }
 .session-tools button:hover { background: var(--theme-topbar-hover); }
