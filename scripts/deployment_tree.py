@@ -51,7 +51,7 @@ def show(plan):
             else:
                 print(f"      前端目录  {location(plan.frontends[target.id])}")
             print(f"      业务库    {location(plan.databases[target.id])}")
-            if gateway := plan.gateways.get(target.id):
+            for gateway in plan.gateway_groups.get(target.id, []):
                 source = "仿真" if gateway.mode == "simulation" else "外部上报"
                 print(f"      采集网关  {instance(gateway)}  {source} → {target.id}，每 2 秒推送")
     if plan.monitor:

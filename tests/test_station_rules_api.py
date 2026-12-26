@@ -141,7 +141,7 @@ class StationRulesAPI(unittest.TestCase):
         self.assertEqual(linked["workOrderId"], order["id"])
 
     def test_scope_and_versions(self):
-        solar = json.loads((Path(__file__).resolve().parents[1]/"projects/solar-station/project.json").read_text("utf8"))
+        solar = json.loads((Path(__file__).with_name("fixtures") / "solar-single.json").read_text("utf8"))
         self.start("simulation", solar)
         self.call(expect=403)
         self.call(STATION_RULES + "?siteId=outside", headers=ROLE, expect=404)

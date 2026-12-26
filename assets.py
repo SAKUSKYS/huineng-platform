@@ -27,7 +27,7 @@ AREAS = {
 
 
 def device_area(identifier):
-    if identifier in ("pv1", "ess1"):
+    if identifier.startswith(("pv", "ess")):
         return "@local-energy"
     return "@local-high" if identifier.startswith("hv-") else "@local-low"
 
@@ -89,9 +89,9 @@ class AssetStore:
                         for identifier, name in device_names.items()}
         area_ids = {device["areaId"] for device in self.devices.values()}
         self.areas = {key: name for key, name in AREAS.items() if key in area_ids}
-        if self.devices.keys() == {"pv1"}:
+        if self.devices and all(code.startswith("pv") for code in self.devices):
             self.areas["@local-energy"] = "光伏发电区"
-        elif self.devices.keys() == {"ess1"}:
+        elif self.devices and all(code.startswith("ess") for code in self.devices):
             self.areas["@local-energy"] = "储能设备区"
 
     def __init__(self, documents, device_names):

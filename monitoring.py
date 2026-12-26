@@ -224,7 +224,7 @@ def next_run(timestamp, clock):
     return due if due > timestamp else due + DAY
 
 
-def report_metrics(samples, start, *, storage=False):
+def report_metrics(samples, start, *, storage=False, max_interval=DEMAND_HISTORY_STEP):
     """Count observations in [00:00, 24:00), using the right endpoint only for integration."""
     def empty():
         return dict(coveredMs=0, sampleCount=0, peakKw=None, peakAt=None, area=0.0, charge=0.0, discharge=0.0)
@@ -243,7 +243,7 @@ def report_metrics(samples, start, *, storage=False):
                 entry["sampleCount"] += 1
                 if entry["peakKw"] is None or value > entry["peakKw"]:
                     entry.update(peakKw=value, peakAt=at)
-        if previous and 0 < at - previous[0] <= DEMAND_HISTORY_STEP:
+        if previous and 0 < at - previous[0] <= max_interval:
             left, prior = previous
             # Match station_totals: signed storage setpoints hold until the
             # next reading. Other meters use a trapezoid split at each hour.
@@ -415,10 +415,15 @@ class DailyReports:
         start = day_start(day)
         source = "ingest" if self.server.telemetry.ingest else "simulation"
         try:
-            history = self.server.monitoring.history(point, "kW", 24, start + DAY, resolution=DEMAND_HISTORY_STEP)
-            if history["source"] != source or history["point"] != point or history["unit"] != "kW":
-                raise ValueError("历史数据来源或测点不匹配。")
-            metrics = report_metrics(history["samples"], start, storage=point == "ess1.p")
+            if getattr(self.server, "multi_gateway", False):
+                samples = self.server.monitoring.daily_samples(point, start)
+                metrics = report_metrics(samples, start, max_interval=self.server.monitoring.stale_ms,
+                                         storage=self.server.monitoring.storage)
+            else:
+                history = self.server.monitoring.history(point, "kW", 24, start + DAY, resolution=DEMAND_HISTORY_STEP)
+                if history["source"] != source or history["point"] != point or history["unit"] != "kW":
+                    raise ValueError("历史数据来源或测点不匹配。")
+                metrics = report_metrics(history["samples"], start, storage=point == "ess1.p")
             status, message = ("ready", "") if metrics["coveredMs"] else ("empty", "没有可积分的连续样本，可稍后重试。")
         except (sqlite3.Error, OSError, KeyError, TypeError, ValueError, ArithmeticError):
             logging.exception("无法生成 %s %s 运行日报", day, point)

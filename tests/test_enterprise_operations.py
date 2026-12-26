@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from gateway.client import GatewayUnavailable, signed_post
 from gateway.energy import power_balance
-from gateway.model import sampled_values
+from gateway.model import bound_values, sampled_values
 from gateway.server import GatewayServer
 from monitoring import HOUR
 from platform_stack import Deployment, enterprise_operations
@@ -50,12 +50,18 @@ class PowerSummaryTests(unittest.TestCase):
         self.assertEqual(result["yesterday"], dict(energyKwh=None, chargeKwh=None, dischargeKwh=None, coverage=0))
 
 
-class EnterpriseTests(unittest.TestCase):
+class EnterpriseFixture(unittest.TestCase):
+    legacy_solar = False
+
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory()))
         self.enterContext(patch.object(Handler, "log_request"))
         self.enterContext(patch("time.time_ns", return_value=NOW * 1_000_000))
         spec = json.loads((ROOT / "deploy/local.json").read_text(encoding="utf-8"))
+        if self.legacy_solar:
+            spec["services"] = [s for s in spec["services"] if s.get("customerId") != "solar"]
+            spec["services"].append(dict(id="solar-gateway", role="gateway", name="单路光伏网关",
+                                         customerId="solar", port=18755, mode="simulation"))
         for entry in spec["services"]:
             if entry["role"] == "customer":
                 entry["db"] = str(root / entry["id"] / "test.db")
@@ -69,21 +75,26 @@ class EnterpriseTests(unittest.TestCase):
         self.enterContext(patch("platform_stack.release_server", return_value=HuinengServer))
         for site in sorted(deployment.customers, key=lambda item: item is self.parent):
             project = deployment.projects[site.id]
-            manifest = json.loads((ROOT / "projects" / project / "project.json").read_text(encoding="utf-8"))
+            source = ROOT / "projects" / project / "project.json"
+            if self.legacy_solar and site.id == "solar":
+                source = Path(__file__).with_name("fixtures") / "solar-single.json"
+            manifest = json.loads(source.read_text(encoding="utf-8"))
             manifest["release"] = manifest["initialRelease"]
             deployment._releases[site.id] = SimpleNamespace(runtime=ROOT, manifest=manifest)
             deployment.frontends[site.id] = root / "web"
             server = self.enterContext(deployment.service(replace(site, port=0), dedicated=True))
             deployment.customers[deployment.customers.index(site)] = replace(site, port=server.server_port)
             self.servers[site.id] = server
-            client = server.receiver.gateway
-            gateway = self.enterContext(GatewayServer(0, instance_id=client.gateway_id, customer_id=site.id,
-                                                      secret=client.key.decode("ascii")))
-            client.port = gateway.server_port
-            worker = Thread(target=gateway.serve_forever, args=(0.01,))
-            worker.start()
-            self.addCleanup(worker.join)
-            self.addCleanup(gateway.shutdown)
+            channels = server.receiver.channels.values() if server.multi_gateway else [server.receiver]
+            for channel in channels:
+                client = channel.gateway
+                gateway = self.enterContext(GatewayServer(0, instance_id=client.gateway_id, customer_id=site.id,
+                                                          secret=client.key.decode("ascii")))
+                client.port = gateway.server_port
+                worker = Thread(target=gateway.serve_forever, args=(0.01,))
+                worker.start()
+                self.addCleanup(worker.join)
+                self.addCleanup(gateway.shutdown)
             thread = Thread(target=server.serve_forever, args=(0.01,))
             thread.start()
             self.addCleanup(thread.join)
@@ -99,18 +110,6 @@ class EnterpriseTests(unittest.TestCase):
                 self.assertEqual(response.getheader("Cache-Control"), "no-store")
                 return json.loads(raw), response.headers
 
-    def test_snapshot_exposes_only_local_public_identity(self):
-        for instance, server in self.servers.items():
-            with self.subTest(instance=instance):
-                data, _ = self.request(instance, "/api/telemetry")
-                release = server.project_release
-                site = release.get("inventory") or {}
-                self.assertEqual(data["site"], {
-                    "id": site.get("siteId"), "name": site.get("name"), "instanceId": instance,
-                    "projectId": release["projectId"], "release": release["release"],
-                })
-                self.assertTrue(all(server.includes_point(row["id"]) for row in data["points"]))
-
     def sites(self):
         data, _ = self.request()
         self.assertEqual(data["timestamp"], NOW)
@@ -119,6 +118,16 @@ class EnterpriseTests(unittest.TestCase):
 
     def push(self, site, when=NOW - 1000, scenario="normal"):
         server = self.servers[site]
+        if server.multi_gateway:
+            values = {}
+            for binding in server.receiver.bindings:
+                gateway = server.receiver.channels[binding["gatewayId"]].gateway
+                samples = bound_values(when, [binding])
+                frame = dict(gatewayId=gateway.gateway_id, customerId=site, sentAt=when, scenario=scenario,
+                             mode="simulation", samples={k: [when, v] for k, v in samples.items()})
+                signed_post(server.server_port, "/internal/telemetry", gateway.key, frame)
+                values.update(samples)
+            return values
         gateway = server.receiver.gateway
         values = sampled_values(when, scenario)
         frame = dict(gatewayId=gateway.gateway_id, customerId=site, sentAt=when, scenario=scenario,
@@ -132,6 +141,10 @@ class EnterpriseTests(unittest.TestCase):
         _, headers = self.request(site, "/api/session/setup", "POST", json.dumps(
             dict(username="owner", name="admin", password="fixture-password-123")))
         return headers["Set-Cookie"].partition(";")[0]
+
+
+class LegacySolarTests(EnterpriseFixture):
+    legacy_solar = True
 
     def test_distinct_gateways_active_alarms_and_history(self):
         self.push("customer")
@@ -165,6 +178,49 @@ class EnterpriseTests(unittest.TestCase):
         self.assertEqual(a["alarms"], [])
         self.assertEqual((c["powerKw"], c["soc"], c["onlineDevices"]), (None, None, 0))
         self.assertEqual(c["alarms"][0]["pointId"], None)
+
+
+class EnterpriseTests(EnterpriseFixture):
+    def test_snapshot_exposes_only_local_public_identity(self):
+        for instance, server in self.servers.items():
+            with self.subTest(instance=instance):
+                data, _ = self.request(instance, "/api/telemetry")
+                release = server.project_release
+                site = release.get("inventory") or {}
+                self.assertEqual(data["site"], {
+                    **({"bindings": site["bindings"]} if "bindings" in site else {}),
+                    "id": site.get("siteId"), "name": site.get("name"), "instanceId": instance,
+                    "projectId": release["projectId"], "release": release["release"],
+                })
+                self.assertTrue(all(server.includes_point(row["id"]) for row in data["points"]))
+
+    def test_default_solar_station_aggregates_both_gateways(self):
+        solar = next(s for s in self.deployment.targets if s.id == "solar")
+        self.assertEqual((solar.tenant_id, solar.port, self.deployment.projects["solar"]),
+                         ("HN-PV", 18751, "solar-station"))
+        self.assertEqual([(g.id, g.port) for g in self.deployment.gateway_groups["solar"]],
+                         [("pv-east", 18755), ("pv-west", 18756)])
+        server = self.servers["solar"]
+        self.assertNotIn("automation", server.project_release["modules"])
+        catalog = {row["path"]: row for row in server.api_catalog()["items"] if row["method"] == "GET"}
+        self.assertNotIn("/api/station-rules", catalog)
+        self.assertNotIn("/api/point-table", catalog)
+        self.assertNotIn("/api/energy-history", catalog)
+        self.push("solar", NOW - 3000)
+        values = self.push("solar")
+        telemetry, _ = self.request("solar", "/api/telemetry")
+        self.assertEqual(len(telemetry["points"]), 36)
+        self.assertEqual(set(catalog["/api/history"]["params"][0]["options"]), set(values))
+        self.assertEqual({p["id"]: p["value"] for p in telemetry["points"]}, values)
+        inventory, _ = self.request("solar", "/api/service-inventory")
+        site, = inventory["sites"]
+        self.assertEqual(site["id"], "PV-01")
+        self.assertEqual([(d["id"], d["gatewayId"], len(d["points"])) for d in site["devices"]],
+                         [("pv1", "pv-east", 18), ("pv2", "pv-west", 18)])
+        summary = self.sites()[1]
+        self.assertEqual((summary["totalDevices"], summary["onlineDevices"]), (2, 2))
+        self.assertEqual(summary["powerKw"], values["pv1.p"] + values["pv2.p"])
+        self.assertGreater(summary["today"]["energyKwh"], 0)
 
     def test_local_read_only_authentication_and_no_cached_leaks(self):
         self.push("solar")
@@ -249,6 +305,7 @@ class EnterpriseTests(unittest.TestCase):
         self.assertEqual([(r["revision"], r["updatedBy"]) for r in result], [(1, "enterprise")] * 2)
         self.assertTrue(all(r["settings"] == SETTINGS for r in result))
         self.assertEqual(self.policies("room")[0]["settings"], SETTINGS)
+        self.assertEqual(self.policies("solar")[0]["settings"], SETTINGS)
         self.assertEqual(self.policies("storage")[0]["revision"], 0)
         effective, _ = self.request("room", path, Cookie=cookie, **OPERATOR)
         self.assertEqual(effective["channels"]["email"]["address"], "private@example.org")

@@ -9,7 +9,7 @@ from threading import Event, Lock, Thread
 
 from gateway.client import GatewayUnavailable
 from gateway.model import DEVICE_NAMES, MEASURES, POINT_IDS
-from gateway.protocol import (FRESH_MS, KNOWN_POINTS, MAX_BATCH_BYTES, SCENARIOS, SIGNATURE, decode, encode,
+from gateway.protocol import (FRESH_MS, MAX_BATCH_BYTES, SCENARIOS, SIGNATURE, decode, encode,
                               now_ms, signature, valid_reading)
 from monitoring import CURRENT_RULES
 from received_samples import RETENTION, ReceivedSamples
@@ -34,7 +34,8 @@ class ReceiverError(Exception):
         self.status = status
 
 
-def format_snapshot(timestamp, scenario, samples, missing_time, source=None, *, point_ids=POINT_IDS):
+def format_snapshot(timestamp, scenario, samples, missing_time, source=None, *, point_ids=POINT_IDS,
+                    device_names=DEVICE_NAMES):
     points = []
     for point_id in point_ids:
         device, measure = point_id.split(".")
@@ -48,7 +49,7 @@ def format_snapshot(timestamp, scenario, samples, missing_time, source=None, *, 
         points.append({
             "id": point_id,
             "name": name,
-            "device": DEVICE_NAMES[device],
+            "device": device_names[device],
             "unit": unit,
             "value": value,
             "quality": quality,
@@ -61,14 +62,18 @@ def format_snapshot(timestamp, scenario, samples, missing_time, source=None, *, 
 
 
 class GatewayReceiver:
-    def __init__(self, documents, client, interval_ms):
+    def __init__(self, documents, client, interval_ms, *, device_names=None, point_ids=POINT_IDS, route=None):
         if type(interval_ms) is not int or not 0 < interval_ms < STALE_MS:
             raise ValueError("网关推送周期无效。")
         self.gateway = client
         self.interval_ms = interval_ms
         self.ingest = client.mode == "ingest"
         self.path = documents.path
-        self.monitoring = ReceivedSamples(documents, client.gateway_id, client.mode, stale_ms=STALE_MS, gateway=client)
+        self.device_names = DEVICE_NAMES if device_names is None else device_names
+        self.devices = tuple(device_names or ())
+        self.point_ids = point_ids
+        self.monitoring = ReceivedSamples(documents, client.gateway_id, client.mode, stale_ms=STALE_MS, gateway=client,
+                                          devices=self.devices, point_ids=point_ids, route=route)
         self.station_dispatch = None
         self.station_control = None
         self.scenario_lock = Lock()
@@ -111,6 +116,8 @@ class GatewayReceiver:
                 or frame["mode"] != self.gateway.mode):
             raise ValueError
         scenario, sent, samples = frame["scenario"], frame["sentAt"], frame["samples"]
+        if self.devices and (scenario not in ("normal", "offline") or "energy" in frame or "pointTableVersion" in frame):
+            raise ValueError
         if "pointTableVersion" in frame:
             version = frame["pointTableVersion"]
             if self.ingest or type(version) is not int or not 1 <= version <= 2**53 - 1:
@@ -126,7 +133,7 @@ class GatewayReceiver:
             if scenario is not None:
                 raise ValueError
         elif (not isinstance(scenario, str) or scenario not in SCENARIOS
-              or samples.keys() != (set() if scenario == "offline" else KNOWN_POINTS)):
+              or samples.keys() != (set() if scenario == "offline" else self.monitoring.catalog)):
             raise ValueError
         if "energy" in frame:
             energy = frame["energy"]
@@ -139,11 +146,17 @@ class GatewayReceiver:
         for point, pair in samples.items():
             if (not isinstance(pair, list) or len(pair) != 2 or type(pair[0]) is not int
                     or pair[0] <= 0 or not 0 <= sent - pair[0] < FRESH_MS
-                    or (not self.ingest and pair[0] != sent) or not valid_reading(point, pair[1])):
+                    or (not self.ingest and pair[0] != sent)
+                    or not valid_reading(point, pair[1], devices=self.devices)):
                 raise ValueError
 
     @staticmethod
     def signed_request(handler, key, *, limit=MAX_BATCH_BYTES):
+        return GatewayReceiver.authenticate(handler, {key: None}, limit=limit)[1]
+
+    @staticmethod
+    def authenticate(handler, channels, *, limit=MAX_BATCH_BYTES):
+        """Choose a channel by its authenticated request, never by an untrusted JSON field."""
         headers = handler.headers
         if (not local_request(handler) or "Origin" in headers or "Sec-Fetch-Site" in headers
                 or "Cookie" in headers):
@@ -162,14 +175,17 @@ class GatewayReceiver:
         if len(raw) != length:
             raise ReceiverError(400, "推送请求不完整。")
         signed = headers.get_all(SIGNATURE, [])
-        if (len(signed) != 1 or not signed[0].isascii()
-                or not compare_digest(signed[0], signature(key, raw))):
-            raise ReceiverError(401, "推送凭证无效。")
-        return raw
+        if len(signed) == 1 and signed[0].isascii():
+            for key, channel in channels.items():
+                if compare_digest(signed[0], signature(key, raw)):
+                    return channel, raw
+        raise ReceiverError(401, "推送凭证无效。")
 
     def probe(self, handler):
         """Check the binding and return the challenge without accepting a reading or refreshing liveness."""
-        raw = self.signed_request(handler, self.gateway.key, limit=1024)
+        return self._probe(self.signed_request(handler, self.gateway.key, limit=1024))
+
+    def _probe(self, raw):
         try:
             data = decode(raw)
             if (data.keys() != {"customerId", "gatewayId", "mode", "sentAt", "nonce"}
@@ -200,7 +216,9 @@ class GatewayReceiver:
         return dict(status, reportedAt=sent, enabled=True, paused=False, error=None)
 
     def receive(self, handler):
-        raw = self.signed_request(handler, self.gateway.key)
+        return self._receive(self.signed_request(handler, self.gateway.key))
+
+    def _receive(self, raw):
         try:
             frame = decode(raw)
             status = (self._decode_status(frame.pop("fieldStatus"), frame.get("sentAt"))
@@ -218,7 +236,9 @@ class GatewayReceiver:
         return reply, signature(self.gateway.key, raw, reply)
 
     def receive_backfill(self, handler):
-        raw = self.signed_request(handler, self.gateway.key, limit=MAX_BACKFILL_BYTES)
+        return self._receive_backfill(self.signed_request(handler, self.gateway.key, limit=MAX_BACKFILL_BYTES))
+
+    def _receive_backfill(self, raw):
         received = now_ms()
         try:
             envelope = decode(raw)
@@ -261,7 +281,8 @@ class GatewayReceiver:
         # An offline simulation frame explicitly marks all points unavailable.
         # A stored, pre-upgrade frame cannot date points added to the catalog later.
         missing_time = sent if frame and frame["scenario"] == "offline" else 0
-        result = format_snapshot(sent or 0, scenario, samples, missing_time, self.gateway.mode)
+        result = format_snapshot(sent or 0, scenario, samples, missing_time, self.gateway.mode,
+                                 point_ids=self.point_ids, device_names=self.device_names)
         if last_valid is not None:
             # Link status takes precedence over individual device timeouts.
             # Only the current frame supplies value, quality and time.

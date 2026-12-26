@@ -3,6 +3,7 @@ from contextlib import closing
 from http.client import HTTPConnection
 import json
 from pathlib import Path
+from secrets import token_hex
 from tempfile import TemporaryDirectory
 from threading import Thread
 import time
@@ -109,9 +110,9 @@ class RuntimeApi(unittest.TestCase):
         while not self.server.project_runtime.checked and time.monotonic() < deadline:
             time.sleep(.01)
 
-    def get(self, path=PROJECT_RUNTIME, method="GET", **headers):
+    def get(self, path=PROJECT_RUNTIME, method="GET", body=None, **headers):
         with closing(HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)) as c:
-            c.request(method, path, headers=headers)
+            c.request(method, path, body=body, headers=headers)
             with c.getresponse() as r:
                 return r.status, json.loads(r.read()), r.headers
 
@@ -133,7 +134,25 @@ class RuntimeApi(unittest.TestCase):
         self.assertNotIn("private.sqlite", json.dumps(result))
         self.assertEqual(next(row for row in result["components"] if row["id"] == "api")["status"], "ok")
         self.server.project_release = {"mode": "production"}
-        self.assertEqual(self.get(**role)[0], 403)
+        self.assertEqual(self.get(**role)[0], 401)
+
+    def test_customer_diagnostics_require_a_local_admin_session(self):
+        self.server.project_release = {"mode": "customer"}
+        role = {"X-Role": "operator"}
+        self.assertEqual(self.get(**role)[0], 401)
+        status, session, headers = self.get(
+            "/api/session/setup", "POST", json.dumps(dict(username="owner", name="客户管理员", password=token_hex(16))),
+            Origin=f"http://127.0.0.1:{self.server.server_port}", **{"Content-Type": "application/json"})
+        self.assertEqual(status, 200, session)
+        self.assertEqual(session["mode"], "authenticated")
+        cookie = headers["Set-Cookie"].split(";", 1)[0]
+        self.assertEqual(self.get(**role)[0], 401)
+        status, result, headers = self.get(Cookie=cookie)
+        self.assertEqual(status, 200, result)
+        self.assertIn("no-store", headers["Cache-Control"])
+        self.assertEqual(len(result["components"]), 11)
+        self.assertNotIn("private.sqlite", json.dumps(result))
+        self.assertEqual(self.get(method="POST", Cookie=cookie)[0], 405)
 
     def test_admin_and_station_scope(self):
         account = dict(administrator=False, siteScope="all", mustChangePassword=False)

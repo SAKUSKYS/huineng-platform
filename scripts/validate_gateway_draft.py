@@ -9,6 +9,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from gateway.model import POINT_IDS
+from gateway.catalog import point_ids
 from platform_stack import DEFAULT_CONFIG, Deployment
 
 
@@ -39,7 +40,7 @@ def load_draft(path):
     interval, points = data["intervalMs"], data["points"]
     if interval is not None and (type(interval) is not int or not 100 <= interval <= 7500):
         raise ValueError("采集间隔须为空或 100 至 7500 的整数毫秒")
-    if not isinstance(points, list) or len(points) > len(POINT_IDS):
+    if not isinstance(points, list) or len(points) > 1024:
         raise ValueError("测点列表格式错误或数量超过仿真目录")
     if interval is None and not points:
         raise ValueError("草稿没有保存任何变更")
@@ -80,8 +81,8 @@ def validate_draft(path, config=DEFAULT_CONFIG):
     target = next((item for item in plan.customers if item.id == data["instanceId"]), None)
     if not target or target.tenant_id != data["tenantId"]:
         raise ValueError("租户或客户实例与部署清单不符")
-    gateway = plan.gateways.get(target.id)
-    if not gateway or gateway.id != data["gatewayId"]:
+    gateway = next((g for g in plan.gateway_groups.get(target.id, []) if g.id == data["gatewayId"]), None)
+    if not gateway:
         raise ValueError("网关未绑定此客户实例")
     if gateway.mode != "simulation":
         raise ValueError("仅支持仿真模式，不能校验外部接入网关")
@@ -91,8 +92,9 @@ def validate_draft(path, config=DEFAULT_CONFIG):
     if release and "inventory" in release.manifest:
         inventory = release.manifest["inventory"]
         site = inventory["siteId"]
-        allowed = {p for p in allowed if p.partition(".")[0] in inventory["devices"]
-                   and p not in inventory["excludePoints"]}
+        bindings = plan.channel_bindings(target).get(gateway.id)
+        devices = [b["deviceId"] for b in bindings] if bindings else inventory["devices"]
+        allowed = set(point_ids(devices)).difference(inventory["excludePoints"])
     seen = set()
     for index, row in enumerate(data["points"], 1):
         try:

@@ -66,6 +66,10 @@ class FieldCollectionTests(unittest.TestCase):
             with conn.getresponse() as response:
                 data = json.load(response)
                 self.assertEqual(response.status, status, data)
+                if path == "/api/session/setup" and status == 200:
+                    self.assertEqual(data["mode"], "authenticated")
+                    self.headers = {"Origin": h["Origin"], "Cookie": response.getheader("Set-Cookie").split(";", 1)[0],
+                                    "X-CSRF-Token": data["csrfToken"]}
                 return data
 
     def test_restart_and_deliver_the_original_samples(self):
@@ -119,7 +123,7 @@ class FieldCollectionTests(unittest.TestCase):
                     administrator=False, siteScope="all", mustChangePassword=False), "csrf"))):
                 self.request(status=403)
             self.site.project_release = {"mode": "live"}
-            self.request(status=403)
+            self.request(status=401)
             with patch.object(self.site.identity, "resolve", return_value=(None, (dict(
                     administrator=True, siteScope="all", mustChangePassword=False), "csrf"))):
                 self.assertFalse(self.request()["canSimulate"])
@@ -134,3 +138,17 @@ class FieldCollectionTests(unittest.TestCase):
             self.assertEqual(set(catalog[EDGE_COLLECTION,"GET"]["fields"]),set(result))
             for path in (EDGE_COLLECTION,"/internal/telemetry-backfill","/internal/edge-link"):
                 self.assertFalse(catalog[path,"POST"]["callable"])
+
+    def test_customer_admin_can_diagnose_but_cannot_pause_collection(self):
+        self.site.project_release = {"mode": "customer"}
+        with self.gateway():
+            self.request(status=401)
+            self.request(body={"action": "pause"}, status=401)
+            self.request("/api/session/setup", body={"username": "owner", "name": "客户管理员",
+                                                    "password": token_hex(16)}, headers={"Origin": self.headers["Origin"]})
+            self.request(headers={"X-Role": "operator"}, status=401)
+            self.assertFalse(self.request()["canSimulate"])
+            for action in ("pause", "resume"):
+                error = self.request(body={"action": action}, status=403)
+                self.assertIn("本机仿真站", error["error"])
+            self.assertFalse(self.request()["outbox"]["paused"])

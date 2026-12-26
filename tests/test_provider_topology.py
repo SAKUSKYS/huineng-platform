@@ -32,6 +32,7 @@ class TopologyTests(unittest.TestCase):
                     intervalSeconds=60, lastContactAt=None, token="private", report=None,
                     gateway={"id": "gw", "mode": "simulation"})
         pending = remote_view(site, 1_000_000)
+        self.assertNotIn("gateways", pending)
         self.assertEqual(pending["linkStatus"], "pending")
         self.assertEqual(pending["gateway"]["status"], "unknown")
         site.update(lastContactAt=1_000_000, report=dict(self.good, status="down", password="private"))
@@ -83,6 +84,40 @@ class TopologyTests(unittest.TestCase):
             back, = self.topology.snapshot()["sites"]
             self.assertEqual(back["linkStatus"], "online")
             self.assertGreater(back["lastContactAt"], lost["lastContactAt"])
+
+    def test_multiple_local_gateways_keep_separate_health_and_delivery_clocks(self):
+        other = Target("gateway", "gw-west", "西区网关", 18736, "tenant", "企业", "site", "simulation")
+        arch = Architecture([*self.arch.targets[:-1], other, self.arch.monitor], 5, 2)
+        topology = Topology(arch)
+        def report(customer, gateway, timeout):
+            self.assertEqual(customer["id"], "site")
+            return dict(id=gateway["id"], mode="simulation", status="healthy",
+                        lastDeliveredAt=100 if gateway["id"] == "gw" else 200, secret="private")
+        with patch.object(arch, "statuses", return_value={}) as monitor, \
+             patch("provider.topology.read_local", return_value=dict(self.good, gateway=None)) as local, \
+             patch("site_link.gateway_report", side_effect=report) as reader:
+            before, = topology.snapshot()["sites"]
+            self.assertIsNone(local.call_args.args[1])
+            self.assertEqual([g["lastDeliveredAt"] for g in before["gateways"]], [100, 200])
+            self.assertEqual(before["gateway"], before["gateways"][0])
+            self.assertNotIn("private", str(before))
+            monitor.return_value = {"gw-west": {"status": "down", "checkedAt": utc(time.time() + .1)}}
+            topology._next_check = 0
+            after, = topology.snapshot()["sites"]
+            self.assertEqual([g["status"] for g in after["gateways"]], ["healthy", "down"])
+            self.assertEqual(after["devices"], self.good["devices"])
+            local.assert_called_once()
+            self.assertEqual(reader.call_count, 2)
+            topology._next_contact = topology._next_check = 0
+            monitor.return_value = {}
+            def mixed_report(customer, gateway, timeout):
+                if gateway["id"] == "gw-west":
+                    raise ValueError("private")
+                return report(customer, gateway, timeout)
+            reader.side_effect = mixed_report
+            latest, = topology.snapshot()["sites"]
+            self.assertEqual([g["status"] for g in latest["gateways"]], ["healthy", "unknown"])
+            self.assertEqual(latest["linkStatus"], "online")
 
     def test_protected_routes_and_unconfigured_intake(self):
         with ProviderServer(0, 18733, architecture=self.arch) as server:

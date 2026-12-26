@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import sqlite3
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
@@ -25,26 +26,31 @@ BASE_RUNTIME_FILES = (
 PROBE_RUNTIME_FILES = BASE_RUNTIME_FILES + ("project_probes.py", "project_runtime.py", "api_catalog.py")
 FIELD_RUNTIME_FILES = PROBE_RUNTIME_FILES + ("gateway/binding.py",)
 RULE_RUNTIME_FILES = FIELD_RUNTIME_FILES + ("station_rules.py", "station_dispatch.py")
-RUNTIME_FILES = RULE_RUNTIME_FILES + ("station_control.py", "station_models.py",
-                                       "gateway/local_controls.py", "gateway/point_table.py")
+CONTROL_RUNTIME_FILES = RULE_RUNTIME_FILES + ("station_control.py", "station_models.py",
+                                               "gateway/local_controls.py", "gateway/point_table.py")
+RUNTIME_FILES = CONTROL_RUNTIME_FILES + ("gateway/catalog.py", "multi_gateway.py")
 
 
 def runtime_files(root):
     # Old frozen releases have no independent field receiver. Do not add
     # requirements to their manifests or include commissioning credentials.
-    if (root == ROOT or (root / "station_control.py").is_file() or (root / "station_models.py").is_file()
-            or ((root / "server.py").is_file() and b"from station_control import" in (root / "server.py").read_bytes())):
+    server = root / "server.py"
+    imports = server.read_bytes() if server.is_file() else b""
+    if (root == ROOT or (root / "gateway/catalog.py").is_file() or (root / "multi_gateway.py").is_file()
+            or b"from multi_gateway import" in imports or b"from gateway.catalog import" in imports):
         return RUNTIME_FILES
+    if ((root / "station_control.py").is_file() or (root / "station_models.py").is_file()
+            or b"from station_control import" in imports):
+        return CONTROL_RUNTIME_FILES
     if ((root / "station_rules.py").is_file() or (root / "station_dispatch.py").is_file()
-            or ((root / "server.py").is_file() and b"from station_rules import" in (root / "server.py").read_bytes())):
+            or b"from station_rules import" in imports):
         return RULE_RUNTIME_FILES
     if (root / "gateway/binding.py").is_file():
         return FIELD_RUNTIME_FILES
     # Immutable packages predating project monitoring must still verify and export.
     if (root / "project_runtime.py").exists() or (root / "project_probes.py").exists():
         return PROBE_RUNTIME_FILES
-    server = root / "server.py"
-    if server.is_file() and b"from project_runtime import" in server.read_bytes():
+    if b"from project_runtime import" in imports:
         return PROBE_RUNTIME_FILES
     return BASE_RUNTIME_FILES
 
@@ -80,8 +86,8 @@ def read(path):
     return obj
 
 
-def write(path, value):
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+def write(path, value, *, newline=None):
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline=newline)
 
 
 def inside(root, relative):
@@ -149,7 +155,42 @@ def checksum(folder, info):
     return digest.hexdigest()
 
 
-def verify(folder, project_id, release):
+def release_lock(info):
+    """Only public, content-bound metadata belongs in the portable lock."""
+    keys = ("projectId", "release", "digest", "schemaVersion", "managementApi", "frontendVersion",
+            "backendVersion", "sourceProject", "sourceRelease", "sourceDigest")
+    return {key: info[key] for key in keys if key in info}
+
+
+def lock_path(project, release):
+    return inside(project, f"locks/{version(release)}.json")
+
+
+def check_lock(project, info, *, required=False):
+    path = lock_path(project, info["release"])
+    if not path.exists() and not required:
+        return
+    if not path.is_file() or read(path) != release_lock(info):
+        raise ValueError(f"{info['projectId']} {info['release']} 版本锁缺失或内容不符，请核对原包或使用新版本号")
+
+
+def record_lock(project, info):
+    """Publish a complete lock exactly once, even with concurrent builders."""
+    path = lock_path(project, info["release"])
+    if not path.exists():
+        path.parent.mkdir(exist_ok=True, parents=True)
+        temp = path.with_name(f".lock-{uuid4().hex}.tmp")
+        try:
+            write(temp, release_lock(info), newline="\n")
+            path.hardlink_to(temp)
+        except FileExistsError:
+            pass
+        finally:
+            temp.unlink(missing_ok=True)
+    check_lock(project, info, required=True)
+
+
+def _verify_package(folder, project_id, release):
     info = read(folder / "release.json")
     expected = metadata(info, project_id, release)
     if any(info.get(k) != v for k, v in expected.items()):
@@ -162,6 +203,16 @@ def verify(folder, project_id, release):
     return Release(folder / "runtime", folder / "web", dict(info, digest=digest))
 
 
+def verify(folder, project_id, release):
+    package = _verify_package(folder, project_id, release)
+    if folder.parent.name == project_id and folder.parent.parent.name == "releases":
+        project, _ = folders(folder.resolve().parents[2], project_id)
+        check_lock(project, package.manifest, required="lockVersion" in package.manifest)
+    elif "lockVersion" in package.manifest:
+        raise ValueError("请将发布包和项目版本锁一同放入目标工作区后校验")
+    return package
+
+
 def build_release(project_id, release, root=ROOT):
     project, base = folders(root, project_id)
     dest = inside(base, version(release))
@@ -169,6 +220,7 @@ def build_release(project_id, release, root=ROOT):
         raise ValueError(f"{project_id} {release} 已存在，请使用新版本号")
     spec = read(project / "project.json")
     info = metadata(spec, project_id, release)
+    info["lockVersion"] = 1
     if spec.get("mode", "demo") not in ("demo", "customer"):
         raise ValueError("未知的项目模式")
     if spec.get("mode") == "customer" and spec.get("setupStatus") != "ready":
@@ -185,6 +237,8 @@ def build_release(project_id, release, root=ROOT):
             raise ValueError("基线不能是项目自身")
         _, releases = folders(root, parent)
         frozen = verify(inside(releases, parent_version), parent, parent_version)
+        if "sourceDigest" in spec and spec["sourceDigest"] != frozen.manifest["digest"]:
+            raise ValueError("来源版本与指定的基线摘要不一致")
         if any(info[key] != frozen.manifest[key] for key in
                ("schemaVersion", "frontendVersion", "backendVersion", "managementApi")):
             raise ValueError("项目技术版本与指定基线不一致")
@@ -194,6 +248,12 @@ def build_release(project_id, release, root=ROOT):
         info["sourceDigest"] = frozen.manifest["digest"]
         runtime, source = frozen.runtime, frozen.web
     else:
+        if "sourceDigest" in spec:
+            if not isinstance(spec["sourceDigest"], str) or not re.fullmatch("[a-f0-9]{64}", spec["sourceDigest"]):
+                raise ValueError("来源基线摘要无效")
+            validate_project_id(spec.get("sourceProject"))
+            version(spec.get("sourceRelease"))
+            info["sourceDigest"] = spec["sourceDigest"]
         source = inside(Path(root).resolve(), spec.get("webSource", f"projects/{project_id}/web"))
         if not source.resolve().is_relative_to(project.resolve()) or source.resolve() == project.resolve():
             raise ValueError("前端产物须放在对应项目的独立子目录内")
@@ -222,25 +282,15 @@ def build_release(project_id, release, root=ROOT):
     if spec.get("profile") and ("inventory" not in spec or not modules):
         raise ValueError("专业站项目必须指定设备范围和模块清单")
     if "inventory" in spec:
-        from gateway.model import DEVICE_NAMES, LEGACY_DEVICE_NAMES, POINT_IDS
-        allowed_devices = LEGACY_DEVICE_NAMES if spec.get("profile") == "distribution" else DEVICE_NAMES
+        from gateway.catalog import validate_inventory
         inv = spec["inventory"]
-        if not modules or not isinstance(inv, dict) or set(inv) != {"siteId", "name", "devices", "excludePoints"}:
+        if not modules:
             raise ValueError("请指定监测站点、设备和测点范围")
-        for key in ("siteId", "name"):
-            if not isinstance(inv[key], str) or not inv[key].isprintable() or not 0 < len(inv[key].strip()) <= 80:
-                raise ValueError("站点标识或名称无效")
-        for key, choices in (("devices", allowed_devices), ("excludePoints", POINT_IDS)):
-            values = inv[key]
-            if (not isinstance(values, list) or any(not isinstance(v, str) or v not in choices for v in values)
-                    or len(set(values)) != len(values)):
-                raise ValueError(f"项目范围 {key} 中有未知或重复项")
-        device = {"solar": "pv1", "storage": "ess1"}.get(spec.get("profile"))
-        if device and inv["devices"] != [device]:
-            raise ValueError("专业站设备范围与所属业务不匹配")
-        if not inv["devices"] or any(not any(p.startswith(code + ".") and p not in inv["excludePoints"]
-                                              for p in POINT_IDS) for code in inv["devices"]):
-            raise ValueError("每台设备至少需要一个已启用的测点")
+        validate_inventory(inv, spec.get("profile"))
+        if not (runtime / "gateway/catalog.py").is_file():
+            from gateway.model import DEVICE_NAMES
+            if "bindings" in inv or not set(inv["devices"]) <= DEVICE_NAMES.keys():
+                raise ValueError("指定的旧后端不支持扩展设备或多网关绑定，请选择新版基线")
         info["inventory"] = inv
     if modules:
         info.update(modules)
@@ -267,7 +317,7 @@ def build_release(project_id, release, root=ROOT):
                 if not isinstance(name, str) or not name.isprintable() or not 0 < len(name.strip()) <= 80:
                     raise ValueError("项目显示名称无效")
                 payload["name"] = name
-            write(config, payload)
+            write(config, payload, newline="\n")
             entry = stage / "web/index.html"
             html = entry.read_text(encoding="utf-8")
             inline = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
@@ -279,40 +329,77 @@ def build_release(project_id, release, root=ROOT):
                     product = {"distribution": "配电房监测平台", "solar": "光伏运营平台",
                                "storage": "储能运营平台"}.get(payload.get("profile"), "综合能源监测平台")
                     updated = re.sub(r"<title>[^<]*</title>", lambda _: f"<title>{label} · {product}</title>", updated, count=1)
-                    updated = updated.replace('content="汇能智能综合企业演示站 · 综合能源监测平台"',
-                                              f'content="{label} · {product}"')
-                entry.write_text(updated, encoding="utf-8")
+                    updated = re.sub(r'(<meta name="description" content=")[^"]*(")',
+                                     lambda m: f"{m[1]}{label} · {product}{m[2]}", updated, count=1)
+                entry.write_text(updated, encoding="utf-8", newline="\n")
             elif project_id == "enterprise-demo" or "profile" in payload or spec.get("inheritRelease"):
                 raise ValueError("共享前端的入口缺少模块清单")
         info["digest"] = checksum(stage, info)
         write(stage / "release.json", info)
-        verify(stage, project_id, release)
+        _verify_package(stage, project_id, release)
+        if project != ROOT / "projects" / project_id:
+            check_lock(ROOT / "projects" / project_id, info)
+        active = inside(project, "active.json")
+        if active.exists():
+            pointer = read(active)
+            if pointer.get("release") == release and pointer.get("digest") != info["digest"]:
+                raise ValueError("该版本已由当前发布指针锁定，请恢复原包或使用新版本号")
+        record_lock(project, info)
         stage.rename(dest)
     return Release(dest / "runtime", dest / "web", info)
 
 
 def resolve_release(project_id, root=ROOT):
     project, base = folders(root, project_id)
-    pointer = read(project / "active.json")
+    pointer = read(inside(project, "active.json"))
     if pointer.get("projectId") != project_id:
         raise ValueError("发布指针不属于该项目")
     release = version(pointer.get("release"))
     result = verify(inside(base, release), project_id, release)
-    if "digest" in pointer and pointer["digest"] != result.manifest["digest"]:
+    if (("digest" in pointer or "lockVersion" in result.manifest)
+            and pointer.get("digest") != result.manifest["digest"]):
         raise ValueError("所选发布包与锁定摘要不符")
+    if "schemaVersion" in pointer and pointer["schemaVersion"] != result.manifest["schemaVersion"]:
+        raise ValueError("所选发布包与指针的数据库格式不符")
     return result
 
 
-def activate_release(project_id, release, root=ROOT):
+def preflight_release(project_id, release, root=ROOT, *, config=None, rollback=False):
+    """Read-only. A supplied deployment must bind exactly this project."""
     project, base = folders(root, project_id)
     package = verify(inside(base, version(release)), project_id, release)
-    active = project / "active.json"
+    active = inside(project, "active.json")
     if active.exists():
         previous = read(active)
-        if previous.get("projectId") != project_id:
-            raise ValueError("当前发布指针不属于该项目")
-        if previous.get("schemaVersion", package.manifest["schemaVersion"]) != package.manifest["schemaVersion"]:
+        current = lock_path(project, previous.get("release"))
+        if rollback and current.is_file():
+            # A broken *current* package must not prevent recovery. Trust its
+            # schema only when the original pointer agrees with the stored lock.
+            pin = read(current)
+            if previous.get("projectId") != project_id or any(
+                    key not in pin or previous.get(key) != pin[key]
+                    for key in ("projectId", "release", "schemaVersion", "digest")):
+                raise ValueError("当前发布指针与版本锁不一致，无法确认回滚所需的数据库格式")
+        else:
+            previous = resolve_release(project_id, root).manifest
+        if previous["schemaVersion"] != package.manifest["schemaVersion"]:
             raise ValueError("数据库格式不同，需要单独的迁移与恢复方案")
+        if rollback and tuple(map(int, release.split("."))) >= tuple(map(int, previous["release"].split("."))):
+            raise ValueError("回滚时请指定低于当前版本的已验证旧版")
+    elif rollback:
+        raise ValueError("当前没有已选版本，无法回滚")
+    if config is not None:
+        import platform_stack
+        if Path(root).resolve() != platform_stack.ROOT:
+            raise ValueError("请在目标部署根目录执行带部署清单的预检")
+        platform_stack.Deployment(Path(root) / config).preflight_release(package)
+    return package
+
+
+def activate_release(project_id, release, root=ROOT, *, config=None, rollback=False):
+    project, _ = folders(root, project_id)
+    package = preflight_release(project_id, release, root, config=config, rollback=rollback)
+    active = project / "active.json"
     temp = project / f".active-{uuid4().hex}.tmp"
     try:
         write(temp, {k: package.manifest[k] for k in ("projectId", "release", "schemaVersion", "digest")})
@@ -324,23 +411,33 @@ def activate_release(project_id, release, root=ROOT):
 
 def main():
     parser = argparse.ArgumentParser(description="汇能智能 · 独立站点发布包")
-    parser.add_argument("action", choices=["build", "activate", "verify"])
+    parser.add_argument("action", choices=["build", "preflight", "activate", "rollback", "verify", "lock"])
     parser.add_argument("project")
     parser.add_argument("version", nargs="?")
+    parser.add_argument("--config", type=Path, help="切换或预检前只读核验目标实例的部署资源和数据库")
     args = parser.parse_args()
     try:
-        if args.action == "verify":
+        if args.config and args.action not in ("preflight", "activate", "rollback"):
+            parser.error("--config 仅适用于 preflight、activate 和 rollback")
+        if args.action in ("verify", "lock"):
             if args.version:
-                parser.error("verify 校验当前已选版本，无须传版本号")
+                parser.error("此操作只针对当前已选版本，无须传版本号")
             item = resolve_release(args.project)
+            if args.action == "lock":
+                record_lock(folders(ROOT, args.project)[0], item.manifest)
         else:
             if not args.version:
                 parser.error("请指定独立项目的三段版本号")
-            item = (build_release if args.action == "build" else activate_release)(args.project, args.version)
+            if args.action == "build":
+                item = build_release(args.project, args.version)
+            elif args.action == "preflight":
+                item = preflight_release(args.project, args.version, config=args.config)
+            else:
+                item = activate_release(args.project, args.version, config=args.config, rollback=args.action == "rollback")
         print(f"{args.project}  {item.manifest['release']}  {item.manifest['digest']}")
-        if args.action == "activate":
+        if args.action in ("activate", "rollback"):
             print("已更新此项目的启动版本，正在运行的实例需单独重启才会切换。")
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, sqlite3.Error) as exc:
         parser.error(str(exc))
 
 

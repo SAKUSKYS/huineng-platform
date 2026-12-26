@@ -1,0 +1,49 @@
+{
+  "projectId": "solar-station",
+  "managementApi": "v1",
+  "schemaVersion": "1",
+  "frontendVersion": "0.19.0",
+  "backendVersion": "0.19.0",
+  "inventory": {
+    "siteId": "PV-01",
+    "name": "东区屋顶光伏电站",
+    "devices": [
+      "pv1"
+    ],
+    "excludePoints": []
+  },
+  "modules": [
+    "solar-monitoring",
+    "twin",
+    "points",
+    "my-dashboard",
+    "screen",
+    "solar-analysis",
+    "history",
+    "compare",
+    "data-query",
+    "reports",
+    "alarms",
+    "automation",
+    "workorders",
+    "inspections",
+    "inspection-records",
+    "defects",
+    "shift-handover",
+    "workload",
+    "sites",
+    "devices",
+    "device-groups",
+    "asset-management",
+    "device-topology",
+    "spare-parts",
+    "product-models",
+    "model-library",
+    "accounts",
+    "audit-records",
+    "platform-authorization"
+  ],
+  "home": "solar-monitoring",
+  "profile": "solar",
+  "initialRelease": "1.11.0"
+}

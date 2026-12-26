@@ -141,14 +141,17 @@ def power_summary(samples, timestamp, max_interval, *, storage=False):
 
 
 class ReceivedSamples:
-    def __init__(self, documents, gateway_id, mode, *, stale_ms=8000, gateway=None):
+    def __init__(self, documents, gateway_id, mode, *, stale_ms=8000, gateway=None, devices=(), point_ids=POINT_IDS,
+                 route=None):
         self.documents = documents
         self.gateway = gateway
         self.mode = mode
         self.stale_ms = stale_ms
-        self.point_scope = None
-        self.review_scope = KNOWN_POINTS
-        self.station_rules_enabled = True
+        self.devices = devices
+        self.catalog = frozenset(point_ids)
+        self.point_scope = self.catalog if devices else None
+        self.review_scope = self.catalog
+        self.station_rules_enabled = not devices
         self.energy_points = {}
         self.demo_incomer = False
         with documents.write() as db:
@@ -233,6 +236,15 @@ class ReceivedSamples:
                     PRIMARY KEY (stream, sent)
                 ) WITHOUT ROWID
             """)
+            if devices:
+                # Keep all power samples on independently clocked channels.
+                # Dashboard decimation and synthetic timeout markers are unsuitable for integration.
+                db.execute("""
+                    CREATE TABLE IF NOT EXISTS received_power (
+                        stream INTEGER NOT NULL, point TEXT NOT NULL, time INTEGER NOT NULL,
+                        value REAL, PRIMARY KEY (stream, point, time)
+                    ) WITHOUT ROWID
+                """)
             db.execute("""
                 CREATE TABLE IF NOT EXISTS received_recent (
                     stream INTEGER NOT NULL, sent INTEGER NOT NULL, samples TEXT NOT NULL,
@@ -277,6 +289,23 @@ class ReceivedSamples:
             self.stream = db.execute("SELECT id FROM received_stream WHERE gateway=? AND mode=?",
                                      (gateway_id, mode)).fetchone()[0]
             latest = self.latest_frame(db)
+            # A device with the same ID on a replacement bus must not inherit
+            # a previous address's samples, timeout state or alarm history.
+            if route is not None or db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='received_channel'").fetchone():
+                db.execute("""CREATE TABLE IF NOT EXISTS received_channel (
+                    stream INTEGER PRIMARY KEY, customer TEXT NOT NULL, route TEXT NOT NULL
+                )""")
+                bound = db.execute("SELECT customer, route FROM received_channel WHERE stream=?",
+                                   (self.stream,)).fetchone()
+                if bound is not None:
+                    if not gateway or bound != (gateway.customer_id, route):
+                        raise ValueError("网关与库内设备绑定不一致，请核对站点、网关编号和设备地址。")
+                elif route is not None:
+                    if latest:
+                        raise ValueError("此网关已有其他采集记录，请使用独立的网关编号。")
+                    db.execute("INSERT INTO received_channel VALUES (?, ?, ?)",
+                               (self.stream, gateway.customer_id, route))
             if latest:
                 self._restore_last_live(db, latest)
             if (mode == "simulation" and latest and
@@ -307,13 +336,13 @@ class ReceivedSamples:
             ON CONFLICT(stream, point) DO UPDATE SET time=excluded.time, value=excluded.value
             WHERE excluded.time > received_last_live.time
         """, ((self.stream, point, at, value) for point, at, value in readings
-              if type(at) is int and at > 0 and valid_reading(point, value)))
+              if type(at) is int and at > 0 and valid_reading(point, value, devices=self.devices)))
 
     def _restore_last_live(self, db, frame):
         # Upgrade older stores using indexed per-point seeks. A history row
         # alone cannot establish a live origin. Never consult replay tables.
         restored = []
-        for point in KNOWN_POINTS - frame["samples"].keys():
+        for point in self.catalog - frame["samples"].keys():
             row = db.execute("""
                 SELECT time, value FROM received_sample
                 WHERE stream=? AND point=? AND time<=? AND value IS NOT NULL
@@ -603,6 +632,8 @@ class ReceivedSamples:
         ))
         for slot, (sent, frame, digest) in enumerate(pending):
             samples = frame["samples"]
+            if self.devices:
+                self._save_power(db, frame)
             self._replay_version(db, sent, frame.get("pointTableVersion", 0))
             db.execute("INSERT INTO received_delivery VALUES (?, ?, ?, ?, ?, ?, ?)",
                        (self.stream, sent, digest, batch, received, not samples, slot))
@@ -684,6 +715,10 @@ class ReceivedSamples:
             load = samples.get("in1.p")
             db.execute("INSERT OR REPLACE INTO received_load VALUES (?, ?, ?)",
                        (self.stream, sent, load[1] if load else None))
+            if self.devices:
+                self._save_power(db, frame)
+                db.executemany("DELETE FROM received_power WHERE stream=? AND point=? AND time<?",
+                               ((self.stream, f"{device}.p", sent - RETENTION) for device in self.devices))
             self._save_recent(db, frame)
             self._alarm(db, active, None, not samples, sent)
             fresh = {}
@@ -792,7 +827,7 @@ class ReceivedSamples:
             if self.mode == "ingest":
                 db.execute("DELETE FROM received_ingest_replay WHERE stream=? AND time<?", (self.stream, cutoff))
                 db.executemany("DELETE FROM received_ingest_origin WHERE stream=? AND point=? AND time<?",
-                               ((self.stream, p, cutoff) for p in POINT_IDS))
+                               ((self.stream, p, cutoff) for p in self.catalog))
             else:
                 db.execute("DELETE FROM received_series WHERE stream=? AND batch<?", (self.stream, cutoff))
                 for batch, slot in db.execute("""
@@ -805,7 +840,7 @@ class ReceivedSamples:
             if self.mode == "simulation":
                 self._prune_versions(db, cutoff)
             db.executemany("DELETE FROM received_sample WHERE stream=? AND point=? AND time<?",
-                           ((self.stream, p, sent - RETENTION) for p in POINT_IDS))
+                           ((self.stream, p, sent - RETENTION) for p in self.catalog))
         return True
 
     def _save_recent(self, db, frame, latest=None):
@@ -863,7 +898,7 @@ class ReceivedSamples:
                 WHERE stream=? AND sent BETWEEN ? AND ? ORDER BY sent
             """, (self.stream, start, end)).fetchall()
         windows = {}
-        allowed = {p for p in POINT_IDS if includes_point(p)}
+        allowed = {p for p in self.catalog if includes_point(p)}
         for sent, raw in frames:
             for point, reading in json.loads(raw).items():
                 if point not in allowed:
@@ -888,6 +923,23 @@ class ReceivedSamples:
             row["mean"] = row.pop("total") / row["count"]
         return dict(start=start, end=end, stepMs=step, points=windows)
 
+    def _save_power(self, db, frame):
+        # Live and replay delivery are authenticated and deduplicated before this transaction.
+        for device in self.devices:
+            point = f"{device}.p"
+            if point in self.point_scope:
+                pair = frame["samples"].get(point)
+                db.execute("INSERT INTO received_power VALUES (?, ?, ?, ?)",
+                           (self.stream, point, frame["sentAt"], pair[1] if pair else None))
+
+    def power_rows(self, point, start, end):
+        if not self.devices or point not in self.point_scope or not point.endswith(".p"):
+            raise ValueError("该通道未绑定此功率测点。")
+        with self.read() as db:
+            return db.execute("""SELECT time, value FROM received_power
+                                 WHERE stream=? AND point=? AND time BETWEEN ? AND ? ORDER BY time""",
+                              (self.stream, point, start, end)).fetchall()
+
     def _save_energy(self, db, frame):
         db.execute("INSERT OR IGNORE INTO received_energy VALUES (?, ?, ?)",
                    (self.stream, frame["sentAt"], json.dumps(frame["energy"], allow_nan=False)))
@@ -911,6 +963,9 @@ class ReceivedSamples:
             return True
         if point is None:
             device, message, level = STATION, "站级通信中断，测点停止更新", 3
+            if self.devices:
+                device = self.gateway.gateway_id
+                message = f"网关 {device} 通信中断，所接设备测点停止更新"
         else:
             limit, level = CURRENT_RULES[point]
             device = DEVICE_NAMES[point.split(".")[0]]

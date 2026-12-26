@@ -18,7 +18,6 @@ from urllib.parse import unquote, urlsplit
 
 import amap_service
 from api_catalog import NAMES
-from gateway.model import DEVICE_NAMES
 from gateway.protocol import FRESH_MS, valid_reading
 from gateway_receiver import STALE_MS
 import qweather
@@ -118,7 +117,8 @@ def _reports(server, now, db):
 def _collector(server, now):
     if not server.receiver:
         return _result("collector", "disabled", "未启用推送守护", "当前采集方式无需后台检查推送超时。")
-    if not server.receiver.watchdog.is_alive():
+    channels = server.receiver.channels.values() if server.multi_gateway else (server.receiver,)
+    if any(not channel.watchdog.is_alive() for channel in channels):
         return _result("collector", "error", "守护线程已停止", "请检查项目进程和采集异常日志。")
     return _result("collector", "ok", "守护线程运行中", "该线程负责检查推送超时，数据质量请查看测点上报。",
                    seen=now)
@@ -132,6 +132,10 @@ def push_observation(receiver, frame, points):
     """
     if frame is None:
         return None, False
+    if hasattr(receiver, "channels"):
+        observations = [push_observation(channel, frame["channels"][key], points)
+                        for key, channel in receiver.channels.items()]
+        return max((at for at, _ in observations if at), default=None), all(offline for _, offline in observations)
     gateway = receiver.gateway
     sent, samples = frame["sentAt"], frame["samples"]
     if (frame["mode"] != gateway.mode or frame["gatewayId"] != gateway.gateway_id
@@ -149,7 +153,7 @@ def push_observation(receiver, frame, points):
             continue
         at, value = samples[key]
         if (type(at) is not int or at <= 0 or not 0 <= sent - at < FRESH_MS
-                or (not receiver.ingest and at != sent) or not valid_reading(key, value)):
+                or (not receiver.ingest and at != sent) or not valid_reading(key, value, devices=receiver.devices)):
             raise ValueError
         last = max(last or 0, at)
     return last, False
@@ -166,6 +170,24 @@ def _delivery(server, now, db):
     if db is None:
         return tuple(_result(k, "unknown", "无法读取推送记录", "请先检查业务库状态。")
                      for k in ("gateway", "telemetry"))
+    if not server.multi_gateway:
+        return _channel_delivery(server, receiver, now, db)
+    rows = {key: _channel_delivery(server, channel, now, db) for key, channel in receiver.channels.items()}
+    results = []
+    for index, (kind, label) in enumerate((("gateway", "推送正常"), ("telemetry", "测点有效"))):
+        statuses = [pair[index]["status"] for pair in rows.values()]
+        healthy = statuses.count("ok")
+        status = ("ok" if healthy == len(rows) else "warning" if healthy or "warning" in statuses
+                  else "error" if "error" in statuses else "unknown")
+        last = max((pair[index]["lastSeenAt"] or 0 for pair in rows.values()))
+        result = _result(kind, status, f"{healthy} / {len(rows)} 条通道{label}",
+                         "各网关分别核对已签收批次和设备读数。", seen=last or None)
+        result["metrics"] = [dict(label=key, value=pair[index]["summary"]) for key, pair in rows.items()]
+        results.append(result)
+    return tuple(results)
+
+
+def _channel_delivery(server, receiver, now, db):
     frame = receiver.monitoring.latest_frame(db)
     stats = receiver.monitoring.stats(db)
     received = stats["lastReceivedAt"]
@@ -200,7 +222,7 @@ def _delivery(server, now, db):
                           "推送链路正常，设备离线场景下网关只发送空帧。", seen=received, **metrics)
     else:
         gateway = _result("gateway", "ok", "推送已入库", "按最近一批的发送时间判断推送时效。", seen=received, **metrics)
-    good = [p for p in points if valid_reading(p["id"], p["value"])]
+    good = [p for p in points if valid_reading(p["id"], p["value"], devices=receiver.devices)]
     if not connected:
         status, summary, detail = "unknown", "等待推送恢复", "网关推送超时，无法判断当前设备通信。"
     elif offline:
@@ -418,6 +440,8 @@ def _routes(server):
     app = f"项目端口 {server.server_port}"
     gateway = server.telemetry.gateway
     field = f"网关端口 {gateway.port}" if gateway else "未绑定网关"
+    if server.multi_gateway:
+        field = f"{len(server.receiver.channels)} 条独立采集通道"
     control = server.identity.control
     center = f"控制端口 {control['port']}" if control else "未绑定控制中心"
     links = {
@@ -573,7 +597,14 @@ def _report_details(server, now, info, db):
 
 
 def _frame_details(server, now, rows, db):
-    receiver = server.receiver
+    if server.multi_gateway:
+        for key, channel in server.receiver.channels.items():
+            _channel_details(server, channel, now, rows, db, key + " · ")
+    else:
+        _channel_details(server, server.receiver, now, rows, db)
+
+
+def _channel_details(server, receiver, now, rows, db, prefix=""):
     monitoring = receiver.monitoring
     gateway = rows["gateway"]
     info = gateway["inspection"]
@@ -582,6 +613,9 @@ def _frame_details(server, now, rows, db):
     stats = monitoring.stats(db)
     frame = monitoring.latest_frame(db)
     received = stats["lastReceivedAt"]
+    if prefix:
+        for section in (info, collector, telemetry):
+            _facts(section, 网关编号=receiver.gateway.gateway_id)
     _facts(info, 库内首批=_when(stats["firstSampleAt"]), 最近签收=_when(received))
     _facts(collector, 最近签收=_when(received), 入库实时批次=_count(stats["frames"]))
     if not frame:
@@ -591,7 +625,7 @@ def _frame_details(server, now, rows, db):
             or frame["mode"] != receiver.gateway.mode or type(sent) is not int or type(received) is not int
             or min(sent, received) <= 0 or max(received - now, sent - now, sent - received) > 1000):
         raise ValueError
-    if received >= sent:
+    if received >= sent and not prefix:
         gateway["latencyMs"] = received - sent
     deadline = db.execute("SELECT deadline FROM received_stream WHERE id=?", (monitoring.stream,)).fetchone()[0]
     _facts(collector, 最近发送=_when(sent), 超时检查截止=_when(deadline) if deadline else "无待查批次",
@@ -600,7 +634,7 @@ def _frame_details(server, now, rows, db):
                             ORDER BY sent DESC LIMIT 7""", (monitoring.stream,)).fetchall()
     recent = [[_count(seq), _when(at), _ms(at - prior), "跨过超时阈值" if at - prior >= STALE_MS else "时效内"]
               for (seq, at), (_, prior) in zip(batches, batches[1:])]
-    _table(info, "最近实时批次间隔", "序号 发送时间 间隔 时效", recent)
+    _table(info, prefix + "最近实时批次间隔", "序号 发送时间 间隔 时效", recent)
     snapshot = receiver.read_at(max(sent, now, received), frame, last_valid=monitoring.last_valid(db, frame))
     points = server.visible_points(snapshot["points"])
     devices = {}
@@ -611,7 +645,7 @@ def _frame_details(server, now, rows, db):
     reason_names = {"gatewayTimeout": "网关断联", "deviceOffline": "设备离线", "neverReported": "从未上报",
                     "sampleExpired": "读数过期", "missing": "本帧缺测", "waiting": "等待上报", "clockSkew": "时钟异常"}
     for device, group in devices.items():
-        valid = [p for p in group if valid_reading(p["id"], p["value"])]
+        valid = [p for p in group if valid_reading(p["id"], p["value"], devices=receiver.devices)]
         alarm = sum(p["quality"] == "alarm" for p in valid)
         latest = max((p["lastValid"]["time"] for p in group if p.get("lastValid")), default=None)
         reasons = {}
@@ -620,17 +654,26 @@ def _frame_details(server, now, rows, db):
                 label = reason_names.get(p.get("staleReason"), "原因未知")
                 reasons[label] = reasons.get(label, 0) + 1
         reason = " · ".join(f"{name} {n}" for name, n in reasons.items()) or "—"
-        quality.append([DEVICE_NAMES[device], _count(len(group)), _count(len(valid)), _count(alarm),
+        quality.append([receiver.device_names[device], _count(len(group)), _count(len(valid)), _count(alarm),
                         _count(len(group) - len(valid)), _when(latest), reason])
     _facts(telemetry, 最近批次=_when(sent), 设备总数=_count(len(devices)),
            批次内容="设备离线空帧" if frame["scenario"] == "offline" else
            "无采样值" if not frame["samples"] else "含测点数据", 质量口径="越限点仍计入有效点")
-    _table(telemetry, "本站最新批次的设备质量", "设备 总点数 有效 越限 缺失或过期 最后有效采样 失效原因与点数", quality)
+    _table(telemetry, prefix + "本站最新批次的设备质量", "设备 总点数 有效 越限 缺失或过期 最后有效采样 失效原因与点数", quality)
 
 
 def _queue_details(server, info):
     # Only after closing the inspection transaction. The signed request can time out.
     state = server.edge_collection("status", local=True)
+    if "channels" in state:
+        rows = []
+        for channel in state["channels"]:
+            queue = channel["outbox"]
+            status = "已暂停" if queue and queue["paused"] else "推送正常" if channel["connected"] else "未连接"
+            rows.append([channel["gatewayId"], status, _count(queue["pending"] if queue else None),
+                         _count(channel["backfill"]["frames"]), _when(channel["backfill"]["lastReceivedAt"])])
+        _table(info, "分通道补传", "网关 推送 待补传 已签收 最近补传签收", rows)
+        return
     queue = state.get("outbox")
     if queue:
         if queue.get("reportedAt"):

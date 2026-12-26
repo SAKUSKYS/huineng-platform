@@ -66,7 +66,8 @@ READS = {
 }
 OPTIONAL_FIELDS = {
     "telemetry": "site delivery energy",
-    "history": "transport recent stepMs backfillRanges",
+    "history": "transport recent stepMs backfillRanges gatewayId today yesterday",
+    "edge-collection": "channels",
     "alarms": "transport",
     "alarm": "stationRule closedManually",
     "energy-history": "source backfillRanges",
@@ -138,14 +139,15 @@ def describe(path, method, points, provider=False):
     elif key == "internal/point-table":
         item.update(target="gateway", access="网关签名", note="本机仿真点表查询、发布与回退。每次变更核对预期版本并冻结调整设备的模型结构指纹。")
     elif key == "internal/telemetry":
-        item["note"] = "接收本站签名采集帧。设备上报模式可随帧附带现场队列快照 fieldStatus。"
+        item["note"] = ("接收本站签名采集帧。多网关站按通道独立验签，校验该网关的设备和测点范围。"
+                        "设备上报模式可随帧附带现场队列快照 fieldStatus。")
     elif key == "internal/telemetry-probe":
         item["note"] = "核对网关、项目、模式、时间和签名。返回本次随机码，不写入测点或刷新在线时间。"
     elif key == "internal/telemetry-backfill":
         item["note"] = ("单批最多 12 帧。accepted 仅确认帧时间，pointReview 按读数统计写入、重复、过期和站外跳过。"
                         "补传只更新历史，不改变实时值和当前告警。")
     elif key == "edge-collection" and method == "POST":
-        item.update(access="本机仿真运维", note="从现场采集页面模拟断网与恢复。现场采样持续运行。")
+        item.update(access="本机仿真运维", note="action 为 pause 或 resume。多网关站须同时指定 gatewayId。现场采样持续运行。")
     elif key == "internal/demo-history":
         item.update(target="gateway", access="网关签名", note="目标为本站仿真网关。只取首帧前的演示历史，投运后缺测保留空档。")
     elif key == "ingest":
@@ -191,14 +193,19 @@ def describe(path, method, points, provider=False):
     if key == "telemetry" and action:
         item["note"] = ("推送站以 delivery.mode 标识来源，staleMs 为网关超时，freshMs 为读数有效期，单位毫秒。"
                         "points[].value 与 quality 表示当前读数。失效原因见 staleReason，上次实测见 lastValid，"
-                        "其 time 为原采样时间。补传不会刷新当前值。仿真帧的 delivery.pointTableVersion 为采样版本，初始版省略。" )
+                        "其 time 为原采样时间。补传不会刷新当前值。仿真帧的 delivery.pointTableVersion 为采样版本，初始版省略。"
+                        "多网关站的 site.bindings 为设备绑定，delivery.channels 按网关列出时效，points[].gatewayId 标识来源。")
     if key == "point-window" and action:
         item["note"] = "按测点返回最近五分钟实测最小值、最大值、均值、有效样本数、开关变位和十秒趋势。空档不补值。"
     if key == "edge-collection" and action:
         item["note"] = ("backfill 下的 frames 为签收帧数，ranges[].counts 为每批读数统计。pointReview 和 lastGapReview "
-                        "分别记录最近核对和最近过期批次，缺省表示无记录。details 最多 20 条，时间为毫秒。")
+                        "分别记录最近核对和最近过期批次，缺省表示无记录。details 最多 20 条，时间为毫秒。"
+                        "多网关站的 channels 分别列出队列和签收记录。")
     if key in ("history", "energy-history") and action:
         item["note"] = "backfillRanges 标记补传时段。补传采样带 backfilled 和 receivedAt（接收时间）。"
+        if key == "history":
+            item["note"] += ("多网关站按设备测点查询，gatewayId 标识来源。功率测点查询 24 或 168 小时另返回 "
+                             "today 和 yesterday，分别含北京时间当日和昨日同期的积分电量 energyKwh 和覆盖率 coverage。")
     if key == "report-archive" and action:
         item["note"] = "按归档编号查详情，或仅填预览日期和测点。列表最多查询 92 天。"
     return item

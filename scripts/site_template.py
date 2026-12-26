@@ -14,7 +14,7 @@ if __name__ == "__main__":
 from project_release import (ROOT, RUNTIME_FILES, WEB_TYPES, check_modules, checksum, files, read,
                              validate_project_id, verify, version, write)
 from service_health import validate_instance_id
-from supervision.config import label
+from supervision.config import configuration, label
 
 
 SPECIALIST_TEMPLATES = {"distribution": "power-room", "solar": "solar", "storage": "storage"}
@@ -33,10 +33,21 @@ def template_spec(root, template_id):
     if not path.is_file() or path.stat().st_nlink != 1:
         raise ValueError(f"模板 {template_id} 不存在或不是独立文件")
     spec = read(path)
-    if spec.keys() != {"id", "name", "sourceProject", "sourceRelease", "home", "modules"} or spec["id"] != template_id:
+    expected = {"id", "name", "sourceProject", "sourceRelease", "home", "modules"}
+    if spec.keys() - {"legacyRelease"} != expected or spec["id"] != template_id:
         raise ValueError("模板编号或字段不正确")
-    validate_project_id(spec["sourceProject"])
-    version(spec["sourceRelease"])
+    project = validate_project_id(spec["sourceProject"])
+    release = version(spec["sourceRelease"])
+    if "legacyRelease" in spec:
+        # Existing installations may only have the last pre-lock release. Never
+        # downgrade around a missing or damaged package once the new pin exists.
+        previous = version(spec.pop("legacyRelease"))
+        locks = local_path(root, "projects", project, "locks")
+        if (not local_path(root, "releases", project, release).exists()
+                and not (locks / f"{release}.json").exists()
+                and (locks / f"{previous}.json").is_file()
+                and local_path(root, "releases", project, previous).is_dir()):
+            spec["sourceRelease"] = previous
     label(spec["name"])
     check_modules(spec)
     return spec
@@ -111,12 +122,16 @@ def deployment_example(project_id, name, mode, port, gateway_port, tenant):
         return None
     if project_id == "monitor":
         raise ValueError("monitor 是监测服务的保留编号")
-    return {"services": [
+    example = {"services": [
         dict(role="customer", id=project_id, name=name, tenantId=tenant, tenantName=name, projectId=project_id,
              port=port, db=f"data/instances/{project_id}/huineng.sqlite3"),
         dict(role="gateway", id=project_id + "-gateway", name=name[:76] + "采集网关", customerId=project_id,
              port=gateway_port, mode="simulation" if mode == "demo" else "ingest"),
     ]}
+    if mode == "customer":
+        example["deploymentMode"] = "standalone"
+        configuration(config=example)
+    return example
 
 
 def update_preview(web, modules):
@@ -131,7 +146,7 @@ def update_preview(web, modules):
 
 
 def create_site(template_id, project_id, name, *, mode="demo", port=None, gateway_port=None, tenant=None,
-                scenes=None, root=ROOT):
+                scenes=None, root=ROOT, bindings=None):
     root = Path(root).resolve()
     validate_project_id(project_id)
     name = label(name)
@@ -151,7 +166,7 @@ def create_site(template_id, project_id, name, *, mode="demo", port=None, gatewa
         modules["profile"] = manifest["profile"]
     spec = {k: manifest[k] for k in ("frontendVersion", "backendVersion", "managementApi", "schemaVersion")}
     spec.update(modules, projectId=project_id, initialRelease="1.0.0", mode=mode, templateId=template["id"],
-                sourceProject=manifest["projectId"], sourceRelease=manifest["release"],
+                sourceProject=manifest["projectId"], sourceRelease=manifest["release"], sourceDigest=manifest["digest"],
                 availableModules=manifest["modules"], webSource=f"projects/{project_id}/web",
                 runtimeSource=f"projects/{project_id}/runtime")
     if scenes is not None:
@@ -164,11 +179,46 @@ def create_site(template_id, project_id, name, *, mode="demo", port=None, gatewa
     if "inventory" in manifest:
         inv = manifest["inventory"]
         spec["inventory"] = dict(siteId=project_id, name=name, devices=inv["devices"], excludePoints=inv["excludePoints"])
+        if mode == "customer" and manifest.get("profile") == "solar" and "bindings" in inv:
+            # The demo's simulated routes cannot provision a customer's ingest gateway.
+            spec["inventory"].update(devices=["pv1"], excludePoints=[
+                p for p in inv["excludePoints"] if p.startswith("pv1.")])
+        elif bindings is None:
+            bindings = inv.get("bindings")
+    if bindings is not None:
+        from gateway.catalog import validate_inventory
+        if (mode != "demo" or manifest.get("profile") not in ("solar", "storage")
+                or not (source.runtime / "multi_gateway.py").is_file() or not isinstance(bindings, list)
+                or not bindings or not all(isinstance(item, dict) for item in bindings)):
+            raise ValueError("设备绑定需要新版光伏或储能仿真模板及有效的设备清单")
+        devices = [item.get("deviceId") for item in bindings]
+        spec["inventory"] = dict(siteId=project_id, name=name, devices=devices, bindings=bindings,
+                                 excludePoints=[p for p in inv["excludePoints"] if p.partition(".")[0] in devices])
+        validate_inventory(spec["inventory"], manifest["profile"])
+        if "automation" in modules["modules"]:
+            modules["modules"] = spec["modules"] = [page for page in modules["modules"] if page != "automation"]
+        if example:
+            gateways = dict.fromkeys(item["gatewayId"] for item in bindings)
+            example = dict(deploymentMode="standalone", services=[
+                example["services"][0],
+                *(dict(role="gateway", id=identifier, customerId=project_id, mode="simulation",
+                       port=gateway_port + index, name=f"采集网关 {identifier}") for index, identifier in enumerate(gateways))
+            ])
+            configuration(config=example)
     if mode == "customer":
         spec["setupStatus"] = "pending"
     status = "客户站待配置。接入前请核对客户归属、权限、设备和测点映射。" if mode == "customer" else "演示站使用仿真采集。"
-    hint = ("deployment.example.json 仅供核对。确认租户名称、独立数据目录和端口后再合并服务条目。"
-            if example else "未生成接入片段。部署前需另行确定租户、客户站端口和网关端口。")
+    if not example:
+        hint = "未生成接入片段。部署前需另行确定租户、客户站端口和网关端口。"
+    elif mode == "customer":
+        hint = ("独立部署示例 `deployment.example.json` 使用 `standalone` 模式，包含本站和一台 `ingest` 网关。"
+                "请核对租户、独立数据目录、端口、点表和账号权限方案，确认后再将 `project.json` 中的 "
+                "`setupStatus` 从 `pending` 改为 `ready`。构建并激活独立版本后，在根目录执行 "
+                f"`python -B -X utf8 platform_stack.py check --config projects/{project_id}/deployment.example.json`。"
+                "首次启动后先在本机认领管理员，再接入现场数据。若并入已有部署，只合并 `services` 条目，"
+                "保留目标清单的部署模式，避免两套清单同时使用相同端口或业务库。")
+    else:
+        hint = "deployment.example.json 仅供核对。确认租户名称、独立数据目录和端口后再合并服务条目。"
     target.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=target.parent, prefix=".new-site-") as temp:
         stage = Path(temp) / "project"
@@ -202,6 +252,7 @@ def main():
     create.add_argument("--port", type=int)
     create.add_argument("--gateway-port", type=int)
     create.add_argument("--tenant")
+    create.add_argument("--bindings", type=Path, help="仿真设备绑定 JSON 清单，网关按出现顺序从 --gateway-port 起分配端口")
     create.add_argument("--scenes", metavar="SCENE[,SCENE...]",
                         help="从 enterprise 模板选择场景，按首页优先级以逗号分隔。可选 " + ", ".join(SCENES))
     try:
@@ -211,8 +262,13 @@ def main():
                 spec = template_spec(ROOT, path.stem)
                 print(f"{spec['id']}  {spec['name']}  {spec['sourceProject']}@{spec['sourceRelease']}  首页 {spec['home']}")
             return
+        bindings = None
+        if args.bindings:
+            bindings = json.loads(args.bindings.read_text(encoding="utf-8-sig"))
+            if not isinstance(bindings, list):
+                raise ValueError("设备绑定清单必须是 JSON 数组")
         target = create_site(args.template, args.project, args.name, mode=args.mode, port=args.port,
-                             gateway_port=args.gateway_port, tenant=args.tenant, scenes=args.scenes)
+                             gateway_port=args.gateway_port, tenant=args.tenant, scenes=args.scenes, bindings=bindings)
         status = "客户站待配置" if args.mode == "customer" else "演示站"
         print(f"已创建{status} {target}。未发布、未连接网关、未启动，未修改部署清单。")
     except (OSError, ValueError) as error:

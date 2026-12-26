@@ -13,13 +13,13 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(ROOT))
 
-from project_release import runtime_files, WEB_TYPES, files, read, resolve_release, validate_project_id, write
+from project_release import record_lock, runtime_files, WEB_TYPES, files, read, resolve_release, validate_project_id, write
 from supervision.config import configuration
 
 
 COMMON = """
 platform_stack.py project_release.py service_health.py site_link.py
-scripts/deployment_tree.py
+scripts/deployment_tree.py scripts/upgrade_project.py
 deploy/linux/check.py deploy/linux/huineng@.service deploy/linux/huineng-heartbeat.service deploy/linux/README.md
 supervision/__init__.py supervision/config.py
 """.split()
@@ -37,7 +37,7 @@ reference-articles.js reference-library.js reference.css select-enhancer.css sel
 service-workorders.css service-workorders.js site-controls.css site-controls.js state.js status.css status.html status.js
 style.css ticket-sla.js tickets.css tickets.html tickets.js topology.css topology.js yq-catalog.json
 """.split()
-GATEWAY = "gateway/__init__.py gateway/client.py gateway/energy.py gateway/model.py gateway/protocol.py gateway/local_controls.py gateway/point_table.py gateway/publisher.py gateway/server.py gateway/outbox.py gateway/transport.py gateway/field.py gateway/field.html".split()
+GATEWAY = "gateway/__init__.py gateway/client.py gateway/energy.py gateway/model.py gateway/catalog.py gateway/protocol.py gateway/local_controls.py gateway/point_table.py gateway/publisher.py gateway/server.py gateway/outbox.py gateway/transport.py gateway/field.py gateway/field.html".split()
 CONTROL = "customer_accounts.py control/__init__.py control/server.py control/store.py control/site/index.html control/site/style.css control/site/app.js".split()
 HSL_FILES = ("LICENSE", "LICENSES/HSL-NC-1.0.md", "LICENSES/HSL-Commercial-1.0.md")
 NOTICE = "THIRD_PARTY_NOTICES.md"
@@ -105,7 +105,7 @@ def checked_config(root, config):
     db_paths = [spec["monitorDb"]] if "monitorDb" in spec else []
     for entry in spec["services"]:
         if entry.keys() - {"role", "id", "name", "host", "port", "tenantId", "tenantName",
-                           "projectId", "customerId", "mode", "db"}:
+                           "projectId", "customerId", "mode", "db", "enterpriseAccess"}:
             raise ValueError("服务中存在未允许导出的字段")
         if entry["role"] == "customer":
             validate_project_id(entry.get("projectId"))
@@ -160,6 +160,7 @@ def stage_server(root, stage, spec):
                 raise ValueError(f"不允许导出的前端资源 {rel}")
             copy(base / "web" / rel)
         (stage / pointer.parent).mkdir(parents=True, exist_ok=True)
+        record_lock(stage / pointer.parent, release.manifest)
         write(stage / pointer, {k: release.manifest[k] for k in ("projectId", "release", "schemaVersion", "digest")})
     # Recheck the exact copies in isolation, with no workspace dependencies or existing databases.
     result = subprocess.run([sys.executable, "-E", "-s", "-B", "-X", "utf8", "platform_stack.py", "check"],

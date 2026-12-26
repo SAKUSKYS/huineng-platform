@@ -33,6 +33,7 @@ from api_catalog import ApiUsage, CATALOG, catalog
 
 from amap_service import MapServiceError, PREFIX as AMAP_PREFIX, proxy as proxy_amap, read_configuration as read_amap
 from assets import AssetStore
+from gateway.catalog import device_name, instance_bindings, validate_inventory
 from gateway.client import GatewayClient, GatewayUnavailable
 from gateway.model import (DEVICE_NAMES as GATEWAY_DEVICE_NAMES, POINT_IDS as GATEWAY_POINT_IDS,
                            LEGACY_DEVICE_NAMES as DEVICE_NAMES, LEGACY_POINT_IDS as POINT_IDS,
@@ -44,6 +45,7 @@ from customer_identity import CustomerIdentity
 from customer_accounts import (AccountError, COOKIE_PATTERN, CURRENT_SITE_ID, CustomerAccounts, LEGACY_SESSION_COOKIE,
                                READ_PERMISSIONS, SESSION_COOKIE, SESSION_SECONDS)
 from monitoring import DailyReports, DEMAND_HISTORY_STEP, HISTORY_STEPS, HOUR, STATION, MonitoringStore, ReportError, ensure_alarm_schema
+from multi_gateway import MultiGatewayReceiver
 from notification_preferences import NotificationPreferences, PreferenceError, expected_revision, station_settings
 from operations import OperationsError, OperationsStore
 from qweather import SiteForecasts
@@ -492,7 +494,7 @@ def demo_inventory(points, point_ids=POINT_IDS):
             raise ValueError
         code, measure = point_id.split(".")
         name, unit = MEASURES[measure]
-        device = devices.setdefault(code, {"id": code, "name": GATEWAY_DEVICE_NAMES[code], "online": False, "points": []})
+        device = devices.setdefault(code, {"id": code, "name": device_name(code), "online": False, "points": []})
         if len(devices) > 128 or not all(nonempty_text(s) for s in (STATION, device["name"], name)):
             raise ValueError
         if any(not isinstance(s, str) or len(s) > 80 or not s.isprintable() for s in (STATION, device["name"], name, unit)):
@@ -701,12 +703,15 @@ class Handler(health.LocalHandler):
             self.authorize_site_data(query, account)
             if path == EDGE_COLLECTION:
                 action = "status"
+                gateway_id = None
                 if self.command == "POST":
                     body = self.read_json()
-                    if set(body) != {"action"} or body["action"] not in ("pause", "resume"):
+                    required = {"action", "gatewayId"} if self.server.multi_gateway else {"action"}
+                    if set(body) != required or body["action"] not in ("pause", "resume"):
                         raise RequestError(400, "请选择暂停或恢复网关上报。")
                     action = body["action"]
-                self.send_json(self.server.edge_collection(action, local=health.local_request(self)))
+                    gateway_id = body.get("gatewayId")
+                self.send_json(self.server.edge_collection(action, local=health.local_request(self), gateway_id=gateway_id))
             else:
                 self.send_json(self.server.api_catalog() if path == CATALOG else self.server.project_runtime.snapshot())
             return
@@ -779,6 +784,8 @@ class Handler(health.LocalHandler):
                 directory = self.server.project_directory
                 result = directory() if directory else {"sites": []}
         elif path == "/api/energy-history":
+            if self.server.multi_gateway:
+                raise RequestError(404, "多网关站请按设备功率测点查询历史。")
             if not self.server.receiver:
                 raise RequestError(409, "网关推送未启用，暂无微网历史记录。")
             hours = parse_qs(query, keep_blank_values=True).get("hours", ["24"])
@@ -936,7 +943,8 @@ class Handler(health.LocalHandler):
             raise RequestError(403, "验证已失效，请刷新页面后重试。")
 
     def session_response(self, mode, *, account=None, csrf=None, can_setup=False):
-        response = {"mode": mode, "canSetup": can_setup, "user": account, "serviceTicketsDemo": True}
+        response = {"mode": mode, "canSetup": can_setup, "user": account,
+                    "serviceTicketsDemo": self.server.demo_release}
         if self.policy:
             response["control"] = self.server.identity.describe(self.policy, self.server.accounts.has_administrator())
             if account:
@@ -971,7 +979,9 @@ class Handler(health.LocalHandler):
             self.send_authenticated(result, seconds)
             return
         self.policy, unified = identity.resolve(token)
-        locked = configured or bool(self.policy and self.policy.restricted)
+        # Local enrollment can be available even when the release requires login.
+        managed = bool(self.policy and self.policy.restricted)
+        locked = not self.server.demo_release or configured or managed
         session = unified or (accounts.read_session(token) if configured else None)
         if path == "/api/session":
             cookies = self.migrate_cookie(SESSION_COOKIE, LEGACY_SESSION_COOKIE, token if session else None, SESSION_SECONDS)
@@ -986,11 +996,11 @@ class Handler(health.LocalHandler):
             else:
                 if self.cookie_name(SESSION_COOKIE) in self.request_cookies():
                     cookies.append(self.session_cookie(SESSION_COOKIE, "", 0))
-                self.send_json(self.session_response("login" if locked else "demo",
-                                                     can_setup=not locked and self.direct_loopback()), cookies=cookies)
+                can_setup = not configured and not managed and self.direct_loopback()
+                self.send_json(self.session_response("login" if locked else "demo", can_setup=can_setup), cookies=cookies)
             return
         if path == "/api/session/setup":
-            if unified or (self.policy and self.policy.restricted):
+            if unified or managed:
                 raise RequestError(403, "托管站点或统一登录会话不能认领本站管理员。")
             if not self.direct_loopback():
                 raise RequestError(403, "只能在服务所在电脑打开本地地址认领管理员。")
@@ -1032,13 +1042,11 @@ class Handler(health.LocalHandler):
         accounts = self.server.accounts
         token = self.cookie_token(SESSION_COOKIE, LEGACY_SESSION_COOKIE)
         policy, unified = self.server.identity.resolve(token)
-        if not unified and not accounts.has_administrator() and not (policy and policy.restricted):
+        if self.server.demo_release and not unified and not accounts.has_administrator() and not (policy and policy.restricted):
             if (path in (REPORT_ARCHIVE, STATION_RULES) or path in PROJECT_DIAGNOSTICS) and not health.local_request(self):
                 raise RequestError(403, "此演示功能仅限本机同源访问。")
             if path in POLICY_ROUTES or path in (REPORT_ARCHIVE, STATION_RULES, *DEMO_TOOLS) or path in PROJECT_DIAGNOSTICS:
-                release = self.server.project_release or {}
-                if (release.get("mode", "demo") != "demo" or self.server.telemetry.ingest
-                        or self.headers.get_all("X-Role", []) != ["operator"]):
+                if self.server.telemetry.ingest or self.headers.get_all("X-Role", []) != ["operator"]:
                     raise RequestError(403, "需要客户管理员权限或演示站运维角色。")
             if path in (PROJECT_DIRECTORY, ENTERPRISE_OPERATIONS) and self.server.telemetry.ingest:
                 raise RequestError(403, "需要客户管理员权限。")
@@ -1492,7 +1500,11 @@ class HuinengServer(health.LocalServer):
         self.notification_key = None
         self.summary_lock = Lock()
         self.summary_cache = (None, None)
+        self.multi_gateway = gateway is not None and "channels" in gateway
         client = GatewayClient(instance_id, gateway) if gateway is not None else None
+        if self.multi_gateway and not gateway.get("push"):
+            raise ValueError("多网关站必须启用推送。")
+        self.device_names = GATEWAY_DEVICE_NAMES
         # The standalone demo retains its original equipment and local driver.
         # Additional readings are supplied exclusively by the external gateway.
         self.point_ids = GATEWAY_POINT_IDS if client else POINT_IDS
@@ -1524,10 +1536,20 @@ class HuinengServer(health.LocalServer):
             self.spares = SpareStore(self.store)
             self.notification_preferences = NotificationPreferences(self.store)
             if gateway and gateway.get("push"):
-                self.receiver = GatewayReceiver(self.store, client, gateway.get("intervalMs", 2000))
+                if self.multi_gateway:
+                    self.receiver = MultiGatewayReceiver(self.store, instance_id, gateway)
+                    self.point_ids = self.receiver.point_ids
+                    self.store.point_ids = frozenset(self.point_ids)
+                    self.device_names = devices = {b["deviceId"]: b["name"] for b in self.receiver.bindings}
+                    self.assets.set_devices(devices)
+                else:
+                    self.receiver = GatewayReceiver(self.store, client, gateway.get("intervalMs", 2000))
                 self.monitoring = self.receiver.monitoring
-                self.station_dispatch = StationDispatch(self.store, self.monitoring)
-                self.station_control = StationControl(self) if not self.receiver.ingest else None
+                self.station_control = None
+                if not self.multi_gateway:
+                    self.station_dispatch = StationDispatch(self.store, self.monitoring)
+                    if not self.receiver.ingest:
+                        self.station_control = StationControl(self)
                 self.telemetry = self.receiver
             elif gateway_only and client is None:
                 with self.store.write() as db:
@@ -1557,7 +1579,7 @@ class HuinengServer(health.LocalServer):
         # construction. Only now may the scheduler resume a persisted plan.
         if self.report_available() and not self.reports.worker:
             self.reports.start()
-        if self.receiver:
+        if self.receiver and not self.multi_gateway:
             self.receiver.station_dispatch = self.station_dispatch if self.rules_available() else None
             self.receiver.station_control = self.station_control if self.demo_tool_available(STATION_CONTROL) else None
         self.project_runtime.start()
@@ -1581,7 +1603,7 @@ class HuinengServer(health.LocalServer):
 
     def report_points(self):
         catalog = self.point_ids if self.receiver else POINT_IDS
-        return {p: GATEWAY_DEVICE_NAMES[p.partition(".")[0]] + " 有功功率" for p in catalog
+        return {p: self.device_names[p.partition(".")[0]] + " 有功功率" for p in catalog
                 if p.endswith(".p") and self.includes_point(p)}
 
     def report_authorized(self, demo):
@@ -1609,7 +1631,16 @@ class HuinengServer(health.LocalServer):
         # The launcher supplies the verified manifest after construction and
         # before serve_forever. Keep the wire catalog intact for frame validation.
         self._project_release = release
-        if self.receiver:
+        if self.multi_gateway:
+            if self.profile != self.receiver.profile or release.get("mode", "demo") != "demo":
+                raise ValueError("多网关仿真站与发布包不匹配。")
+            spec = self.project_inventory
+            validate_inventory(spec, self.profile)
+            resolved = instance_bindings(spec, list(self.receiver.channels))
+            expected = {b["deviceId"]: b for items in resolved.values() for b in items}
+            if expected != {b["deviceId"]: b for b in self.receiver.bindings}:
+                raise ValueError("网关分配与发布包中的设备绑定不符。")
+        elif self.receiver:
             self.monitoring.station_rules_enabled = self.rules_available()
             # Legacy inventories restrict what can be shown even when they keep
             # the full wire catalog for their existing storage path.
@@ -1624,20 +1655,27 @@ class HuinengServer(health.LocalServer):
             raise ValueError("站点发布包缺少设备和测点范围。")
         renewable = RENEWABLE_DEVICES.get(self.profile)
         if renewable:
-            if spec["devices"] != [renewable]:
+            if not self.multi_gateway and (spec["devices"] != [renewable] or "bindings" in spec):
                 raise ValueError("站点发布包与能源设备类型不符。")
             if not self.receiver:
                 raise ValueError("光伏和储能站需要独立的推送网关。")
         elif not spec["devices"] or not set(spec["devices"]).issubset(DEVICE_NAMES):
             raise ValueError("配电站发布包包含无效的设备范围。")
-        devices = {code: GATEWAY_DEVICE_NAMES[code] for code in spec["devices"]}
+        devices = {code: self.device_names[code] for code in spec["devices"]}
         self.store.point_ids = frozenset(p for p in self.point_ids if self.includes_point(p))
-        if self.receiver:
+        if self.multi_gateway:
+            self.monitoring.set_scope(self.store.point_ids)
+        elif self.receiver:
             self.monitoring.point_scope = self.store.point_ids
             self.monitoring.energy_points = {key: p for key, p in ENERGY_POINTS.items() if p in self.store.point_ids}
         self.assets.set_devices(devices)
         self.inspections.devices = self.operations.devices = tuple(devices.values())
         self.operations.station_name = spec["name"]
+
+    @property
+    def demo_release(self):
+        # Workspaces and releases predating the mode field are local demos.
+        return (self.project_release or {}).get("mode", "demo") == "demo"
 
     @property
     def project_inventory(self):
@@ -1670,6 +1708,8 @@ class HuinengServer(health.LocalServer):
             snapshot = dict(snapshot, site=dict(id=inventory.get("siteId"), name=inventory.get("name"),
                                                 instanceId=self.instance_id, projectId=release.get("projectId"),
                                                 release=release.get("release")))
+            if self.multi_gateway:
+                snapshot["site"]["bindings"] = self.receiver.bindings
         if self.project_inventory:
             snapshot = dict(snapshot, points=self.visible_points(snapshot["points"]))
             if self.profile in RENEWABLE_DEVICES:
@@ -1680,8 +1720,18 @@ class HuinengServer(health.LocalServer):
                 snapshot.pop("energy", None)
         return snapshot
 
-    def edge_collection(self, action, *, local):
-        receiver = self.receiver
+    def edge_collection(self, action, *, local, gateway_id=None):
+        if not self.multi_gateway:
+            return self._channel_status(self.receiver, action, local)
+        channels = self.receiver.channels
+        if action != "status" and (not isinstance(gateway_id, str) or gateway_id not in channels):
+            raise RequestError(400, "请选择本站已绑定的网关。")
+        rows = [dict(self._channel_status(channel, action if key == gateway_id else "status", local),
+                     devices=list(channel.devices)) for key, channel in channels.items()]
+        selected = next((row for row in rows if row["gatewayId"] == gateway_id), rows[0])
+        return dict(selected, channels=rows)
+
+    def _channel_status(self, receiver, action, local):
         gateway = receiver.gateway if receiver else None
         simulation = bool(gateway and not receiver.ingest)
         allowed = simulation and local and (self.project_release or {}).get("mode", "demo") == "demo"
@@ -1712,6 +1762,8 @@ class HuinengServer(health.LocalServer):
                     serverTime=at, connected=connected, outbox=queue, backfill=stats)
 
     def demo_tool_available(self, path):
+        if self.multi_gateway:
+            return False
         modules = (self.project_release or {}).get("modules")
         if modules is not None and "devices" not in modules:
             return False
@@ -1719,7 +1771,7 @@ class HuinengServer(health.LocalServer):
 
     def rules_available(self):
         modules = (self.project_release or {}).get("modules")
-        return bool(self.receiver and not self.legacy_inventory and
+        return bool(self.receiver and not self.multi_gateway and not self.legacy_inventory and
                     (modules is None or {"automation", "alarms"}.issubset(modules)))
 
     def api_catalog(self):
@@ -1747,7 +1799,8 @@ class HuinengServer(health.LocalServer):
             if self.telemetry.ingest:
                 routes["/api/ingest"] = ("POST",)
             else:
-                routes[DEMO_HISTORY_PATH] = ("POST",)
+                if not self.multi_gateway:
+                    routes[DEMO_HISTORY_PATH] = ("POST",)
                 routes["/internal/edge-link"] = ("POST",)
                 if self.demo_tool_available(STATION_CONTROL):
                     routes[SIMULATOR_CONTROL_PATH] = ("POST",)
@@ -1776,7 +1829,7 @@ class HuinengServer(health.LocalServer):
                 return True
             if self.profile in RENEWABLE_DEVICES:
                 if path == "/api/energy-history":
-                    return "history" in modules
+                    return "history" in modules and not self.multi_gateway
                 if path == "/api/site-solar":
                     return self.profile == "solar" and "solar-monitoring" in modules
                 if path in EDITOR_ROUTES or path in ("/api/live", "/api/example"):
@@ -1842,7 +1895,8 @@ class HuinengServer(health.LocalServer):
                 self.instance_id, self.project_inventory["name"], remote=True, deadline=at + 1500,
                 change=request["change"] if request["action"] == "save" else None)
         point = {"distribution": "in1.p", "solar": "pv1.p", "storage": "ess1.p"}[self.profile]
-        if "history" not in release["modules"] or not self.includes_point(point):
+        power_points = [device + ".p" for device in self.device_names] if self.multi_gateway else [point]
+        if "history" not in release["modules"] or any(not self.includes_point(p) for p in power_points):
             return {"status": "protected"}
         with self.monitoring.read() as db:
             db.execute("BEGIN")
@@ -1860,8 +1914,10 @@ class HuinengServer(health.LocalServer):
             if self.summary_cache[0] != bucket:
                 self.summary_cache = (bucket, self.monitoring.station_totals(point, at))
             totals = self.summary_cache[1]
+        power = sum(values[p] for p in power_points) if all(p in values for p in power_points) else None
         return dict(status="online", source="simulation", release=release["release"],
-                    updatedAt=snapshot["timestamp"] or None, powerKw=values.get(point), soc=values.get("ess1.soc"),
+                    updatedAt=snapshot["timestamp"] or None, powerKw=power,
+                    soc=values.get("ess1.soc") if not self.multi_gateway else None,
                     totalDevices=len(self.project_inventory["devices"]),
                     onlineDevices=len({p.partition(".")[0] for p in values}), alarms=alarms, **totals)
 
@@ -1872,7 +1928,7 @@ class HuinengServer(health.LocalServer):
         try:
             with closing(sqlite3.connect(self.store.path.as_uri() + "?mode=ro", uri=True, timeout=0.5)) as db:
                 db.execute("BEGIN")
-                restricted = self.telemetry.ingest or managed or self.accounts.configured(db)
+                restricted = not self.demo_release or self.telemetry.ingest or managed or self.accounts.configured(db)
                 state = None if restricted else self.station_state(db)
             now = time.time_ns() // 1_000_000
             sites = []
@@ -1883,6 +1939,9 @@ class HuinengServer(health.LocalServer):
                 sites = demo_inventory(self.telemetry.read_at(now, state)["points"], self.point_ids)
                 if spec := self.project_inventory:
                     devices = {item["id"]: item for item in sites[0]["devices"]}
+                    if self.multi_gateway:
+                        for binding in self.receiver.bindings:
+                            devices[binding["deviceId"]].update(name=binding["name"], gatewayId=binding["gatewayId"])
                     selected = []
                     for code in spec["devices"]:
                         if code in devices:
@@ -1952,7 +2011,7 @@ class HuinengServer(health.LocalServer):
                     raise ValueError
             devices = {p["id"].partition(".")[0] for p in points}
             online = {p["id"].partition(".")[0] for p in points if finite_number(p["value"])}
-            if not configured and not self.telemetry.ingest:
+            if self.demo_release and not configured and not self.telemetry.ingest:
                 if not self.receiver:
                     last = max((p["time"] for p in points), default=None)
                 sampled_at = health.utc(last / 1000) if last else None

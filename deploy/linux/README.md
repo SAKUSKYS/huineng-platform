@@ -10,9 +10,9 @@
 | --- | --- |
 | 独立客户站和网关 | `python -B -X utf8 scripts/export_server.py field.zip --config deploy/standalone.example.json` |
 | 仅服务方中心和节点监测 | `python -B -X utf8 scripts/export_server.py center.zip --config deploy/center.example.json` |
-| 同机四站演示（标准清单共 11 个进程） | `python -B -X utf8 scripts/export_server.py huineng-server.zip` |
+| 同机四站演示（标准清单共 12 个进程） | `python -B -X utf8 scripts/export_server.py huineng-server.zip` |
 
-导出前先在开发机完成所选客户项目的构建、发布和版本选择。标准同机演示从 `deploy/local.json` 取出四个客户站、四个仿真网关、服务方主平台和内嵌官网，启动器另加一个节点监测进程。自定义清单的实际进程数以解压后的 `deploy/linux/check.py` 输出为准。
+导出前先在开发机完成所选客户项目的构建、发布和版本选择。标准同机演示从 `deploy/local.json` 取出四个客户站、五个仿真网关、服务方主平台和内嵌官网，启动器另加一个节点监测进程。自定义清单的实际进程数以解压后的 `deploy/linux/check.py` 输出为准。
 
 - 独立客户示例（`standalone`）仅运行 `field-room` 和绑定的仿真网关 `field-gateway`。站点使用 `power-room` 的已选版本，客户编号为 `FIELD-ROOM`，数据目录为 `data/instances/field-room/`。请按实际项目确认租户、端口和数据目录。
 - 仅中心示例（`center`）运行服务方主平台和节点监测，不带本地客户。可按需增加 `website`。中心和独立客户站都能在对方离线时运行。
@@ -49,9 +49,9 @@ sudo systemctl daemon-reload
 | --- | --- |
 | 独立客户站 | `sudo systemctl enable --now huineng@field-room huineng@field-gateway` |
 | 仅中心 | `sudo systemctl enable --now huineng@provider huineng@monitor` |
-| 同机四站演示 | `sudo systemctl enable --now huineng@provider huineng@customer huineng@room huineng@solar huineng@storage huineng@gateway huineng@room-gateway huineng@solar-gateway huineng@storage-gateway huineng@website huineng@monitor` |
+| 同机四站演示 | `sudo systemctl enable --now huineng@provider huineng@customer huineng@room huineng@solar huineng@storage huineng@gateway huineng@room-gateway huineng@pv-east huineng@pv-west huineng@storage-gateway huineng@website huineng@monitor` |
 
-每个实例由 systemd 单独管理。自定义清单时按检查脚本列出的实例名调整命令。使用 `systemctl` 管理进程，避免与 `platform_stack.py start` 混用。`platform_stack.py status` 只查询本地后台启动器记录。每个客户的业务库在 `data/` 下，通道凭据在 `deploy/.runtime/` 下，服务重启时保留这两个目录。
+每个实例由 systemd 单独管理。使用旧版单网关清单或自定义清单时，按检查脚本列出的实例名调整命令。使用 `systemctl` 管理进程，避免与 `platform_stack.py start` 混用。`platform_stack.py status` 只查询本地后台启动器记录。每个客户的业务库在 `data/` 下，通道凭据在 `deploy/.runtime/` 下，服务重启时保留这两个目录。
 
 ## 独立客户站的可选心跳
 
@@ -71,7 +71,7 @@ sudo systemctl status huineng-heartbeat.service --no-pager
 
 仅中心示例可执行 `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:19032:127.0.0.1:19032 -L 127.0.0.1:19033:127.0.0.1:19033 admin@center` 后访问[主平台](http://127.0.0.1:19032/)或[节点状态](http://127.0.0.1:19033/)。请把示例中的 SSH 账号和主机换成实际值。
 
-同机四站演示的四个网关在服务器内部通信。其余七个页面可通过 SSH 查看。在自己的电脑执行以下命令，将 `admin@server` 换为可登录的 SSH 账号和主机。保持连接，使用与服务器相同的本地端口。
+同机四站演示的五个网关在服务器内部通信。其余七个页面可通过 SSH 查看。在自己的电脑执行以下命令，将 `admin@server` 换为可登录的 SSH 账号和主机。保持连接，使用与服务器相同的本地端口。
 
 ```sh
 ssh -N -o ExitOnForwardFailure=yes \
@@ -92,7 +92,8 @@ ssh -N -o ExitOnForwardFailure=yes \
 | `storage` | [储能电站](http://127.0.0.1:18761/) |
 | `gateway` | 综合站网关 18735 |
 | `room-gateway` | 配电房网关 18745 |
-| `solar-gateway` | 光伏网关 18755 |
+| `pv-east` | 东区光伏网关 18755 |
+| `pv-west` | 西区光伏网关 18756 |
 | `storage-gateway` | 储能网关 18765 |
 
 ### 验证运行状态

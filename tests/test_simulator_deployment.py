@@ -120,6 +120,45 @@ class SimulatorDeployment(unittest.TestCase):
         for target in self.stack.targets:
             self.assertEqual(self.stack.paired_targets(target, active, restart=True), [target])
 
+    def test_web_upgrade_with_retired_gateway_record_on_reused_port(self):
+        self.spec["services"].append(dict(self.spec["services"][1], id="west", port=18743))
+        self.config.write_text(json.dumps(self.spec), encoding="utf-8")
+        stack = platform_stack.Deployment(self.config)
+        station, east, west = stack.targets
+        bindings = [dict(deviceId=f"pv{i}", gatewayId=g.id, name=g.name, model="solar-inverter",
+                         address="1", ratedKw=100) for i, g in enumerate((east, west), 1)]
+        inventory = dict(siteId="PV-01", name="光伏", devices=["pv1", "pv2"], bindings=bindings, excludePoints=[])
+        manifest = dict(projectId="east-project", release="1.0.0", profile="solar", inventory=inventory)
+        (self.root / "multi_gateway.py").touch()
+        (self.root / "index.html").touch()
+        stack._releases[station.id] = SimpleNamespace(runtime=self.root, web=self.root, manifest=manifest)
+        trial = stack.preflight_release(SimpleNamespace(runtime=self.root, web=self.root,
+                                                        manifest=dict(manifest, release="1.0.1")))
+        stack.runtime.mkdir(parents=True)
+        for target in stack.targets:
+            info = dict(id=target.id, run=target.id, port=target.port, config=str(self.config),
+                        token=token_hex(16), signature=stack.instance_signature(target))
+            if target == station:
+                info["bindingDigest"] = stack.binding_digest(stack.channel_bindings(station))
+            platform_stack.save(stack.record(target), info)
+        stale = stack.runtime / "service-solar-gateway.json"
+        platform_stack.save(stale, dict(info, id="solar-gateway", port=east.port, run="retired", signature="old"))
+        original = stale.read_bytes()
+        with patch.object(platform_stack, "listening", return_value=True), \
+                patch.object(platform_stack, "probe", side_effect=lambda port, run: run == east.id):
+            peers = {r["port"]: r for r in platform_stack.records(self.config).values()}
+            self.assertEqual(peers[east.port]["id"], east.id)
+            self.assertEqual(trial.paired_targets(station, peers, restart=False), [station])
+            peers[west.port]["signature"] = "different"
+            with self.assertRaisesRegex(ValueError, "采集绑定已改变"):
+                trial.paired_targets(station, peers, restart=False)
+        for matched in (False, True):
+            with patch.object(platform_stack, "listening", return_value=True), \
+                    patch.object(platform_stack, "probe", return_value=matched), \
+                    self.assertRaisesRegex(ValueError, "服务身份无法确认"):
+                platform_stack.records(self.config)
+        self.assertEqual(stale.read_bytes(), original)
+
     def test_managed_restart_stops_gateway_first_and_starts_station_first(self):
         active = {t.port: dict(id=t.id, signature=self.stack.instance_signature(t), run=t.id)
                   for t in self.stack.targets}

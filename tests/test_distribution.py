@@ -29,7 +29,9 @@ ROOM = dict(SPEC, release=SPEC["initialRelease"], digest="b" * 64)
 
 
 def clone(profile):
-    spec = json.loads((ROOT / f"projects/{profile}-station/project.json").read_text(encoding="utf-8"))
+    path = (Path(__file__).with_name("fixtures") / "solar-single.json" if profile == "solar"
+            else ROOT / f"projects/{profile}-station/project.json")
+    spec = json.loads(path.read_text(encoding="utf-8"))
     return dict(spec, projectId=profile + "-copy", release=spec["initialRelease"], digest="c" * 64)
 
 

@@ -9,8 +9,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from project_release import ROOT, build_release, read, verify, write
+from project_release import ROOT, RUNTIME_FILES, build_release, read, verify, write
 from scripts.site_template import create_site
+from supervision.config import configuration
 
 
 class SiteTemplateTests(unittest.TestCase):
@@ -74,16 +75,35 @@ class SiteTemplateTests(unittest.TestCase):
                              port=22001, gateway_port=22002, tenant="TENANT-A")
         spec = read(target / "project.json")
         self.assertEqual((spec["mode"], spec["setupStatus"]), ("customer", "pending"))
-        customer, gateway = read(target / "deployment.example.json")["services"]
+        example = read(target / "deployment.example.json")
+        self.assertEqual(example["deploymentMode"], "standalone")
+        targets, _, _ = configuration(config=example)
+        self.assertEqual([item.role for item in targets], ["customer", "gateway"])
+        customer, gateway = example["services"]
+        self.assertEqual(gateway["mode"], "ingest")
         self.assertEqual((customer["projectId"], customer["tenantId"], customer["port"]), ("new-site", "TENANT-A", 22001))
         self.assertEqual(customer["db"], "data/instances/new-site/huineng.sqlite3")
         self.assertEqual((gateway["customerId"], gateway["port"]), ("new-site", 22002))
-        self.assertIn("待配置", (target / "README.md").read_text(encoding="utf-8"))
+        instructions = (target / "README.md").read_text(encoding="utf-8")
+        self.assertIn("待配置", instructions)
+        self.assertIn("standalone", instructions)
+        self.assertIn("check --config projects/new-site/deployment.example.json", instructions)
         self.assertFalse((target / "active.json").exists())
         self.assertFalse((self.root / "deploy/local.json").exists())
         self.assertFalse((self.root / "releases/new-site").exists())
         with self.assertRaisesRegex(ValueError, "待配置"):
             build_release("new-site", "1.0.0", root=self.root)
+
+    def test_incomplete_customer_and_demo_fragment_keep_previous_behavior(self):
+        target = create_site("solar", "unassigned", "待分配站", mode="customer", root=self.root,
+                             port=22001, gateway_port=22002)
+        self.assertFalse((target / "deployment.example.json").exists())
+        self.assertEqual(read(target / "project.json")["setupStatus"], "pending")
+        demo = create_site("solar", "demo-fragment", "示例站", root=self.root,
+                           port=22001, gateway_port=22002, tenant="DEMO")
+        fragment = read(demo / "deployment.example.json")
+        self.assertEqual(set(fragment), {"services"})
+        self.assertEqual(fragment["services"][1]["mode"], "simulation")
 
     def test_refuse_unknown_modules_paths_and_invalid_material(self):
         for changes in (dict(modules=["missing"], home="missing"), dict(home="overview"),
@@ -106,6 +126,11 @@ class SiteTemplateTests(unittest.TestCase):
     def scene_sources(self, *, overrides=None):
         # Build tiny test bundles from the same manifests as the browser. No
         # existing release, tenant directory, deployment or active pointer is read.
+        # Test HTML must create and verify its own pins independently of local builds.
+        for file in RUNTIME_FILES:
+            (self.root / file).parent.mkdir(exist_ok=True, parents=True)
+            shutil.copyfile(ROOT / file, self.root / file)
+        self.enterContext(patch("project_release.ROOT", self.root))
         catalog = read(ROOT / "projects/scene-modules.json")
         write(self.root / "projects/scene-modules.json", catalog)
         templates, projects = {}, {}
@@ -201,7 +226,10 @@ class SiteTemplateTests(unittest.TestCase):
                     self.assertEqual(spec["scenes"], list(scenes))
                     self.assertNotIn("subprojects", spec)
                     self.assertNotIn("project-hub", spec["availableModules"])
-                    self.assertEqual(set(spec["modules"]), common.union(*(catalog[key] for key in scenes)))
+                    expected = common.union(*(catalog[key] for key in scenes))
+                    if scenes == ("solar",):
+                        expected.remove("automation")
+                    self.assertEqual(set(spec["modules"]), expected)
                     self.assertEqual(read(target / "web/project-modules.json")["modules"], spec["modules"])
                     if count == 1 and scenes[0] in specialists:
                         template = read(self.root / f"templates/{specialists[scenes[0]]}.json")
@@ -255,3 +283,14 @@ class SiteTemplateTests(unittest.TestCase):
         self.assertEqual(spec["home"], "solar-monitoring")
         self.assertIn("storage-analysis", spec["modules"])
         self.assertNotIn("microgrid", spec["modules"])
+        result = subprocess.run(command + ["create", "power-room", "factory-room", "--name", "一号配电房",
+                                          "--mode", "customer", "--tenant", "FACTORY",
+                                          "--port", "22001", "--gateway-port", "22002"],
+                                capture_output=True, encoding="utf-8", timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        example = read(self.root / "projects/factory-room/deployment.example.json")
+        self.assertEqual(example["deploymentMode"], "standalone")
+        targets, _, _ = configuration(config=example)
+        self.assertEqual([(item.id, item.port) for item in targets],
+                         [("factory-room", 22001), ("factory-room-gateway", 22002)])
+        self.assertEqual(targets[1].mode, "ingest")

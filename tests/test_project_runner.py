@@ -1,9 +1,10 @@
 """Exercise project releases with a disposable launcher, ports and data."""
-from contextlib import ExitStack
+from contextlib import closing, ExitStack
 import json
 from pathlib import Path
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -12,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from platform_stack import Deployment, HOST, ROOT, records
-from project_release import activate_release, build_release
+from project_release import activate_release, build_release, read, write
 from service_health import local_response
 
 
@@ -147,6 +148,89 @@ class ProjectRunnerTests(unittest.TestCase):
         self.launch("start", "--only", "west")
         self.assertEqual(json.loads(self.get("west"))["mode"], "release")
         self.assertEqual(records(self.config)["east"], initial)
+
+    def test_managed_upgrade_backup_and_failure_recovery_only_restart_the_customer(self):
+        self.prepare()
+        script = self.root / "scripts/upgrade_project.py"
+        script.parent.mkdir()
+        shutil.copyfile(ROOT / "scripts/upgrade_project.py", script)
+        old = self.publish("east", "1.0.0")
+        self.publish("west", "1.0.0")
+        self.launch("start")
+        initial = records(self.config)
+        folder = self.root / "projects/park-east"
+        database = self.root / "data/instances/east/huineng.sqlite3"
+        with closing(sqlite3.connect(database)) as db, db:
+            db.execute("CREATE TABLE upgrade_marker(value TEXT)")
+            db.execute("INSERT INTO upgrade_marker VALUES ('east')")
+
+        def upgrade(version, success):
+            result = subprocess.run([sys.executable, "-B", "-X", "utf8", str(script), "park-east",
+                                     version, "--config", str(self.config)], cwd=self.root, capture_output=True,
+                                    encoding="utf-8", timeout=60)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode == 0, success, output)
+            return output
+
+        package = build_release("park-east", "1.1.0", self.root)
+        self.assertIn(package.manifest["digest"], upgrade("1.1.0", True))
+        current = records(self.config)
+        self.assertNotEqual(current["east"]["run"], initial["east"]["run"])
+        pointer = (folder / "active.json").read_bytes()
+        backups = list(database.parent.glob(".upgrade-*/business.sqlite3"))
+        self.assertEqual(len(backups), 1)
+        with closing(sqlite3.connect(backups[0])) as db:
+            self.assertEqual(db.execute("SELECT * FROM upgrade_marker").fetchall(), [("east",)])
+            self.assertEqual(db.execute("PRAGMA quick_check").fetchall(), [("ok",)])
+        self.assertFalse(list((self.root / "data/instances/west").glob(".upgrade-*")))
+
+        spec = read(folder / "project.json")
+        write(folder / "project.json", spec | dict(runtimeSource="projects/park-east/runtime"))
+        shutil.copytree(old.runtime, folder / "runtime")
+        (folder / "runtime/server.py").write_text("raise RuntimeError('deliberate failure')", encoding="utf-8")
+        build_release("park-east", "2.0.0", self.root)
+        self.assertIn("已恢复 east 原版本 1.1.0", upgrade("2.0.0", False))
+        restored = records(self.config)
+        self.assertNotEqual(restored["east"]["run"], current["east"]["run"])
+        self.assertEqual((folder / "active.json").read_bytes(), pointer)
+        self.assertEqual(json.loads(self.get("east"))["digest"], package.manifest["digest"])
+        for name in initial.keys() - {"east"}:
+            self.assertEqual(restored[name], initial[name])
+        self.assertEqual(len(list(database.parent.glob(".upgrade-*/business.sqlite3"))), 2)
+
+        # A worker can start and answer health probes yet report the wrong
+        # package. Its committed data must survive the automatic software rollback.
+        server = folder / "runtime/server.py"
+        shutil.copyfile(old.runtime / "server.py", server)
+        with server.open("a", encoding="utf-8") as source:
+            source.write("""
+_original = HuinengServer.management_manifest
+def mismatched(self):
+    with closing(sqlite3.connect(self.store.path)) as db, db:
+        db.execute("INSERT INTO upgrade_marker VALUES ('new write')")
+    return dict(_original(self), digest='0' * 64)
+HuinengServer.management_manifest = mismatched
+""")
+        build_release("park-east", "2.1.0", self.root)
+        error = upgrade("2.1.0", False)
+        self.assertIn("实际运行版本或摘要不匹配", error)
+        self.assertIn("已恢复 east 原版本 1.1.0", error)
+        self.assertEqual((folder / "active.json").read_bytes(), pointer)
+        with closing(sqlite3.connect(database)) as db:
+            self.assertIn(("new write",), db.execute("SELECT * FROM upgrade_marker").fetchall())
+        restored = records(self.config)
+        for name in initial.keys() - {"east"}:
+            self.assertEqual(restored[name], initial[name])
+
+        (folder / "web/index.html").write_text(
+            '<script id="project-modules" type="application/json">{}</script>', encoding="utf-8")
+        write(folder / "project.json", spec | dict(modules=["points"], home="points", profile="solar",
+              inventory=dict(siteId="east", name="东站", devices=["pv1", "pv2"], excludePoints=[])))
+        build_release("park-east", "3.0.0", self.root)
+        self.assertIn("网关绑定", upgrade("3.0.0", False))
+        self.assertEqual(records(self.config), restored)
+        self.assertEqual((folder / "active.json").read_bytes(), pointer)
+        self.assertEqual(len(list(database.parent.glob(".upgrade-*/business.sqlite3"))), 3)
 
     def test_foreground_uses_the_release(self):
         self.prepare()

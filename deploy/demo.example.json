@@ -35,12 +35,12 @@
     },
     {
       "id": "room",
+      "projectId": "power-room",
       "role": "customer",
       "name": "配电房精细管理站",
       "tenantId": "HN-ROOM",
       "tenantName": "汇能配电房示例客户",
       "port": 18741,
-      "projectId": "power-room",
       "db": "data/instances/room/huineng.sqlite3"
     },
     {
@@ -53,30 +53,38 @@
     },
     {
       "id": "solar",
+      "projectId": "solar-station",
       "role": "customer",
       "name": "东区屋顶光伏电站",
       "tenantId": "HN-PV",
       "tenantName": "东区屋顶光伏电站示例客户",
       "port": 18751,
-      "projectId": "solar-station",
       "db": "data/instances/solar/huineng.sqlite3"
     },
     {
-      "id": "solar-gateway",
+      "id": "pv-east",
       "role": "gateway",
-      "name": "东区屋顶光伏电站采集网关",
+      "name": "东区光伏采集网关",
       "customerId": "solar",
       "mode": "simulation",
       "port": 18755
     },
     {
+      "id": "pv-west",
+      "role": "gateway",
+      "name": "西区光伏采集网关",
+      "customerId": "solar",
+      "mode": "simulation",
+      "port": 18756
+    },
+    {
       "id": "storage",
+      "projectId": "storage-station",
       "role": "customer",
       "name": "园区储能电站",
       "tenantId": "HN-ESS",
       "tenantName": "园区储能电站示例客户",
       "port": 18761,
-      "projectId": "storage-station",
       "db": "data/instances/storage/huineng.sqlite3"
     },
     {

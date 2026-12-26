@@ -1,0 +1,31 @@
+{
+  "deploymentMode": "standalone",
+  "services": [
+    {
+      "id": "solar",
+      "projectId": "solar-station",
+      "role": "customer",
+      "name": "东区屋顶光伏电站",
+      "tenantId": "HN-PV",
+      "tenantName": "东区屋顶光伏电站示例客户",
+      "port": 18751,
+      "db": "data/instances/solar/huineng.sqlite3"
+    },
+    {
+      "id": "pv-east",
+      "role": "gateway",
+      "name": "东区光伏采集网关",
+      "customerId": "solar",
+      "mode": "simulation",
+      "port": 18755
+    },
+    {
+      "id": "pv-west",
+      "role": "gateway",
+      "name": "西区光伏采集网关",
+      "customerId": "solar",
+      "mode": "simulation",
+      "port": 18756
+    }
+  ]
+}

@@ -62,6 +62,7 @@ def save(path, info):
 
 def records(config, only=None):
     result = {}
+    by_port = {}
     for path in runtime(config).glob("service-*.json"):
         try:
             info = json.loads(path.read_text(encoding="utf-8"))
@@ -77,6 +78,19 @@ def records(config, only=None):
             raise ValueError(f"服务运行记录无效：{path}")
         if not only or identifier == only:
             result[identifier] = info
+            by_port.setdefault(info["port"], []).append(identifier)
+    # A renamed gateway can leave an older generation's record on the same
+    # port. Never let directory iteration order select a live worker. Keep
+    # per-ID lookups and stopped records available for shutdown and cleanup.
+    for port, identifiers in by_port.items():
+        if len(identifiers) == 1 or not listening(port):
+            continue
+        owners = [name for name in identifiers if probe(port, result[name]["run"])]
+        if len(owners) != 1:
+            raise ValueError(f"端口 {port} 的服务身份无法确认，未操作")
+        for name in identifiers:
+            if name != owners[0]:
+                del result[name]
     return result
 
 
@@ -235,19 +249,26 @@ def project_directory(deployment, parent, release):
     return directory
 
 
-def demo_channels(deployment, parent, release, channel):
-    """Only the three declared demonstration projects can receive loopback requests."""
+def station_channels(deployment, parent, release, channel):
+    """Intersect the enterprise directory with the station's explicit delegation."""
     stations = []
-    if (release.manifest["projectId"] == "enterprise-demo" and parent.tenant_id == "LOCAL-PARK"
-            and release.manifest.get("mode", "demo") == "demo"):
-        for site, entry in linked_projects(deployment, parent, release):
-            if DEMO_STATIONS.get(entry["project"]) != (site.tenant_id, entry["profile"]):
+    if release.manifest.get("mode", "demo") != "demo":
+        return stations
+    for site, entry in linked_projects(deployment, parent, release):
+        grant = deployment.grants.get(site.id)
+        legacy = (release.manifest["projectId"] == "enterprise-demo" and parent.tenant_id == "LOCAL-PARK"
+                  and DEMO_STATIONS.get(entry["project"]) == (site.tenant_id, entry["profile"]))
+        if grant:
+            if (parent.id != grant["instance"] or parent.tenant_id != site.tenant_id
+                    or release.manifest["projectId"] != grant["project"] or channel not in grant["scopes"]):
                 continue
-            gateway = deployment.gateways.get(site.id)
-            key = None
-            if gateway and gateway.mode == "simulation":
-                key = channel_key(deployment.key_path(channel, site)).encode()
-            stations.append((site, entry, gateway, key))
+        elif not legacy:
+            continue
+        gateway = deployment.gateways.get(site.id)
+        key = None
+        if gateway and gateway.mode == "simulation":
+            key = channel_key(deployment.station_key_path(channel, site)).encode()
+        stations.append((site, entry, gateway, key))
     return stations
 
 
@@ -256,7 +277,7 @@ def enterprise_notifications(deployment, parent, release):
     from gateway.client import GatewayUnavailable, signed_post
     from notification_preferences import PreferenceError, expected_revision, station_settings, unavailable
 
-    stations = demo_channels(deployment, parent, release, "notifications")
+    stations = station_channels(deployment, parent, release, "notifications")
     identifiers = {site.id for site, *_ in stations}
 
     def exchange(station, targets, settings):
@@ -302,7 +323,7 @@ def enterprise_operations(deployment, parent, release):
     from concurrent.futures import ThreadPoolExecutor
     from gateway.client import GatewayUnavailable, signed_post
 
-    stations = demo_channels(deployment, parent, release, "summary")
+    stations = station_channels(deployment, parent, release, "summary")
 
     def snapshot(station, at):
         site, entry, gateway, key = station
@@ -357,7 +378,13 @@ class Deployment:
         self.provider = providers[0] if providers else None
         self.control = next((s for s in self.targets if s.role == "control"), None)
         self.website = next((s for s in self.targets if s.role == "website"), None)
-        self.gateways = {s.customer_id: s for s in self.targets if s.role == "gateway"}
+        self.gateway_groups = {}
+        for service in self.targets:
+            if service.role == "gateway":
+                self.gateway_groups.setdefault(service.customer_id, []).append(service)
+        # Legacy routes and station summaries identify the group by its first channel.
+        self.gateways = {owner: group[0] for owner, group in self.gateway_groups.items()}
+        self.grants = {s["id"]: s["enterpriseAccess"] for s in spec["services"] if "enterpriseAccess" in s}
         # Bring up receivers before their publishers, then start the independent probes.
         priority = {"control": 0, "provider": 1, "customer": 2, "gateway": 3, "website": 4, "monitor": 5}
         self.targets.sort(key=lambda item: priority[item.role])
@@ -406,8 +433,9 @@ class Deployment:
         self.field_queues = {}
         self.field_settings = {}
         for owner in self.customers:
-            gateway = self.gateways.get(owner.id)
-            if gateway and gateway.mode == "simulation":
+            for gateway in self.gateway_groups.get(owner.id, []):
+                if gateway.mode != "simulation":
+                    continue
                 parent = self.databases[owner.id].parent
                 queue = (parent / "field" / f"{owner.tenant_id}.{owner.id}.{gateway.id}.sqlite3").resolve()
                 if not queue.is_relative_to(parent):
@@ -441,7 +469,23 @@ class Deployment:
             spec_key.append(self.control_db)
         if self.projects:
             spec_key.append(self.projects)
+        if self.grants:
+            spec_key.append(self.grants)
         self.signature = sha256(json.dumps(spec_key, sort_keys=True, default=str).encode()).hexdigest()
+
+    def preflight_release(self, package):
+        """Check one candidate using the normal launcher checks, without selecting it."""
+        from copy import copy
+        project = package.manifest["projectId"]
+        target = next((site for site in self.customers if self.projects.get(site.id) == project), None)
+        if not target:
+            raise ValueError(f"部署清单中没有绑定项目 {project} 的客户实例")
+        trial = copy(self)
+        trial._releases = {target.id: package}
+        trial.frontends = {**self.frontends, target.id: package.web}
+        trial.validate_resources([target])
+        trial.validate_database(target)
+        return trial
 
     def release_for(self, target):
         """Resolve only selected projects, once per invocation and again in each worker."""
@@ -454,9 +498,39 @@ class Deployment:
             self.frontends[target.id] = release.web
         return self._releases[target.id]
 
+    def channel_bindings(self, owner):
+        group = self.gateway_groups.get(owner.id, [])
+        release = self.release_for(owner)
+        manifest = release.manifest if release else {}
+        inv = manifest.get("inventory", {})
+        profile = manifest.get("profile")
+        if (len(group) <= 1 and "bindings" not in inv and
+                (profile not in ("solar", "storage") or inv.get("devices") in (["pv1"], ["ess1"]))):
+            return {}
+        if (not group or not release or profile not in ("solar", "storage")
+                or manifest.get("mode", "demo") != "demo" or any(g.mode != "simulation" for g in group)
+                or not (release.runtime / "multi_gateway.py").is_file()):
+            raise ValueError(f"{owner.id} 需要支持多设备采集的光伏或储能仿真版本和对应网关。")
+        from gateway.catalog import instance_bindings, point_ids, validate_inventory
+        from gateway.protocol import MAX_BATCH_BYTES
+        validate_inventory(inv, profile)
+        bindings = instance_bindings(inv, [g.id for g in group])
+        for gateway_id, items in bindings.items():
+            points = point_ids(b["deviceId"] for b in items)
+            # Reserve space for timestamp/value pairs and signed frame metadata.
+            if sum(44 + len(p) for p in points) + 512 > MAX_BATCH_BYTES:
+                raise ValueError(f"{gateway_id} 单帧测点过多，请将设备分配到更多网关。")
+        return bindings
+
+    @staticmethod
+    def binding_digest(items):
+        return sha256(json.dumps(items, sort_keys=True).encode()).hexdigest()
+
     def instance_signature(self, target):
         if target.role == "gateway" and target.id in self.field_settings:
             owner = next(c for c in self.customers if c.id == target.customer_id)
+            if items := self.channel_bindings(owner).get(target.id):
+                return self.binding_digest([self.signature, target.id, "bound-v1", items])
             if self.simulator_tools(owner):
                 # A web-only release or another customer's upgrade must not
                 # restart a compatible gateway. A wire protocol change must.
@@ -560,12 +634,26 @@ class Deployment:
             return True
         spec = release.manifest
         modules = spec.get("modules")
-        return (spec.get("mode", "demo") == "demo" and (modules is None or "devices" in modules)
+        return (not self.channel_bindings(owner) and spec.get("mode", "demo") == "demo" and (modules is None or "devices" in modules)
                 and (not spec.get("inventory") or spec.get("profile") in ("distribution", "solar", "storage"))
                 and (release.runtime / "station_control.py").is_file()
                 and (release.runtime / "station_models.py").is_file())
 
     def validate_simulator_release(self, target):
+        bindings = self.channel_bindings(target)
+        for member in self.gateway_groups.get(target.id, []):
+            path = self.field_queues.get(member.id)
+            if path and path.is_file():
+                from gateway.catalog import queue_route
+                with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+                    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='edge_route'").fetchone():
+                        continue
+                    row = db.execute("SELECT destination FROM edge_route WHERE id=1").fetchone()
+                    if (row and row[0] != queue_route(bindings.get(member.id))
+                            and db.execute("SELECT 1 FROM edge_frames LIMIT 1").fetchone()):
+                        raise ValueError(f"{member.id} 有未确认的采集数据，请按原设备绑定完成补传后再切换。")
+        if bindings:
+            return
         gateway = self.gateways.get(target.id)
         if not gateway or gateway.id not in self.field_settings or target.id not in self.projects:
             return
@@ -617,6 +705,22 @@ class Deployment:
     def key_path(self, channel, customer):
         return self.runtime / "channels" / f"{channel}.{customer.tenant_id}.{customer.id}.key"
 
+    def station_key_path(self, channel, customer):
+        if grant := self.grants.get(customer.id):
+            # A change of parent or project cannot inherit another delegation's key.
+            identity = [grant["instance"], grant["project"], self.projects[customer.id]]
+            channel += "." + self.binding_digest(identity)
+        return self.key_path(channel, customer)
+
+    def gateway_options(self, owner, gateway, bindings):
+        options = dict(id=gateway.id, port=gateway.port, mode=gateway.mode, push=True, intervalMs=2000)
+        channel = "gateway"
+        if bindings:
+            channel += "." + gateway.id
+            options.update(devices=[b["deviceId"] for b in bindings], bindings=bindings)
+        options["secret"] = channel_key(self.key_path(channel, owner))
+        return options
+
     def service(self, target, *, dedicated=False):
         if target.role == "control":
             from control.server import ControlServer
@@ -631,8 +735,10 @@ class Deployment:
             from gateway.server import GatewayServer
             owner = next(c for c in self.customers if c.id == target.customer_id)
             enable_tools = self.simulator_tools(owner)
+            bindings = self.channel_bindings(owner).get(target.id)
+            options = self.gateway_options(owner, target, bindings)
             return GatewayServer(target.port, instance_id=target.id, customer_id=owner.id,
-                                 secret=channel_key(self.key_path("gateway", owner)), mode=target.mode,
+                                 secret=options["secret"], mode=target.mode, bindings=bindings,
                                  customer_port=owner.port, interval_ms=2000,
                                  outbox_path=self.field_queues.get(target.id),
                                  point_table_path=self.field_settings.get(target.id) if enable_tools else None)
@@ -646,6 +752,7 @@ class Deployment:
                                   topology_config=self.config.with_suffix(".links.local.json"),
                                   topology_projects=self.projects,
                                   architecture=Architecture(self.targets, self.interval, self.timeout))
+        bindings = self.channel_bindings(target)
         release = self.release_for(target)
         if release:
             if not dedicated:
@@ -660,8 +767,8 @@ class Deployment:
             links["control"] = dict(port=self.control.port, tenantId=target.tenant_id,
                                     secret=channel_key(self.key_path("control", target)))
         if gateway := self.gateways.get(target.id):
-            links["gateway"] = dict(id=gateway.id, port=gateway.port, mode=gateway.mode, push=True, intervalMs=2000,
-                                    secret=channel_key(self.key_path("gateway", target)))
+            channels = [self.gateway_options(target, g, bindings.get(g.id)) for g in self.gateway_groups[target.id]]
+            links["gateway"] = channels[0] if not bindings else dict(channels[0], channels=channels)
         service = HuinengServer(target.port, self.databases[target.id],
                                 dist=self.frontends[target.id], instance_id=target.id, **links)
         if release:
@@ -670,13 +777,17 @@ class Deployment:
                 service.project_directory = project_directory(self, target, release)
                 if hasattr(service, "enterprise_operations"):
                     service.enterprise_operations = enterprise_operations(self, target, release)
-                if hasattr(service, "enterprise_notifications") and release.manifest["projectId"] == "enterprise-demo":
+                if hasattr(service, "enterprise_notifications"):
                     service.enterprise_notifications = enterprise_notifications(self, target, release)
-            if (hasattr(service, "summary_key") and DEMO_STATIONS.get(release.manifest["projectId"]) ==
+            scopes = self.grants.get(target.id, {}).get("scopes", ())
+            if (target.id not in self.grants and DEMO_STATIONS.get(release.manifest["projectId"]) ==
                     (target.tenant_id, release.manifest.get("profile"))):
-                service.summary_key = channel_key(self.key_path("summary", target)).encode()
-                if hasattr(service, "notification_key"):
-                    service.notification_key = channel_key(self.key_path("notifications", target)).encode()
+                scopes = ("summary", "notifications")
+            if release.manifest.get("mode", "demo") == "demo" and gateway and gateway.mode == "simulation":
+                if "summary" in scopes and hasattr(service, "summary_key"):
+                    service.summary_key = channel_key(self.station_key_path("summary", target)).encode()
+                if "notifications" in scopes and hasattr(service, "notification_key"):
+                    service.notification_key = channel_key(self.station_key_path("notifications", target)).encode()
         # Browser-only demonstration bridges are bound to these sample tenants and origins.
         # A customer clone on a reused port must never inherit another site's demo account.
         demo_pair = {
@@ -711,8 +822,11 @@ class Deployment:
 
     def check_running_simulator(self, target):
         """Foreground supervisors have no manager records. Check only a live paired simulator."""
-        gateway = self.gateways.get(target.id)
-        if not gateway or gateway.id not in self.field_settings or not listening(gateway.port):
+        for gateway in self.gateway_groups.get(target.id, []):
+            self.check_publisher(target, gateway)
+
+    def check_publisher(self, target, gateway):
+        if gateway.id not in self.field_settings or not listening(gateway.port):
             return
         try:
             with local_response(gateway.port, "GET", "/api/delivery", 1) as response:
@@ -723,7 +837,9 @@ class Deployment:
                     raise ValueError
         except (ValueError, OSError, http.client.HTTPException, RecursionError):
             raise ValueError(f"无法确认 {target.id} 对应的仿真网关，请先检查 {gateway.id}。") from None
-        if data.get("simulatorTools", False) is not self.simulator_tools(target):
+        bound = self.channel_bindings(target).get(gateway.id, ())
+        if (data.get("simulatorTools", False) is not self.simulator_tools(target)
+                or data.get("devices", []) != [b["deviceId"] for b in bound]):
             raise ValueError(f"{target.id} 与仿真网关 {gateway.id} 的点表协议不一致。"
                              "请先停止该网关，启动项目站后再启动网关。")
 
@@ -764,6 +880,15 @@ class Deployment:
             return [target]
         if not gateway or gateway.id not in self.field_settings:
             return [target]
+        if self.channel_bindings(owner):
+            # Release-only upgrades keep the other channels collecting. A change
+            # to the acquisition plan must be coordinated with every live peer.
+            mismatched = [g for g in self.gateway_groups[owner.id] if g.port in active
+                          and active[g.port].get("signature") != self.instance_signature(g)]
+            expected = self.binding_digest(self.channel_bindings(owner))
+            if mismatched or (owner.port in active and active[owner.port].get("bindingDigest") != expected):
+                raise ValueError(f"{owner.id} 的采集绑定已改变，请先完成补传，再按本站部署清单重启。")
+            return [target]
         peer = gateway if target == owner else owner
         running = active.get(peer.port)
         if not running:
@@ -802,6 +927,8 @@ class Deployment:
                     extra["deploymentSignature"] = self.signature
                 elif target.role == "customer" and target.id in self.gateways:
                     extra["simulatorTools"] = self.simulator_tools(target)
+                    if bindings := self.channel_bindings(target):
+                        extra["bindingDigest"] = self.binding_digest(bindings)
                 save(record, dict(config=str(self.config), signature=self.instance_signature(target), id=target.id,
                                   pid=os.getpid(), token=token, run=service.run_id, port=target.port,
                                   lock=str(lock) if lock else None, **extra))

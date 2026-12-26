@@ -116,7 +116,7 @@ class ApiCatalogTests(unittest.TestCase):
             self.get(app, status=403, **role)
 
     def test_standalone_scope_does_not_include_foreign_points(self):
-        spec = json.loads((Path(__file__).resolve().parents[1] / "projects/solar-station/project.json").read_text("utf8"))
+        spec = json.loads((Path(__file__).with_name("fixtures") / "solar-single.json").read_text("utf8"))
         secret = token_hex(32)
         server = self.enterContext(HuinengServer(0, self.root/"solar.db", gateway=dict(
             id="solar", secret=secret, push=True, port=1)))

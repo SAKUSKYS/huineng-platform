@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from http.client import HTTPConnection
 import json
 from pathlib import Path
+from secrets import token_hex
 import sqlite3
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -12,6 +13,9 @@ from unittest.mock import patch
 from urllib.parse import urlencode
 
 from amap_service import PREFIX as AMAP_PREFIX
+from customer_identity import Policy, sso_user
+from gateway.client import signed_post
+from gateway.protocol import now_ms
 from server import HOST, Handler, HuinengServer
 
 
@@ -34,8 +38,10 @@ class CustomerAccountTests(unittest.TestCase):
         self.start_server()
         self.addCleanup(self.stop_server)
 
-    def start_server(self):
-        self.server = HuinengServer(0, self.database)
+    def start_server(self, *, gateway=None, release=None):
+        self.server = HuinengServer(0, self.database, gateway=gateway)
+        if release:
+            self.server.project_release = release
         self.origin = f"http://{HOST}:{self.server.server_port}"
         self.thread = Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01})
         self.thread.start()
@@ -326,6 +332,82 @@ class CustomerAccountTests(unittest.TestCase):
                              {'forecastTime': '2026-12-16T03:00Z', 'ghi': None, 'dni': None, 'dhi': None, 'poa': None})
             upstream.status = 302
             self.assertEqual(self.request('GET', '/api/site-solar' + root + '&hours=24')[1], {'status': 'unavailable'})
+
+    def test_customer_release_never_exposes_demo_data_during_enrollment(self):
+        self.server.project_release = dict(projectId="field-site", mode="customer")
+        expected = dict(mode="login", canSetup=True, user=None, serviceTicketsDemo=False)
+        self.assertEqual(self.request("GET", "/api/session")[1], expected)
+        self.assertEqual(self.request("GET", "/api/health")[:2], (200, {"ok": True}))
+        for headers in ({"Forwarded": "for=192.0.2.4"}, {"X-Forwarded-For": "127.0.0.1"},
+                        {"X-Forwarded-Host": "example.invalid"}, {"Host": "example.invalid"}):
+            with self.subTest(headers=headers):
+                self.assertEqual(self.request("GET", "/api/session", headers=headers)[1], dict(expected, canSetup=False))
+                self.assertEqual(self.request("POST", "/api/session/setup", ADMIN, headers=headers)[0], 403)
+        for path in ("/api/telemetry", "/api/history?point=in1.p", "/api/assets", "/api/alarms",
+                     "/api/accounts", "/api/draft", "/api/map-config", PREFERENCES):
+            with self.subTest(path=path):
+                role = "editor" if path == "/api/draft" else "operator"
+                self.assertEqual(self.request("GET", path, headers={"X-Role": role})[0], 401)
+        self.assertEqual(self.request("POST", "/api/scenario", {"scenario": "offline"},
+                                      headers={"X-Role": "operator"})[0], 401)
+        self.assertEqual(self.request("POST", "/api/session/logout", {})[1]["mode"], "login")
+
+        def check_management(cookie=None):
+            code, inventory, _ = self.request("GET", "/api/service-inventory", cookie=cookie)
+            self.assertEqual((code, inventory["access"], inventory["sites"]), (200, "restricted", []))
+            code, health, _ = self.request("GET", "/api/service-health", cookie=cookie)
+            self.assertEqual((code, health["summary"]), (200, None))
+            self.assertTrue(health["components"])
+
+        check_management()
+        admin = self.setup_admin()
+        check_management(admin[0])
+        self.assertEqual(self.request("GET", "/api/session")[1], dict(expected, canSetup=False))
+        self.assertEqual(self.request("POST", "/api/session/setup", ADMIN)[0], 409)
+        auth = self.signed(admin, "GET", "/api/session")[1]
+        self.assertEqual((auth["mode"], auth["canSetup"], auth["serviceTicketsDemo"]),
+                         ("authenticated", False, False))
+        self.assertEqual(self.signed(admin, "GET", "/api/telemetry")[0], 200)
+        self.assertEqual(self.signed(admin, "POST", "/api/session/logout", {})[1], dict(expected, canSetup=False))
+        self.assertEqual(self.signed(admin, "GET", "/api/telemetry")[0], 401)
+        restored = self.log_in(ADMIN["username"], ADMIN["password"])
+        self.assertEqual(self.signed(restored, "GET", "/api/telemetry")[0], 200)
+
+    def test_customer_release_accepts_signed_ingest_before_claim(self):
+        self.stop_server()
+        self.database = self.database.with_name("field.sqlite3")
+        secret = token_hex(32)
+        self.start_server(
+            gateway=dict(id="meter", port=1, mode="ingest", push=True, secret=secret),
+            release=dict(projectId="field", mode="customer", profile="distribution",
+                         modules=["devices", "history", "accounts", "points"],
+                         inventory=dict(siteId="SITE", name="现场站", devices=["in1"], excludePoints=[])))
+        at = now_ms()
+        frame = dict(gatewayId="meter", customerId="customer", sentAt=at, scenario=None,
+                     mode="ingest", samples={"in1.p": [at, 24]})
+        receipt = signed_post(self.server.server_port, "/internal/telemetry", secret.encode(), frame)
+        self.assertTrue(receipt["ok"])
+        self.assertEqual(self.request("GET", "/api/telemetry")[0], 401)
+        status, data, _ = self.signed(self.setup_admin(), "GET", "/api/telemetry")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(next(p["value"] for p in data["points"] if p["id"] == "in1.p"), 24)
+
+    def test_managed_customer_release_remains_read_only_for_unified_login(self):
+        self.server.project_release = dict(projectId="managed-site", mode="customer")
+        policy = Policy("customer", "tenant", 1, True, True, None, ["monitor"])
+        self.server.identity.cached = policy
+        session = self.request("GET", "/api/session")[1]
+        self.assertEqual((session["mode"], session["canSetup"]), ("login", False))
+        self.assertEqual(self.request("POST", "/api/session/setup", ADMIN)[0], 403)
+        self.assertEqual(self.request("GET", "/api/telemetry")[0], 401)
+        account = sso_user(dict(user=dict(id="42", username="viewer", displayName="统一账号")))
+        with patch.object(self.server.identity, "resolve", return_value=(policy, (account, "csrf"))):
+            session = self.request("GET", "/api/session")[1]
+            self.assertEqual((session["mode"], session["canSetup"], session["user"]["sso"]),
+                             ("authenticated", False, True))
+            self.assertEqual(self.request("GET", "/api/telemetry")[0], 200)
+            self.assertEqual(self.request("POST", "/api/session/setup", ADMIN)[0], 403)
+            self.assertEqual(self.request("POST", "/api/scenario", {"scenario": "offline"})[0], 403)
 
     def test_loopback_enrollment_demo_boundary_and_admin_protection(self):
         self.assertEqual(self.request("GET", "/api/session")[1],

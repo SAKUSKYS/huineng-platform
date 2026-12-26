@@ -236,7 +236,9 @@ class ProjectProbes(unittest.TestCase):
         for project, count in (("enterprise-demo", 196), ("power-room", 148),
                                ("solar-station", 18), ("storage-station", 22)):
             with self.subTest(project=project):
-                manifest = json.loads((projects / project / "project.json").read_text(encoding="utf-8"))
+                path = (Path(__file__).with_name("fixtures") / "solar-single.json" if project == "solar-station"
+                        else projects / project / "project.json")
+                manifest = json.loads(path.read_text(encoding="utf-8"))
                 app = self.start(gateway="push", manifest=manifest, mode="simulation")
                 # Use the actual publisher and signed loopback receiver. Trigger sends
                 # manually to test deterministic gaps without a second timer.

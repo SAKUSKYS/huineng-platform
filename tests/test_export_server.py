@@ -118,12 +118,15 @@ class ExportTests(unittest.TestCase):
                 self.assertFalse(name.startswith(("data/", "deploy/.runtime/", "website/", "control/")))
                 self.assertNotIn("2.0.0", name)
                 if name.startswith("projects/"):
-                    self.assertTrue(name.endswith("/active.json"))
+                    self.assertTrue(name.endswith(("/active.json", "/locks/1.0.0.json")))
             self.assertIn("gateway/publisher.py", archive.namelist())
             self.assertIn("deploy/linux/huineng@.service", archive.namelist())
             archive.extractall(installed)
         for project in ("enterprise-demo", "power-room"):
-            self.assertEqual(resolve_release(project, root=installed).manifest["release"], "1.0.0")
+            release = resolve_release(project, root=installed)
+            self.assertEqual(release.manifest["release"], "1.0.0")
+            lock = installed / "projects" / project / "locks/1.0.0.json"
+            self.assertEqual(json.loads(lock.read_text(encoding="utf-8"))["digest"], release.manifest["digest"])
         (installed / "data").mkdir()
         (installed / "deploy/.runtime").mkdir()
         result = subprocess.run([sys.executable, "-B", "-X", "utf8", "deploy/linux/check.py"],
@@ -150,6 +153,34 @@ class ExportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             export_server(self.archive, root=self.root)
         self.assertEqual(self.archive.read_bytes(), b"existing")
+
+    def test_export_multi_gateway_site_and_scoped_enterprise_grant(self):
+        provider, hub, main, site, first = self.spec["services"]
+        site.update(tenantId=hub["tenantId"], tenantName=hub["tenantName"], enterpriseAccess=dict(
+            instance=hub["id"], project=hub["projectId"], scopes=["summary", "notifications"]))
+        second = first | dict(id="room-west", port=18746)
+        self.spec["services"].append(second)
+        write(self.config, self.spec)
+        folder = self.root / "projects/power-room"
+        (folder / "web/index.html").write_text(
+            '<script id="project-modules" type="application/json">{}</script>', encoding="utf-8")
+        bindings = [dict(deviceId=f"pv{i}", gatewayId=g["id"], address="1", model="solar-inverter",
+                         name=f"{i}号逆变器", ratedKw=100) for i, g in enumerate([first, second], 1)]
+        write(folder / "project.json", dict(
+            projectId=site["projectId"], frontendVersion="1.1.0", backendVersion="1.1.0",
+            managementApi="v1", schemaVersion="1", profile="solar", modules=["points"], home="points",
+            inventory=dict(siteId="lab", name="测试站", devices=["pv1", "pv2"], bindings=bindings, excludePoints=[])))
+        build_release(site["projectId"], "1.1.0", root=self.root)
+        activate_release(site["projectId"], "1.1.0", root=self.root)
+        with ZipFile(export_server(self.archive, root=self.root)) as archive:
+            self.assertEqual(json.loads(archive.read("deploy/local.json")), self.spec)
+            self.assertIn("gateway/catalog.py", archive.namelist())
+            self.assertIn("releases/power-room/1.1.0/runtime/multi_gateway.py", archive.namelist())
+            self.assertNotIn("projects/power-room/locks/1.0.0.json", archive.namelist())
+        site["enterpriseAccess"]["secret"] = "do not export"
+        write(self.config, self.spec)
+        with self.assertRaises(ValueError):
+            export_server(self.archive.with_name("unsafe.zip"), root=self.root)
 
     def test_seven_service_archive_with_website_and_independent_status(self):
         center, customer, excluded = self.license_fixture()
