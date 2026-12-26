@@ -1,0 +1,64 @@
+@import './business-page.css';
+
+.solar-workspace { min-width: 0; min-height: 0; overflow: auto; color: var(--theme-text); background: var(--theme-bg); }
+.solar-workspace .solar-page-head, .solar-workspace .solar-card-head, .solar-workspace .solar-toolbar {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px;
+}
+.solar-workspace .solar-page-head { margin-bottom: var(--business-section-gap); }
+.solar-workspace .solar-title { display: grid; min-width: 0; gap: 3px; }
+.solar-workspace .solar-title p { margin: 0; color: var(--theme-text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.solar-workspace .solar-content { display: grid; gap: var(--business-section-gap); min-width: 0; }
+.solar-workspace .solar-toolbar { justify-content: start; }
+.solar-workspace .solar-toolbar > :is(a, button) { min-height: 34px; white-space: nowrap; }
+.solar-workspace .solar-site-fields { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.solar-workspace label { display: inline-flex; align-items: center; gap: 6px; color: var(--theme-text-muted); }
+.solar-workspace :is(select, input[type='date'], input[type='month'], input[type='number']) { min-width: 0; min-height: 34px; }
+.solar-workspace :is(input[type='date'], input[type='month'], input[type='number']) { padding: 4px 7px; border: 1px solid var(--theme-input-border);
+  border-radius: var(--shape-component-radius, 0); background: var(--theme-row); color: var(--theme-text); }
+.solar-workspace .solar-site-fields select { min-width: 124px; max-width: min(46vw, 205px); }
+.solar-workspace .solar-toolbar select { min-width: 124px; }
+.solar-workspace .solar-surface { min-width: 0; background: var(--theme-surface); border: 1px solid var(--theme-panel-border, var(--theme-border)); }
+.solar-workspace .solar-card-head { min-height: 44px; padding: 8px 12px; border-bottom: 1px solid var(--business-rule); }
+.solar-workspace .solar-card-head h2 { margin: 0; font-size: 15px; font-weight: 650; }
+.solar-workspace .solar-card-head p { margin: 0; color: var(--theme-text-muted); font-size: 12px; }
+.solar-workspace .solar-source { color: var(--theme-text-muted); font-size: 12px; }
+.solar-workspace .solar-source[data-demo='true'] { color: var(--theme-warning); }
+.solar-workspace .solar-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0; border: 1px solid var(--theme-panel-border, var(--theme-border)); background: var(--business-rule); }
+.solar-workspace .solar-metrics > div { min-width: 0; padding: 12px; background: var(--theme-surface); }
+.solar-workspace .solar-metrics dt { color: var(--theme-text-muted); font-size: 13px; }
+.solar-workspace .solar-metrics dd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 5px; margin: 3px 0 0; }
+.solar-workspace .solar-metrics strong { color: var(--theme-text); font-size: clamp(20px, 2.1vw, 30px); line-height: 1.12; font-weight: 660; overflow-wrap: anywhere; }
+.solar-workspace .solar-metrics dd small { font-size: 12px; color: var(--theme-text-muted); }
+.solar-workspace .solar-metrics dd:last-child:not(:nth-child(2)) { color: var(--theme-text-muted); font-size: 12px; }
+.solar-workspace .solar-stat-empty { margin: 0; padding: 14px 12px; color: var(--theme-text-muted); font-size: 13px; }
+.solar-workspace .solar-stat-error { color: var(--theme-danger); }
+.solar-workspace .solar-plot .comparison-plot { height: clamp(245px, 34vh, 330px); }
+.solar-workspace .solar-plot .comparison-tooltip { z-index: 1; }
+.solar-workspace .solar-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 13px; padding: 6px 12px 0; color: var(--theme-text-muted); font-size: 12px; }
+.solar-workspace .solar-chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.solar-workspace .solar-chart-legend i { width: 12px; border-top: 2px solid var(--solar-series-color); }
+.solar-workspace .solar-table-scroll { min-width: 0; overflow: auto; }
+.solar-workspace .solar-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.solar-workspace .solar-table :is(td, th) { padding: 8px 12px; border-bottom: 1px solid var(--business-rule); white-space: nowrap; text-align: start; }
+.solar-workspace .solar-table thead th { color: var(--theme-text-muted); background: var(--theme-row); font-weight: 600; font-size: 12px; }
+.solar-workspace .solar-table tbody th { color: var(--theme-text); font-weight: 600; }
+.solar-workspace .solar-table tbody tr:last-child > * { border-bottom: 0; }
+.solar-workspace .solar-table tr:hover > * { background: var(--theme-row); }
+.solar-workspace .solar-table small { display: block; color: var(--theme-text-muted); font-weight: 400; }
+.solar-workspace .solar-operating { color: var(--theme-success); }
+.solar-workspace .solar-waiting { color: var(--theme-text-muted); }
+.solar-workspace .solar-field-table { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.solar-workspace .solar-field-table > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 8px; padding: 8px 12px; border-bottom: 1px solid var(--business-rule); }
+.solar-workspace .solar-field-table dt { color: var(--theme-text-muted); }
+.solar-workspace .solar-field-table dd { margin: 0; text-align: end; overflow-wrap: anywhere; font-weight: 600; }
+.solar-workspace .solar-site-observations { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--business-section-gap); }
+.solar-workspace .solar-grid-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.solar-workspace .solar-grid-fields > div { grid-template-columns: minmax(0, 1fr); text-align: start; border-bottom: 0; }
+.solar-workspace .solar-grid-fields dd { text-align: start; }
+@media (max-width: 690px) {
+  .solar-workspace .solar-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .solar-workspace .solar-metrics > div { padding: 9px; }
+  .solar-workspace .solar-card-head, .solar-workspace .solar-table :is(td, th) { padding-inline: 8px; }
+  .solar-workspace .solar-plot .comparison-plot { height: 240px; }
+  .solar-workspace .solar-field-table:not(.solar-grid-fields), .solar-workspace .solar-site-observations { grid-template-columns: minmax(0, 1fr); }
+}

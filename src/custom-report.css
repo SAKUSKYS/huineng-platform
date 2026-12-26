@@ -1,0 +1,49 @@
+.report-view-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 0 4px; border-bottom: 1px solid var(--business-rule); }
+.report-view-tabs a { color: var(--theme-text-muted); padding: 5px 8px; min-height: 32px; border-bottom: 2px solid transparent; text-decoration: none; }
+.report-view-tabs a:hover { color: var(--theme-text); }
+.report-view-tabs a[aria-current] { color: var(--theme-link); border-color: var(--theme-link); font-weight: 650; }
+.report-view-tabs a:focus-visible { outline: 2px solid var(--theme-focus); outline-offset: -2px; }
+.custom-report { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--business-section-gap); min-width: 0; min-height: 0; overflow: auto; color: var(--theme-text); background: var(--theme-bg); }
+.custom-report-head, .custom-report-toolbar, .custom-report-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; }
+.custom-report-head > span, .custom-report-toolbar p, .custom-report-message { color: var(--theme-text-muted); font-size: 13px; }
+.custom-report-toolbar { padding: 7px 12px; border-bottom: 1px solid var(--business-rule); }
+.custom-report-toolbar :is(h2, p) { margin: 0; }
+.custom-report-toolbar h2 { font-size: 15px; font-weight: 660; }
+.custom-report-toolbar p { margin-top: 3px; }
+.custom-report-actions { justify-content: start; }
+.custom-report-actions :is(label, input, select) { min-width: 0; }
+.custom-report-actions label { display: flex; align-items: center; gap: 5px; color: var(--theme-text-muted); white-space: nowrap; }
+.custom-report-actions :is(input, select) { min-height: 33px; padding: 4px 7px; color: var(--theme-text); background: var(--theme-row); border: 1px solid var(--theme-input-border); border-radius: var(--shape-component-radius, 0); }
+.custom-report-actions select { min-width: 132px; max-width: min(215px, 63vw); }
+.custom-report-actions .button, .custom-report-toolbar > .button { min-height: 33px; }
+.custom-report-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 12px 10px; }
+.custom-report-choices fieldset { display: flex; align-content: start; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 0; padding: 4px 8px 6px; min-width: 0; border: 1px solid var(--business-rule); }
+.custom-report-choices legend { color: var(--theme-text-muted); font-size: 12px; padding-inline: 4px; }
+.custom-report-choices small { color: var(--theme-text-muted); font-size: 12px; }
+.custom-report-choices label { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; font-size: 13px; }
+.custom-report-choices input { margin: 0; accent-color: var(--theme-accent); }
+.custom-report-result { min-width: 0; }
+.custom-report-scroll { max-height: 510px; overflow: auto; }
+.custom-report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.custom-report-table :is(th, td) { padding: 7px 10px; text-align: start; border-bottom: 1px solid var(--business-rule); white-space: nowrap; }
+.custom-report-table thead { position: sticky; top: 0; z-index: 1; background: var(--theme-row); color: var(--theme-text-muted); font-size: 12px; }
+.custom-report-table tbody th { font-weight: 650; }
+.custom-report-table tbody tr:last-child > * { border-bottom: 0; }
+.custom-report-table small { display: block; color: var(--theme-text-muted); font-size: 12px; font-weight: 400; }
+.custom-report-message { margin: 0; padding: 9px 12px; }
+.custom-report .custom-report-error { color: var(--theme-danger); }
+.custom-report-warning { color: var(--theme-warning); }
+@media (max-width: 700px) {
+  .custom-report-choices { grid-template-columns: minmax(0, 1fr); }
+  .custom-report-choices, .custom-report-toolbar, .custom-report-table :is(th, td) { padding-inline: 8px; }
+}
+@media print {
+  .report-view-tabs { display: none !important; }
+  body:has(.custom-report) :is(.topbar, .platform-sidebar, .navigation-drawer, .custom-report-head, .report-view-tabs, .custom-report-config, .custom-report-actions) { display: none !important; }
+  body:has(.custom-report), body:has(.custom-report) :is(.workbench, .platform-content, .custom-report, .custom-report-scroll) { display: block; height: auto; max-height: none; overflow: visible; }
+  .custom-report, .custom-report-result, .custom-report-table thead { background: white; color: black; }
+  .custom-report-table thead { position: static; }
+  .custom-report-table :is(th, td) { white-space: normal; font-size: 9px; }
+  .custom-report-table tbody tr { break-inside: avoid; }
+  .custom-report-table small { color: black; }
+}

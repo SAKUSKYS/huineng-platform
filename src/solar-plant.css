@@ -1,0 +1,106 @@
+.pv-plant {
+  container-type: inline-size;
+  --pv-label: var(--theme-text-muted);
+  --pv-accent: var(--theme-link);
+  --pv-line: var(--business-rule);
+  font-size: 13px;
+}
+.pv-plant .solar-surface { border-radius: var(--shape-component-radius, 0); }
+.pv-plant .solar-card-head { min-height: 48px; padding: 8px 16px; }
+.pv-plant .solar-card-head h2, .pv-status, .pv-status span, .pv-diagnosis b {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.pv-status { justify-content: space-between; color: var(--pv-label); font-size: 12px; }
+.pv-status svg, .pv-plan h2 svg, .pv-performance svg { color: var(--pv-accent); }
+.pv-status b { color: var(--theme-warning); }
+.solar-workspace .pv-metrics { grid-template-columns: repeat(5,minmax(0,1fr)); }
+.solar-workspace .pv-metrics > div { padding: 16px; }
+.solar-workspace .pv-metrics dd { margin-top: 8px; }
+.solar-workspace .pv-metrics > div:first-child strong { color: var(--pv-accent); }
+.pv-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--business-section-gap); }
+.pv-split.pv-reverse { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.pv-plant .business-segments { flex-wrap: wrap; }
+.pv-plant .business-segments button:disabled { opacity: .55; }
+.pv-machine, .pv-grid dl, .pv-inputs { display: grid; align-items: center; }
+.pv-machine { grid-template-columns: minmax(0, 1fr) minmax(125px, 37%); }
+.pv-machine figure {
+  margin: 0; align-self: stretch; position: relative; min-height: 200px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--pv-label) 18%, transparent) 1px, transparent 1px) center / 16px 16px;
+}
+.pv-machine img { position: absolute; width: 100%; height: 100%; object-fit: contain; }
+.pv-machine figcaption { position: absolute; left: 16px; bottom: 8px; color: var(--pv-label); font-size: 11px; }
+.pv-plant dl:not(.pv-metrics) { margin: 0; padding: 16px; }
+.pv-plant dl:not(.pv-metrics) dt, .pv-plant small, .pv-inputs span { font-size: 12px; color: var(--pv-label); font-weight: 400; }
+.pv-plant dl:not(.pv-metrics) dd { margin: 4px 0 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.pv-machine dl { display: grid; gap: 8px; border-left: 1px solid var(--pv-line); }
+.pv-scene, .pv-chart, .pv-performance { display: flex; flex-direction: column; }
+.pv-machine { flex: 1; }
+.pv-plant .pv-chart .comparison-plot { height: clamp(208px, 28vh, 320px); flex: 1 0 auto; min-height: 0; }
+.pv-chart .comparison-canvas { position: absolute; inset: 0; }
+.pv-chart .solar-stat-error { color: var(--theme-danger); }
+.pv-plant .solar-chart-legend { padding: 16px 16px 0; }
+.pv-plant .solar-chart-legend span:nth-child(2) i { border-top-style: dashed; }
+.pv-diagnosis, .pv-chart > p, .pv-plan > p, .pv-performance > p {
+  margin: 0; color: var(--pv-label); font-size: 12px; line-height: 1.65; padding: 8px 16px 12px;
+}
+.pv-diagnosis { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--pv-line); padding-block: 12px; }
+.pv-diagnosis b { flex-shrink: 0; color: var(--theme-warning); }
+.pv-diagnosis.running b { color: var(--theme-success); }
+.pv-plant .pv-grid dl { grid-template-columns: repeat(7, minmax(0,1fr)); gap: 16px; }
+.pv-performance dl { display: grid; gap: 16px; }
+.pv-performance dl div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
+.pv-performance meter { grid-column: 1/-1; width: 100%; height: 12px; }
+.pv-performance meter::-webkit-meter-optimum-value { background: var(--theme-chart-primary); }
+.pv-performance meter::-webkit-meter-bar { border: none; background: var(--theme-bg); }
+.pv-inputs { grid-template-columns: repeat(auto-fit,minmax(128px,1fr)); gap: 16px; padding: 16px 16px 0; }
+.pv-inputs label, .pv-inputs > div { display: grid; gap: 8px; font-size: 12px; }
+.pv-inputs b { line-height: 34px; font-size: 16px; overflow-wrap: anywhere; }
+.pv-inputs input { width: 100%; }
+.solar-display { height: 100%; width: 100%; padding: clamp(12px,1.6vw,32px); }
+.solar-display .pv-plant { --business-section-gap: 16px; }
+.solar-display .pv-plant .pv-chart .comparison-plot { min-height: 36vh; }
+.solar-display .pv-plant dl:not(.pv-metrics) dd { font-size: clamp(16px,1.3vw,28px); }
+.solar-display .pv-plant :is(.pv-status, dt, small, .pv-diagnosis) { font-size: clamp(13px, .95vw, 20px); }
+.solar-display .pv-metrics strong { font-size: clamp(24px, 2.5vw, 50px); }
+@media (max-height: 820px) {
+  .solar-display { padding-block: 12px; }
+  .solar-display .pv-plant { --business-section-gap: 8px; }
+  .solar-display .pv-metrics > div { padding: 12px; }
+  .solar-display .pv-plant .pv-chart .comparison-plot { min-height: 30vh; }
+  .solar-display .pv-plant dl:not(.pv-metrics) { padding-block: 8px; }
+}
+@container wall (min-width: 1000px) and (max-height: 750px) {
+  .solar-display .pv-plant .solar-card-head { min-height: 38px; padding-block: 4px; }
+  .solar-display .pv-plant .pv-machine dl { gap: 4px; }
+  .solar-display .pv-plant .pv-diagnosis { padding-block: 6px; }
+  .solar-display .pv-plant .pv-chart .comparison-plot { min-height: 26vh; }
+}
+@container (max-width: 940px) {
+  .pv-split, .pv-split.pv-reverse { grid-template-columns: minmax(0,1fr); }
+  .pv-machine { grid-template-columns: 1fr 1fr; }
+  .pv-machine dl { grid-template-columns: 1fr 1fr; }
+  .pv-plant .pv-grid dl { grid-template-columns: repeat(4, minmax(0,1fr)); }
+  .pv-plant .pv-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .pv-plant .pv-metrics > div:first-child { grid-column: span 2; }
+  .pv-plant .pv-metrics > div { padding: 12px; }
+}
+@container (max-width: 580px) {
+  .pv-plant .solar-card-head { padding: 8px; }
+  .pv-machine { grid-template-columns: minmax(0,1fr) minmax(112px, 36%); }
+  .pv-machine dl { grid-template-columns: 1fr; }
+  .pv-plant .pv-grid dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .pv-plant .pv-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .pv-plant .pv-metrics > div { padding: 8px; }
+  .pv-plant .pv-metrics dd { margin-top: 4px; }
+  .pv-plant .pv-metrics > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  .pv-inputs { gap: 8px; padding-inline: 8px; }
+}
+.pv-formulas { padding: 8px 16px 12px; color: var(--pv-label); font-size: 13px; }
+.pv-formulas summary { color: var(--theme-link); cursor: pointer; }
+.pv-formulas p { margin-block: 8px 0; }
+.pv-zoom { border: none; padding: 0; background: transparent; color: var(--theme-link); font: inherit; }
+.pv-zoom[aria-pressed=true] { text-decoration: underline; }
+.pv-zoom:disabled { color: var(--pv-label); cursor: default; }
+@container (min-width: 941px) {
+  .solar-workspace:not(.solar-display) .pv-plant .pv-grid dl { grid-template-columns: repeat(6, minmax(0,1fr)); }
+}

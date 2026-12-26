@@ -1,0 +1,27 @@
+.my-dashboard { min-width: 0; min-height: 0; overflow: auto; padding-block-end: 24px; }
+.board-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.board-header > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; }
+.board-header span, .board-time, .board-card small, .board-empty { color: var(--theme-text-muted); font-size: 13px; }
+.board-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.board-selector { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-block: var(--business-section-gap) 12px; }
+.board-selector button { min-height: 34px; max-width: 100%; padding: 0 12px; border: 1px solid var(--theme-input-border); border-radius: var(--business-control-radius); overflow-wrap: anywhere; }
+.board-form, .board-editor { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 16px; }
+.board-editor { justify-content: space-between; }
+.board-editor, .board-form.business-surface { padding: 12px 16px; margin-block-end: 12px; }
+.board-form label { min-width: 0; display: grid; gap: 4px; color: var(--theme-text-muted); font-size: 13px; }
+.board-form label:has(select) { width: min(320px, 100%); }
+.board-form :is(input, select) { min-width: 0; width: 100%; min-height: 36px; border: 1px solid var(--theme-input-border); border-radius: var(--business-control-radius); padding-inline: 8px; color: var(--theme-text); background: var(--theme-row); }
+.board-feedback { margin: 0 0 12px; color: var(--theme-warning); }
+.board-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 8px; }
+.board-grid > [data-width="wide"] { grid-column: span 2; }
+.board-grid > [data-width="full"] { grid-column: 1 / -1; }
+.board-empty { padding: 16px; }
+@media (min-width: 1920px) { .board-grid:not(.mixed-widgets) { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 1000px) { .board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 580px) {
+  .board-grid { grid-template-columns: minmax(0, 1fr); }
+  .board-grid > [data-width] { grid-column: auto; }
+  .board-header > div:first-child { align-items: start; }
+  .board-editor > .board-form { width: 100%; }
+  .board-editor .board-form label { flex: 1 0 100%; }
+}

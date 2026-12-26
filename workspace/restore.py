@@ -1,0 +1,148 @@
+"""只读组装六个同级源码仓库，创建独立的汇能智能开发目录。"""
+
+import argparse
+from fnmatch import fnmatchcase
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+
+REPOS = ("platform", "ops", "edge", "models", "docs", "site")
+DEFAULT_SOURCE = Path(__file__).resolve().parents[2]
+PLATFORM = Path("汇能智能")
+LAUNCHERS = ("启动汇能智能.bat", "查看官网留言.bat")
+SKIP_DIRS = {
+    ".git", ".github", ".runtime", ".qa", ".cache", ".vite", ".venv", "venv",
+    ".pytest_cache", ".mypy_cache", ".ruff_cache", "__pycache__", "node_modules",
+    "data", "dist", "build", "release", "releases", "output", "tmp", "coverage",
+    "playwright-report", "test-results", "secrets", ".idea", ".vscode",
+}
+SKIP_FILES = (
+    ".git", ".gitattributes", ".gitmodules", ".ds_store", "thumbs.db", ".env", ".env.*",
+    "local.json", "active.json", "*.local.*", "*.key", "*.pem", "*.pfx", "*.p12",
+    "*.sqlite*", "*.db", "*.db-*", "*.log", "*.log.*", "*.py[cod]", "*.tsbuildinfo",
+    "*.bak", "*.tmp", "*.pid", "*.blend[0-9]*", "*.zip", "*.7z", "*.tar*", ".coverage*",
+    "credentials*.json", "*secret*.json", ".huineng-instance.*",
+)
+
+
+def linked(path):
+    return path.is_symlink() or path.is_junction()
+
+
+def plain_files(repo, folder):
+    for entry in folder.iterdir():
+        if entry.name.casefold() in SKIP_DIRS:
+            continue
+        if linked(entry):
+            raise ValueError(f"不接受符号链接或目录联接：{entry}")
+        if entry.is_dir():
+            yield from plain_files(repo, entry)
+        else:
+            yield entry.relative_to(repo)
+
+
+def sources(repo, allow_plain):
+    if not repo.is_dir() or linked(repo):
+        raise ValueError(f"仓库缺失或路径为链接：{repo}")
+    if not os.path.lexists(repo / ".git"):
+        if not allow_plain:
+            raise ValueError(f"{repo} 缺少 .git。仅对干净的源码副本使用 --allow-plain")
+        yield from plain_files(repo, repo)
+        return
+
+    # 保留 Git 的 NUL 分隔，以兼容中文和带空格的路径。读取本地文件，不改动索引。
+    result = subprocess.run(
+        ["git", "--no-optional-locks", "-C", str(repo), "ls-files", "-z"],
+        check=True, stdout=subprocess.PIPE,
+    )
+    for raw in result.stdout.split(b"\0"):
+        if raw:
+            rel = Path(raw.decode("utf-8"))
+            if rel.anchor or ".." in rel.parts:
+                raise ValueError(f"无效的 Git 路径：{rel}")
+            yield rel
+
+
+def destination(name, rel):
+    if any(part.casefold() in SKIP_DIRS for part in rel.parts[:-1]):
+        return None
+    leaf = rel.name.casefold()
+    if leaf != ".env.example" and any(fnmatchcase(leaf, pat) for pat in SKIP_FILES):
+        return None
+    if rel == Path("REPO.md") or (rel == Path("README.md") and name not in ("platform", "site")):
+        return None
+    if leaf == ".gitignore" and (name not in ("platform", "site") or len(rel.parts) > 1):
+        return None
+    if name == "platform" and rel.parts[0] == "workspace":
+        return Path(rel.name) if rel.parent == Path("workspace") and rel.name in LAUNCHERS else None
+    if name == "site":
+        return Path("huineng-website") / rel
+    if name in ("docs", "models") and rel.parts[0] == "内部资料":
+        return rel
+    if name == "docs" and rel.parts[0] != "docs":
+        return None
+    return PLATFORM / rel
+
+
+def plan_copy(root, allow_plain):
+    plan = {}
+    for name in REPOS:
+        repo = root / f"huineng-{name}"
+        before = len(plan)
+        for rel in sources(repo, allow_plain):
+            dest = destination(name, rel)
+            if dest is None:
+                continue
+            src = repo / rel
+            if not src.is_file() or linked(src) or src.resolve() != src:
+                raise ValueError(f"源文件缺失或路径包含链接：{src}")
+            if dest in plan:
+                raise ValueError(f"路径冲突：{plan[dest]} 与 {src} 都会写入 {dest}")
+            plan[dest] = src
+        if len(plan) == before:
+            raise ValueError(f"没有可还原的文件：{repo}")
+    template = PLATFORM / "deploy/demo.example.json"
+    for required in (template, *map(Path, LAUNCHERS)):
+        if required not in plan:
+            raise ValueError(f"缺少还原所需文件：{required}")
+    plan[PLATFORM / "deploy/local.json"] = plan[template]
+    return plan
+
+
+def restore(root, output, allow_plain):
+    root = root.expanduser().resolve(strict=True)
+    output = output.expanduser()
+    if os.path.lexists(output):
+        raise ValueError(f"目标已存在，请指定新目录：{output}")
+    output = output.resolve()
+    if output.is_relative_to(root) or root.is_relative_to(output):
+        raise ValueError("目标目录与六仓源码目录不能互相嵌套")
+    if any((parent / PLATFORM / "platform_stack.py").is_file() for parent in output.parents):
+        raise ValueError("请在已有开发工作目录之外选择新目录")
+    plan = plan_copy(root, allow_plain)
+    output.mkdir(parents=True, exist_ok=False)
+    for rel, src in plan.items():
+        dest = output / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with src.open("rb") as source, dest.open("xb") as target:
+            shutil.copyfileobj(source, target)
+        shutil.copymode(src, dest)
+    print(f"已还原 {len(plan)} 个文件到 {output}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path, help="尚不存在的目标目录")
+    parser.add_argument("--source-dir", type=Path, default=DEFAULT_SOURCE, help="六仓共同父目录")
+    parser.add_argument("--allow-plain", action="store_true", help="允许无 .git 的干净源码目录")
+    args = parser.parse_args()
+    try:
+        restore(args.source_dir, args.output, args.allow_plain)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        parser.exit(1, f"还原失败：{exc}\n")
+
+
+if __name__ == "__main__":
+    main()

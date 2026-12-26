@@ -1,0 +1,91 @@
+{
+  "monitorPort": 18733,
+  "monitorDb": "data/supervision.sqlite3",
+  "intervalSeconds": 5,
+  "timeoutSeconds": 2,
+  "services": [
+    {
+      "id": "website",
+      "role": "website",
+      "name": "汇能智能官网",
+      "port": 18730
+    },
+    {
+      "id": "provider",
+      "role": "provider",
+      "name": "服务方主平台",
+      "port": 18732
+    },
+    {
+      "id": "customer",
+      "role": "customer",
+      "name": "综合企业演示站",
+      "tenantId": "LOCAL-PARK",
+      "tenantName": "园区示例客户",
+      "port": 18731,
+      "projectId": "enterprise-demo"
+    },
+    {
+      "id": "gateway",
+      "role": "gateway",
+      "name": "综合站采集网关",
+      "customerId": "customer",
+      "mode": "simulation",
+      "port": 18735
+    },
+    {
+      "id": "room",
+      "role": "customer",
+      "name": "配电房精细管理站",
+      "tenantId": "HN-ROOM",
+      "tenantName": "汇能配电房示例客户",
+      "port": 18741,
+      "projectId": "power-room",
+      "db": "data/instances/room/huineng.sqlite3"
+    },
+    {
+      "id": "room-gateway",
+      "role": "gateway",
+      "name": "配电房采集网关",
+      "customerId": "room",
+      "mode": "simulation",
+      "port": 18745
+    },
+    {
+      "id": "solar",
+      "role": "customer",
+      "name": "东区屋顶光伏电站",
+      "tenantId": "HN-PV",
+      "tenantName": "东区屋顶光伏电站示例客户",
+      "port": 18751,
+      "projectId": "solar-station",
+      "db": "data/instances/solar/huineng.sqlite3"
+    },
+    {
+      "id": "solar-gateway",
+      "role": "gateway",
+      "name": "东区屋顶光伏电站采集网关",
+      "customerId": "solar",
+      "mode": "simulation",
+      "port": 18755
+    },
+    {
+      "id": "storage",
+      "role": "customer",
+      "name": "园区储能电站",
+      "tenantId": "HN-ESS",
+      "tenantName": "园区储能电站示例客户",
+      "port": 18761,
+      "projectId": "storage-station",
+      "db": "data/instances/storage/huineng.sqlite3"
+    },
+    {
+      "id": "storage-gateway",
+      "role": "gateway",
+      "name": "园区储能电站采集网关",
+      "customerId": "storage",
+      "mode": "simulation",
+      "port": 18765
+    }
+  ]
+}

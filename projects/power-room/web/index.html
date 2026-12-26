@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>汇能智能</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header>
+    <strong>汇能智能</strong>
+    <h1></h1>
+    <span id="section"></span>
+    <div id="connection" role="status">正在连接</div>
+    <time id="timestamp"></time>
+    <time id="clock" hidden></time>
+    <button id="copy" hidden>复制地址</button>
+    <a id="leave" hidden>退出值守</a>
+    <a id="account" href="/accounts.html" hidden></a>
+    <button id="reload" title="刷新数据" aria-label="刷新数据"></button>
+    <button id="fullscreen" title="切换全屏" aria-label="切换全屏"></button>
+  </header>
+  <nav aria-label="站内导航"></nav>
+  <main></main>
+  <dialog aria-label="放大一次接线图"></dialog>
+  <dialog id="address" aria-label="值守地址">
+    <form method="dialog">
+      <label>值守地址<input readonly aria-label="值守地址"></label>
+      <button>关闭</button>
+    </form>
+  </dialog>
+</body>
+</html>

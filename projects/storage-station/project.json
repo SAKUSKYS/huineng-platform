@@ -1,0 +1,53 @@
+{
+  "projectId": "storage-station",
+  "initialRelease": "1.11.0",
+  "name": "储能电站运营平台",
+  "frontendVersion": "0.19.0",
+  "backendVersion": "0.19.0",
+  "managementApi": "v1",
+  "schemaVersion": "1",
+  "profile": "storage",
+  "home": "storage",
+  "modules": [
+    "storage",
+    "twin",
+    "points",
+    "my-dashboard",
+    "screen",
+    "storage-analysis",
+    "history",
+    "compare",
+    "data-query",
+    "reports",
+    "alarms",
+    "automation",
+    "workorders",
+    "inspections",
+    "inspection-records",
+    "defects",
+    "shift-handover",
+    "workload",
+    "sites",
+    "devices",
+    "device-groups",
+    "asset-management",
+    "device-topology",
+    "spare-parts",
+    "product-models",
+    "model-library",
+    "accounts",
+    "audit-records",
+    "platform-authorization"
+  ],
+  "inheritRelease": true,
+  "sourceProject": "enterprise-demo",
+  "sourceRelease": "0.19.0",
+  "inventory": {
+    "siteId": "ESS-01",
+    "name": "园区储能电站",
+    "devices": [
+      "ess1"
+    ],
+    "excludePoints": []
+  }
+}

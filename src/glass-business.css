@@ -1,0 +1,128 @@
+@media screen {
+  html[data-shape="glass"] .workbench .business-page {
+    --business-card-radius: 13px;
+    --business-header-space: 10px 12px;
+    --business-rule: color-mix(in srgb, var(--glass-border) 78%, var(--theme-border));
+    --glass-business-head: linear-gradient(180deg, var(--glass-highlight), transparent 95%), var(--glass-raised);
+    --glass-business-table: color-mix(in srgb, var(--glass-opaque) 76%, var(--theme-surface-muted));
+    --glass-business-hover: color-mix(in srgb, var(--theme-link) 7%, var(--glass-opaque));
+    --glass-business-selected: color-mix(in srgb, var(--theme-link) 16%, var(--glass-opaque));
+    --glass-business-plot: color-mix(in srgb, var(--glass-opaque) 81%, var(--theme-bg));
+    --theme-chart-grid: color-mix(in srgb, var(--theme-text-muted) 40%, var(--glass-business-plot));
+    --theme-chart-axis: var(--theme-text-muted);
+    background: transparent;
+  }
+
+  html[data-shape="glass"] .workbench .business-page > header :is(h1, h2) {
+    font-weight: 700;
+  }
+
+  html[data-shape="glass"] .workbench .business-page :is(.business-surface, .solar-surface, .solar-metrics,
+    .detail-metrics > article, .asset-map-panel, .solar-panel) {
+    min-width: 0;
+    border-color: var(--glass-border);
+    border-radius: var(--business-card-radius);
+    background: var(--glass-fill);
+    box-shadow: var(--glass-shadow);
+  }
+
+  /* The workspace supplies the backdrop for all its panels, headers and charts. */
+  html[data-shape="glass"] .workbench .business-page:not(.business-page *) {
+    -webkit-backdrop-filter: var(--glass-backdrop, none);
+    backdrop-filter: var(--glass-backdrop, none);
+  }
+
+  html[data-shape="glass"] .workbench .business-page :is(.business-surface, .solar-surface, .solar-metrics) :is(
+    .business-surface, .solar-surface, .solar-metrics, .asset-map-panel, .solar-panel
+  ) {
+    background: var(--glass-raised);
+    box-shadow: inset 0 1px var(--glass-highlight);
+  }
+
+  html[data-shape="glass"] .workbench .business-page :is(.business-surface, .solar-surface) > :is(
+    header, .detail-card-head, .energy-panel-head, .trend-chart-heading, .compare-panel-title, .series-title,
+    .directory-title, .solar-card-head, .asset-workspace-navigation, .notification-section-heading,
+    .alarm-filters, .work-filters, .inspection-filters
+  ) {
+    background: var(--glass-business-head);
+    border-block-end-color: var(--business-rule);
+    border-start-start-radius: inherit;
+    border-start-end-radius: inherit;
+  }
+
+  html[data-shape="glass"] .workbench .business-page :is(.asset-workspace-filters, .station-monitor-tabs, .pq-source, .energy-ranges) {
+    background: var(--glass-raised);
+  }
+
+  html[data-shape="glass"] .workbench .business-page .pq-chart-embedded {
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+
+  html[data-shape="glass"] .workbench .business-page :is(.solar-metrics, .pq-indicators, .energy-summary) {
+    background: var(--glass-business-head);
+  }
+
+  html[data-shape="glass"] .workbench .business-page .solar-metrics {
+    gap: 0;
+  }
+
+  html[data-shape="glass"] .workbench .business-page .solar-metrics > div {
+    background: transparent;
+    box-shadow: inset -1px -1px var(--business-rule);
+  }
+
+  html[data-shape="glass"] .workbench .business-page :is(.energy-metric, .solar-metrics, .pq-indicators,
+    .station-monitor-card, .detail-metrics, .trend-stat) :is(dd, strong) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Keep sticky header and first-column paints opaque as records scroll beneath them. */
+  html[data-shape="glass"] .workbench .business-page table thead :is(th, td) {
+    color: var(--theme-text-muted);
+    background: var(--glass-business-table);
+    border-block-end-color: var(--business-rule);
+    font-weight: 650;
+  }
+
+  html[data-shape="glass"] .workbench .business-page .daily-table tbody th:first-child {
+    background: var(--glass-opaque);
+  }
+
+  html[data-shape="glass"] .workbench .business-page table tbody tr:is([aria-selected="true"], [data-selected="true"], .is-selected, .pq-selected-event, .branch-selected) > * {
+    background-color: var(--glass-business-selected);
+  }
+
+  html[data-shape="glass"] .workbench .business-page table tbody tr:is([aria-selected="true"], [data-selected="true"], .is-selected, .pq-selected-event, .branch-selected) > :first-child {
+    box-shadow: inset 2px 0 var(--theme-link);
+  }
+
+  @media (hover: hover) {
+    html[data-shape="glass"] .workbench .business-page table tbody tr:hover:not([aria-selected="true"], [data-selected="true"], .is-selected, .pq-selected-event, .branch-selected) > * {
+      background-color: var(--glass-business-hover);
+    }
+  }
+
+  html[data-shape="glass"] .workbench .business-page :is(.comparison-plot, .solar-chart, .trend-plot,
+    .energy-plot, .load-plot, .demand-chart, .pq-trend-plot, .pq-spectrum-frame) {
+    background-color: var(--glass-business-plot);
+    border-radius: calc(var(--business-card-radius) - 4px);
+  }
+
+  html[data-shape="glass"] .workbench .business-page :is(.comparison-tooltip, .chart-tooltip) {
+    background: var(--glass-opaque);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow);
+  }
+
+  /* The diagram canvas and user-authored art keep their own surface and colors. */
+  html[data-shape="glass"] .workbench .drawing-shell .diagram-panel {
+    background: var(--glass-raised);
+    border-color: var(--glass-border);
+    box-shadow: inset 0 1px var(--glass-highlight), var(--glass-shadow);
+  }
+
+  @media (max-width: 640px) {
+    html[data-shape="glass"] .workbench .business-page { --business-card-radius: 10px; }
+  }
+}

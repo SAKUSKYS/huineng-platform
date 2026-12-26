@@ -1,0 +1,124 @@
+:root {
+  --motion-fast: 120ms;
+  --motion-panel: 180ms;
+  --motion-highlight: 200ms;
+  --motion-ease: cubic-bezier(.22, .61, .36, 1);
+  --motion-colors: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out,
+    border-color var(--motion-fast) ease-out;
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  :where(.workbench.is-business, .topbar, .platform-nav, .run-overview, .run-paper, .run-kpis,
+    .business-page, .business-surface, .appearance-options label > span, .mode-preview) {
+    transition: var(--motion-colors);
+  }
+
+  :where(.workbench, .appearance-dialog, .ops-dialog) :where(button, a, select, .search-field,
+    .picker-search, .device-search, .alarm-search, .work-search, .inspection-search) {
+    transition: var(--motion-colors), scale var(--motion-fast) var(--motion-ease);
+  }
+
+  :where(.workbench, .appearance-dialog, .ops-dialog) :where(button:not(:disabled),
+    .button[href], .run-control[href]):active { scale: .98; }
+
+  :where(.workbench, .ops-dialog) select:focus:not(:disabled) { border-color: var(--theme-focus); }
+  :where(.workbench, .ops-dialog) select:open:not(:disabled) { border-color: var(--theme-focus); }
+
+  .nav-chevron { transition: transform var(--motion-panel) var(--motion-ease); }
+  .nav-group-body {
+    transition: grid-template-rows var(--motion-panel) var(--motion-ease), visibility var(--motion-panel);
+  }
+  .nav-group-links { transition: opacity var(--motion-fast) ease-out; }
+  .nav-group-body[inert] .nav-group-links { opacity: 0; }
+  :where(.nav-home, .nav-group-links a) {
+    transition: background-color var(--motion-highlight) var(--motion-ease), color var(--motion-fast) ease-out;
+  }
+  :where(.nav-home, .nav-group-links a)::before {
+    scale: 1 .42;
+    transition: scale var(--motion-highlight) var(--motion-ease), opacity var(--motion-fast) ease-out;
+  }
+  :where(.nav-home, .nav-group-links a)[aria-current]::before { scale: 1 1; }
+
+  :where(.business-segments, .range-picker, .run-tabs, .board-selector, .automation-tabs, .work-tabs) :where(button, a) {
+    transition: var(--motion-colors), box-shadow var(--motion-highlight) var(--motion-ease), scale var(--motion-fast) var(--motion-ease);
+  }
+  :where(.business-page, .run-overview) :where(tbody tr, .business-option) {
+    transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out, box-shadow var(--motion-fast) ease-out;
+  }
+
+  .sidebar-enter-active, .sidebar-leave-active {
+    transition: var(--motion-colors), opacity var(--motion-panel) var(--motion-ease),
+      translate var(--motion-panel) var(--motion-ease), clip-path var(--motion-panel) var(--motion-ease);
+  }
+  .platform-nav:not(.navigation-drawer):is(.sidebar-enter-active, .sidebar-leave-active) { clip-path: inset(0); }
+  .platform-nav:not(.navigation-drawer):is(.sidebar-enter-from, .sidebar-leave-to) { clip-path: inset(0 100% 0 0); }
+  .sidebar-enter-from, .sidebar-leave-to { opacity: 0; }
+  .navigation-drawer:is(.sidebar-enter-from, .sidebar-leave-to) { translate: -20px 0; }
+
+  .navigation-scrim-enter-active, .navigation-scrim-leave-active,
+  .panel-dialog-enter-active, .panel-dialog-leave-active {
+    transition: opacity var(--motion-panel) var(--motion-ease);
+  }
+  .navigation-scrim-enter-from, .navigation-scrim-leave-to,
+  .panel-dialog-enter-from, .panel-dialog-leave-to { opacity: 0; }
+
+  .panel-dialog-enter-active .dialog, .panel-dialog-leave-active .dialog,
+  .alarm-popover-enter-active, .alarm-popover-leave-active {
+    transition: opacity var(--motion-panel) var(--motion-ease);
+  }
+  .panel-dialog-enter-from .dialog, .panel-dialog-leave-to .dialog,
+  .alarm-popover-enter-from, .alarm-popover-leave-to { opacity: 0; }
+  .toast-enter-active, .toast-leave-active {
+    transition: opacity var(--motion-panel) var(--motion-ease), translate var(--motion-panel) var(--motion-ease);
+  }
+  .toast-enter-from, .toast-leave-to {
+    opacity: 0;
+    translate: 0 4px;
+  }
+  .sidebar-leave-active, .navigation-scrim-leave-active, .alarm-popover-leave-active, .panel-dialog-leave-active {
+    pointer-events: none;
+  }
+
+  @supports (transition-behavior: allow-discrete) {
+    :is(.appearance-dialog, .ops-dialog) {
+      opacity: 0;
+      transition: var(--motion-colors), opacity var(--motion-panel) var(--motion-ease), display var(--motion-highlight) allow-discrete,
+        overlay var(--motion-highlight) allow-discrete;
+    }
+    :is(.appearance-dialog, .ops-dialog)[open] { opacity: 1; }
+    :is(.appearance-dialog, .ops-dialog)::backdrop {
+      opacity: 0;
+      transition: opacity var(--motion-panel) var(--motion-ease), display var(--motion-panel) allow-discrete,
+        overlay var(--motion-panel) allow-discrete;
+    }
+    :is(.appearance-dialog, .ops-dialog)[open]::backdrop { opacity: 1; }
+    :is(.appearance-dialog, .ops-dialog):not([open]), :is(.appearance-dialog, .ops-dialog):not([open])::backdrop {
+      pointer-events: none;
+    }
+    @starting-style {
+      :is(.appearance-dialog, .ops-dialog)[open] { opacity: 0; }
+      :is(.appearance-dialog, .ops-dialog)[open]::backdrop { opacity: 0; }
+    }
+  }
+}
+
+@media screen and (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  .workbench.is-business:not(.is-fullscreen) {
+    transition: var(--motion-colors), grid-template-columns var(--motion-panel) var(--motion-ease);
+  }
+}
+
+@media (prefers-reduced-motion: reduce), print {
+  *, *::before, *::after, *::backdrop {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html[data-motion="reduce"], html[data-motion="reduce"] *,
+html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after, html[data-motion="reduce"] *::backdrop {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}

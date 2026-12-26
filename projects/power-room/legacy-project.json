@@ -1,0 +1,52 @@
+{
+  "projectId": "power-room",
+  "initialRelease": "1.0.1",
+  "name": "单配电房精细化管理",
+  "frontendVersion": "1.0.1",
+  "backendVersion": "0.6.1",
+  "managementApi": "v1",
+  "schemaVersion": "1",
+  "webSource": "projects/power-room/web",
+  "home": "overview",
+  "modules": [
+    "overview",
+    "devices",
+    "points",
+    "history",
+    "alarms",
+    "display"
+  ],
+  "availableModules": [
+    "overview",
+    "devices",
+    "points",
+    "history",
+    "alarms",
+    "display"
+  ],
+  "inventory": {
+    "siteId": "ROOM-01",
+    "name": "1号配电房",
+    "devices": [
+      "hv-in",
+      "hv-pt",
+      "hv-t1",
+      "hv-spare",
+      "in1",
+      "out1",
+      "out2",
+      "out3",
+      "out4"
+    ],
+    "excludePoints": [
+      "out1.rpm",
+      "out1.torque",
+      "out1.vibration",
+      "out2.lux",
+      "out2.dimming",
+      "out3.supply",
+      "out3.ret",
+      "out3.flow"
+    ]
+  }
+}

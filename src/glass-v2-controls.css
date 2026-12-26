@@ -1,0 +1,168 @@
+@media screen {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) {
+    --glass-v2-control: var(--glass-v2-soft);
+    --glass-v2-press: color-mix(in srgb, var(--theme-accent) 13%, var(--glass-v2-fill));
+    --glass-v2-primary: color-mix(in srgb, var(--theme-accent) 94%, transparent);
+    --glass-v2-primary-hover: color-mix(in srgb, var(--theme-accent-hover) 95%, transparent);
+    --glass-v2-popup-density: 65%;
+    --glass-v2-popup: color-mix(in srgb, var(--glass-v2-base) var(--glass-v2-popup-density), transparent);
+    --glass-v2-notice-density: 91%;
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"])[data-glass-v2-opacity="clear"] {
+    --glass-v2-popup-density: 55%;
+    --glass-v2-notice-density: 86%;
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"])[data-glass-v2-opacity="solid"] {
+    --glass-v2-popup-density: 83%;
+    --glass-v2-notice-density: 96%;
+  }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(
+    .button.outline, .ops-button:not(.ops-primary, .ops-icon-button), .alarm-button,
+    .energy-button:not(.energy-primary), .trend-button, .compare-action, .dg-button:not(.dg-primary),
+    .menu-settings-search, .device-search, .search-field
+  ) {
+    background-color: var(--glass-v2-control);
+    border-color: var(--theme-input-border);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(
+    .button.outline, .button.subtle, .ops-button:not(.ops-primary, .ops-icon-button), .alarm-button,
+    .energy-button:not(.energy-primary), .trend-button, .compare-action, .dg-button:not(.dg-primary)
+  ):hover:not(:disabled, [aria-disabled="true"]) {
+    background-color: var(--glass-v2-press);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.button.primary, .ops-primary, .energy-primary, .dg-primary) {
+    background-color: var(--glass-v2-primary);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.button.primary, .ops-primary, .energy-primary, .dg-primary):hover:not(:disabled) {
+    background-color: var(--glass-v2-primary-hover);
+  }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.select-enhancer-trigger, .select-enhancer-panel) {
+    --select-surface: var(--glass-v2-control);
+    --select-panel: var(--glass-v2-popup);
+    --select-border: var(--theme-input-border);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .select-enhancer-panel .select-enhancer-input {
+    background-color: var(--glass-v2-fill);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .select-enhancer-option:is([data-active], [aria-selected="true"]):not([aria-disabled="true"]) {
+    background-color: var(--glass-v2-press);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(input, textarea):not(:disabled)::placeholder {
+    color: var(--theme-text-muted);
+    opacity: 1;
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.ops-dialog .ops-field, .notification-panel, .account-access-panel) :is(input, textarea, select):not(
+    [type="checkbox"], [type="radio"], [type="range"], [type="file"], [readonly], [data-search-select-native]
+  ) {
+    background-color: var(--glass-v2-control);
+    border-color: var(--theme-input-border);
+  }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .business-segments {
+    border-radius: var(--shape-component-radius);
+    background-color: var(--glass-v2-control);
+    box-shadow: inset 0 0 0 1px var(--glass-v2-border);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.business-segments button, .business-option)[aria-pressed="true"] {
+    border-radius: var(--shape-component-radius);
+    background-color: var(--glass-v2-press);
+    box-shadow: inset 0 0 0 1px var(--theme-accent-border);
+    color: var(--theme-link);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :where(.workbench.is-business .platform-content) input[type="checkbox"] {
+    --choice-fill: var(--glass-v2-control);
+    --choice-switch-track: var(--glass-v2-control);
+    --choice-border: var(--theme-input-border);
+    --choice-active: var(--glass-v2-primary);
+  }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .settings-page {
+    background: transparent;
+    -webkit-backdrop-filter: var(--glass-v2-backdrop);
+    backdrop-filter: var(--glass-v2-backdrop);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .settings-page .business-surface {
+    border-color: var(--glass-v2-border);
+    background: var(--glass-v2-fill);
+    box-shadow: var(--glass-v2-shadow);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .settings-body { margin-block-start: 8px; }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .settings-page .appearance-options input:not(:checked) + .appearance-choice {
+    background-color: var(--glass-v2-control);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .settings-page .appearance-options input:checked + .appearance-choice {
+    background-color: var(--glass-v2-press);
+    border-color: var(--theme-accent-border);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .settings-page .menu-settings-footer {
+    border-color: var(--glass-v2-border);
+    background-color: var(--glass-v2-popup);
+  }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.select-enhancer-panel, .ops-dialog, .dialog, .message-inbox, .alarm-popover, .event-notice:not([data-alarm-level])) {
+    background-color: var(--glass-v2-popup);
+    border-color: var(--glass-v2-border);
+    box-shadow: var(--glass-v2-shadow);
+    -webkit-backdrop-filter: var(--glass-v2-backdrop-strong, var(--glass-v2-backdrop));
+    backdrop-filter: var(--glass-v2-backdrop-strong, var(--glass-v2-backdrop));
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.ops-dialog, .dialog, .message-inbox, .alarm-popover) { border-radius: var(--glass-v2-radius); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.ops-dialog, .message-inbox)::backdrop,
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .dialog-backdrop { background-color: rgb(12 18 28 / 37%); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .ops-dialog-head { background: var(--glass-v2-raised); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .event-notice[data-alarm-level] {
+    background-color: color-mix(in srgb, var(--alarm-level-solid) var(--glass-v2-notice-density), transparent);
+    border-color: color-mix(in srgb, var(--alarm-level-on-solid) 32%, transparent);
+    box-shadow: var(--glass-v2-shadow);
+    -webkit-backdrop-filter: var(--glass-v2-backdrop);
+    backdrop-filter: var(--glass-v2-backdrop);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .toast {
+    background-color: color-mix(in srgb, var(--theme-success-soft) var(--glass-v2-notice-density), transparent);
+    box-shadow: var(--glass-v2-shadow);
+    -webkit-backdrop-filter: var(--glass-v2-backdrop);
+    backdrop-filter: var(--glass-v2-backdrop);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .toast.error {
+    background-color: color-mix(in srgb, var(--theme-danger-soft) var(--glass-v2-notice-density), transparent);
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) {
+      --glass-v2-popup: var(--glass-v2-opaque);
+      --glass-v2-primary: var(--theme-accent);
+      --glass-v2-primary-hover: var(--theme-accent-hover);
+      --glass-v2-notice-density: 100%;
+    }
+  }
+}
+
+@media screen and (prefers-reduced-transparency: reduce), screen and (forced-colors: active) {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) {
+    --glass-v2-popup: var(--glass-v2-opaque);
+    --glass-v2-primary: var(--theme-accent);
+    --glass-v2-primary-hover: var(--theme-accent-hover);
+    --glass-v2-notice-density: 100%;
+  }
+}
+
+@media screen and (forced-colors: active) {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :where(.workbench.is-business .platform-content) input[type="checkbox"] {
+    --choice-fill: Canvas;
+    --choice-switch-track: Canvas;
+    --choice-border: ButtonText;
+    --choice-active: Highlight;
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.select-enhancer-panel, .ops-dialog, .dialog, .message-inbox, .alarm-popover, .event-notice) {
+    border-color: CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.business-segments button, .business-option)[aria-pressed="true"] {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+}

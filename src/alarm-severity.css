@@ -1,0 +1,47 @@
+[data-alarm-level="1"] {
+  --alarm-level-solid: #1559ad;
+  --alarm-level-on-solid: #fff;
+  --alarm-level-ink: light-dark(#134e91, #a0ceff);
+  --alarm-level-soft: light-dark(#e7f1ff, #1e3654);
+  --alarm-level-indicator: light-dark(#2266b6, #73b5ff);
+}
+
+[data-alarm-level="2"] {
+  --alarm-level-solid: #f9d849;
+  --alarm-level-on-solid: #241d06;
+  --alarm-level-ink: light-dark(#604a00, #ffe478);
+  --alarm-level-soft: light-dark(#fff3b6, #41360f);
+  --alarm-level-indicator: light-dark(#876a00, #f9d849);
+}
+
+[data-alarm-level="3"] {
+  --alarm-level-solid: #b61728;
+  --alarm-level-on-solid: #fff;
+  --alarm-level-ink: light-dark(#9e1629, #ffacb2);
+  --alarm-level-soft: light-dark(#fde8eb, #4c2229);
+  --alarm-level-indicator: light-dark(#b61728, #fa6c75);
+}
+
+.alarm-level-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--shape-component-radius, 4px);
+  color: var(--alarm-level-ink);
+  background: var(--alarm-level-soft);
+  font-size: 12px;
+  font-weight: 620;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.alarm-level-tag::before {
+  content: '';
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--alarm-level-indicator);
+}

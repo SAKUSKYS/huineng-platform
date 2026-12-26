@@ -1,0 +1,111 @@
+.trend-review {
+  min-width: 0;
+  container-type: inline-size;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.review-head, .review-row, .review-tools, .review-legend, .compare-legend, .cursor-steps, .page-step, .trend-zoom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.review-head, .review-row, .review-tools, .review-legend, .compare-legend { flex-wrap: wrap; }
+.review-head, .review-row, .review-tools, .review-legend { padding: 6px 12px; }
+.review-head { justify-content: space-between; padding: var(--business-header-space); }
+.review-row, .review-tools, .review-legend, small { color: var(--business-muted); }
+.review-row { border-top: 1px solid var(--business-rule); gap: 8px 16px; }
+.review-row h3 { margin: 0; color: var(--business-ink); font-size: 14px; }
+.review-row h3 small { font-weight: 500; }
+.trend-review :deep(svg.lucide) { stroke-width: 1.6; }
+.trend-review button { color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
+.trend-review button:disabled { opacity: .42; cursor: default; }
+.trend-review button:not(:where(.business-segments button)) { display: inline-flex; align-items: center; gap: 4px; background: transparent; border: 0; min-height: 28px; padding: 0 4px; white-space: nowrap; }
+.trend-review button:not(:where(.business-segments button)):hover:enabled { background: var(--business-hover); color: var(--business-blue); }
+.trend-review :is(.trend-zoom,.cursor-steps,.page-step) button, .trend-review .download {
+  justify-content: center;
+  color: var(--business-ink);
+  min-width: 28px;
+  border-radius: var(--business-control-radius);
+}
+.trend-review .trend-zoom button, .trend-review .download {
+  border: 1px solid var(--theme-border);
+  padding: 0 8px;
+}
+.trend-review :is(.download, a) { color: var(--business-blue); }
+.trend-review .download, .review-legend a, .trend-zoom { margin-left: auto; }
+.trend-review a:hover { text-decoration: underline; }
+.trend-review .business-segments { flex-wrap: wrap; }
+.trend-review .business-segments button { font-size: 12px; }
+.trend-review .business-segments [aria-pressed="true"] { color: var(--business-blue); font-weight: 600; }
+.trend-review .trend-plot { height: clamp(216px, calc(52dvh - 160px), 460px); cursor: crosshair; user-select: none; }
+.trend-zoom, .cursor-steps { gap: 4px; }
+.trend-zoom input { width: clamp(60px, 10cqw, 168px); accent-color: var(--business-blue); }
+.mark { color: var(--business-warn); }
+.trend-review .review-legend .backfill-key { display:inline-flex; align-items:center; gap:4px; color:var(--theme-warning) }
+.backfill-key::before { content:""; width:8px; height:12px; background:color-mix(in srgb,currentColor 18%,transparent); border:1px solid currentColor }
+.details .mark { margin-left:8px }
+.details tbody td { height:32px }
+.compare-legend { margin-right: auto; }
+.compare-legend button[aria-pressed="true"] { color: var(--business-ink); }
+.compare-legend button[aria-pressed="false"] { text-decoration: line-through; }
+.review-scroll { overflow: auto; scrollbar-width: thin; }
+.review-summary { min-width: 0; }
+.review-summary ul { list-style: none; padding: 0; margin: 0; }
+.summary-head, .compare-stat-list li {
+  display: grid;
+  grid-template-columns: minmax(94px, 1.3fr) minmax(80px, 1fr) repeat(2, minmax(106px, 1.2fr)) repeat(3, minmax(66px, 1fr)) minmax(90px, 1fr);
+  gap: 8px;
+  padding: 0 12px;
+  white-space: nowrap;
+  text-align: right;
+  align-items: center;
+}
+.multiple :is(.summary-head,li) {
+  grid-template-columns: minmax(140px, 1.6fr) repeat(2, minmax(56px, 1fr)) repeat(2, minmax(100px, 1.2fr)) repeat(2, minmax(56px, 1fr)) minmax(80px, 1fr) minmax(84px, 1fr);
+}
+.summary-head > :first-child, .series-name { text-align: left; }
+.summary-head, th { color: var(--business-muted); background: var(--theme-surface-muted); font-size: 12px; font-weight: 500; line-height: 28px; }
+.compare-stat-list li { min-height: 48px; font-size: 14px; }
+.compare-stat-list li + li { border-top: 1px solid var(--business-rule); }
+.compare-stat-list strong { font-size: 16px; font-weight: 640; }
+.series-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; }
+.series-name i { width: 6px; height: 6px; }
+.series-name button[aria-pressed="true"] { color: var(--business-blue); }
+.trend-review .compare-stat-list .extreme {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  padding: 4px 0;
+  color: var(--business-blue);
+}
+.compare-stat-list small { display: block; font-size: 12px; }
+.details { max-height: clamp(152px, 28dvh, 360px); }
+.details table { width: 100%; border-spacing: 0; white-space: nowrap; text-align: right; }
+.details th { position: sticky; top: 0; z-index: 1; }
+.details :is(td,th) { padding: 0 12px; }
+.details :is(td,th):first-child { text-align: left; }
+.details tbody td { border-bottom: 1px solid var(--business-rule); }
+.details tr.current { background: var(--theme-accent-soft); }
+.details tr:hover { background: var(--business-hover); }
+.details tr:has([aria-pressed]) { cursor: pointer; }
+.details small { font-size: 12px; }
+.details td:first-child button:not(:where(.business-segments button)) { color: var(--business-blue); padding: 0; }
+@container (max-width: 796px) {
+  .review-tools, .review-row { gap: 4px 8px; }
+  .trend-zoom { margin-left: 0; }
+  .review-summary { min-width: 0; }
+  .summary-head { display: none; }
+  .review-summary .compare-stat-list li { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 8px; padding-block: 8px; }
+  .compare-stat-list li > * { text-align: left; }
+  .compare-stat-list li > [data-caption]::before { content: attr(data-caption); display: block; color: var(--business-muted); font-size: 12px; font-weight: 400; }
+  .trend-review .compare-stat-list .extreme { align-items: flex-start; }
+  .multiple .series-name { grid-column: 1 / -1; }
+}
+@container (max-width: 540px) {
+  .review-head, .review-tools, .review-row, .review-legend { padding: 6px 8px; }
+  .trend-review .trend-plot { height: 224px; }
+  .review-summary .compare-stat-list li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .review-window { font-size: 12px; }
+  .trend-review .download { margin-left: 0; }
+  .compare-legend { gap: 4px; }
+}

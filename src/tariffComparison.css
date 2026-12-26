@@ -1,0 +1,73 @@
+.tariffs-view {
+  container-type:inline-size;
+  font-family:Inter,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+  --business-section-gap:8px;
+}
+.tariffs-view :is(.energy-heading,.energy-actions,.energy-filters) { min-width:0 }
+.tariffs-view :is(.energy-panel-head,.energy-chart-footer) { padding:8px 16px }
+.tariffs-view :is(.energy-button,.business-segments button) { font-variant-numeric:tabular-nums }
+.tariff-overview { overflow:hidden }
+.totals,.analysis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) }
+.totals { border-bottom:1px solid var(--energy-rule) }
+.totals > div { display:grid; gap:4px; padding:12px 16px; min-width:0; overflow-wrap:anywhere }
+.totals > div+div,.distribution { border-left:1px solid var(--energy-rule) }
+.totals strong { font-size:clamp(20px,2.1cqw,30px); font-weight:630; line-height:1.15 }
+.totals span,.totals small,.legend,.headings { font-size:12px; font-weight:400; color:var(--energy-soft) }
+.totals span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.tariffs-view .increase,.tariff-data-table td.increase { color:var(--energy-warning) }
+.tariffs-view .decrease,.tariff-data-table td.decrease { color:var(--energy-success) }
+.analysis { grid-template-columns:minmax(0,1.65fr) minmax(360px,1fr) }
+.analysis > section { display:flex; flex-direction:column; min-width:0 }
+.analysis .energy-panel-head { min-height:52px }
+.legend,.legend span { display:flex; gap:4px; align-items:center; flex-wrap:wrap }
+.legend { gap:8px 16px; padding:8px 16px }
+.legend:empty { padding:4px }
+.legend i,.bars i { background:var(--energy-chart); opacity:.83 }
+.legend i { width:10px; height:8px }
+.legend i.tick,.bars i.tick { background:var(--theme-chart-3); height:3px; opacity:1 }
+.legend i.partial,.bars i.partial { background:repeating-linear-gradient(135deg,var(--energy-chart) 0 3px,transparent 3px 5px) }
+.plot { flex:1; min-height:136px; position:relative; margin:8px 16px 32px 56px }
+.bars { display:flex; position:absolute; inset:0 }
+.bars button { position:relative; flex:1; padding:0; min-width:0; border:0; background:none }
+.bars button:is(:hover,[aria-pressed=true]),button.breakdown:is(:hover,[aria-pressed=true]) { background:var(--energy-hover) }
+.bars i { position:absolute; min-height:1px; width:min(56%,40px); transform:translateX(-50%); left:50% }
+.bars i.missing { background:none; border-top:2px dashed var(--energy-soft) }
+.bars i.tick { width:min(78%,54px); transform:translate(-50%,50%) }
+.bars i:is(.increase,.decrease) { background-color:currentColor }
+.bars button[aria-pressed=true] span { color:var(--energy-accent); font-weight:700 }
+.breakdown { display:grid; align-items:center; grid-template-columns:.6fr repeat(3,1fr); text-align:right; background:none; padding:8px 16px; gap:4px; overflow-wrap:anywhere }
+.breakdown > :first-child { text-align:left }
+button.breakdown { border:none; border-bottom:1px solid var(--energy-rule); color:inherit; font:inherit; font-variant-numeric:tabular-nums; min-height:40px }
+.breakdown i { grid-column:1/-1; display:block; height:3px; background:var(--energy-chart); opacity:.66 }
+.distribution .energy-chart-footer { justify-content:space-between; margin-top:auto }
+.distribution .breakdown:not(.headings) { flex:1; align-content:center }
+.tariff-data-table { min-width:790px }
+.tariff-data-table :is(td,th) { padding:4px 12px; height:36px; white-space:nowrap }
+.tariff-data-table tbody tr:not(.proof) { cursor:pointer }
+.tariff-data-table th button { display:flex; gap:4px; align-items:center; padding:0; border:0; background:none; color:inherit; font:inherit }
+.tariff-data-table .proof td { white-space:normal; padding:8px 16px; line-height:1.8; color:var(--energy-soft); background:var(--energy-row) }
+.proof a { margin-left:8px }
+.tariff-data-table tfoot :is(td,th) { position:sticky; bottom:0; background:var(--energy-row); font-weight:600; border-block:1px solid var(--energy-rule) }
+.tariff-details .tariff-table-scroll { max-height:clamp(270px,48dvh,650px) }
+.tariffs-view .energy-note { padding-top:0 }
+@container (max-width:850px) {
+  .analysis { grid-template-columns:1fr }
+  .distribution { border-left:none; border-top:1px solid var(--energy-rule) }
+  .analysis .energy-panel-head { min-height:40px }
+  .tariffs-view .energy-actions { gap:4px }
+  .tariffs-view .energy-button { padding-inline:8px }
+}
+@container (max-width:640px) {
+  .totals { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .totals > div { padding:8px }
+  .totals > div:nth-child(3) { border-left:none }
+  .totals > div:nth-child(n+3) { border-top:1px solid var(--energy-rule) }
+  .breakdown,.tariffs-view :is(.energy-panel-head,.energy-chart-footer),.legend { padding:8px }
+  .plot { margin-inline:44px 16px }
+  .bars .minor { display:none }
+  .tariff-data-table :is(td,th) { padding-inline:8px }
+  .proof div { max-width:calc(100cqw - 48px) }
+  .tariffs-view .energy-toolbar,.tariffs-view .energy-header { align-items:flex-start }
+  .tariffs-view .energy-header > .energy-actions { display:grid; width:100%; grid-template-columns:1fr 1fr }
+  .energy-header .energy-actions .energy-primary { grid-area:1/2 }
+}

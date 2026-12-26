@@ -1,0 +1,179 @@
+:where(.workbench.is-business .platform-content) input[type="checkbox"] {
+  --choice-border: color-mix(in srgb, var(--theme-text-muted) 70%, var(--theme-input-border));
+  --choice-fill: var(--theme-surface);
+  --choice-mark: var(--theme-text-muted);
+  --choice-active: var(--theme-accent);
+  --choice-on-active: var(--theme-on-accent);
+  --choice-hover: var(--theme-focus);
+  accent-color: var(--theme-accent);
+  appearance: none;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--choice-border);
+  background: var(--choice-fill);
+  color: var(--choice-mark);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+:where(.workbench.is-business .platform-content) input[type="checkbox"]:not([role="switch"]) {
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: min(4px, var(--shape-component-radius, 4px));
+}
+
+:where(.workbench.is-business .platform-content) input[type="checkbox"]:not([role="switch"])::before,
+:where(.workbench.is-business .platform-content) input[type="checkbox"]:not([role="switch"])::after {
+  grid-area: 1 / 1;
+  opacity: 0;
+  pointer-events: none;
+  content: "";
+}
+
+:where(.workbench.is-business .platform-content) input[type="checkbox"]:not([role="switch"])::before {
+  inline-size: 9px;
+  block-size: 5px;
+  border-bottom: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+  transform: translateY(-1px) rotate(-45deg) scale(.6);
+}
+
+:where(.workbench.is-business .platform-content) input[type="checkbox"]:not([role="switch"])::after {
+  inline-size: 8px;
+  block-size: 2px;
+  background: currentColor;
+  transform: scaleX(.55);
+}
+
+:where(.workbench.is-business .platform-content) input[type="checkbox"]:checked:not(:indeterminate, [role="switch"])::before {
+  opacity: 1;
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+:where(.workbench.is-business .platform-content) input[type="checkbox"]:indeterminate:not([role="switch"])::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+:where(.workbench.is-business .platform-content) input[type="checkbox"][role="switch"] {
+  position: relative;
+  inline-size: 40px;
+  block-size: 22px;
+  border-radius: 999px;
+  background: var(--choice-switch-track, var(--theme-surface-muted));
+}
+
+:where(.workbench.is-business .platform-content) input[type="checkbox"][role="switch"]::after {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 3px;
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translateY(-50%);
+  pointer-events: none;
+  content: "";
+}
+
+:where(.workbench.is-business .platform-content) input[type="checkbox"][role="switch"]:checked::after {
+  inset-inline-start: calc(100% - 17px);
+}
+
+:where(.workbench.is-business .platform-content) input[type="checkbox"]:is(:checked, :indeterminate) {
+  border-color: var(--choice-active);
+  background: var(--choice-active);
+  color: var(--choice-on-active);
+}
+
+:where(.workbench.is-business .platform-content) input[type="checkbox"]:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  :where(.workbench.is-business .platform-content) input[type="checkbox"]:not(:checked, :indeterminate, :disabled):hover {
+    border-color: var(--choice-hover);
+  }
+
+  :where(.workbench.is-business .platform-content) input[type="checkbox"]:is(:checked, :indeterminate):not(:disabled):hover {
+    border-color: var(--choice-active-hover, var(--theme-accent-hover));
+    background: var(--choice-active-hover, var(--theme-accent-hover));
+  }
+}
+
+:where(.workbench.is-business .platform-content) :is(.trend-button, .compare-action, .energy-button) {
+  align-items: center;
+  justify-content: center;
+}
+
+:where(.workbench.is-business .platform-content, .account-access) :is(button, a):is(
+  .button, .ops-button, .alarm-button, .energy-button, .trend-button, .compare-action, .dg-button, .customer-access-link
+):not(:disabled, [aria-disabled="true"]):active {
+  scale: none;
+  filter: brightness(1.12);
+}
+
+:root[data-theme="light"] :where(.workbench.is-business .platform-content, .account-access) :is(button, a):is(
+  .button, .ops-button, .alarm-button, .energy-button, .trend-button, .compare-action, .dg-button, .customer-access-link
+):not(:disabled, [aria-disabled="true"]):active,
+:where(.workbench.is-business .platform-content, .account-access) :is(button, a):is(
+  .button.primary, .ops-primary, .energy-primary, .dg-primary
+):not(:disabled, [aria-disabled="true"]):active {
+  filter: brightness(.91);
+}
+
+:where(.workbench.is-business .platform-content) :is(
+  .business-option, .select-enhancer-trigger, .business-segments button, .compare-legend button,
+  .automation-tabs button, .work-tabs button, .board-selector button, .run-tabs button, .dg-metrics button
+):active {
+  scale: none;
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  :where(.workbench.is-business .platform-content) input[type="checkbox"] {
+    transition: background-color 145ms ease-out, border-color 145ms ease-out, color 145ms ease-out;
+  }
+
+  :where(.workbench.is-business .platform-content) input[type="checkbox"]:not([role="switch"])::before,
+  :where(.workbench.is-business .platform-content) input[type="checkbox"]:not([role="switch"])::after {
+    transition: opacity 115ms ease-out, transform 155ms cubic-bezier(.22, .68, .25, 1);
+  }
+
+  :where(.workbench.is-business .platform-content) input[type="checkbox"][role="switch"]::after {
+    transition: inset-inline-start 185ms cubic-bezier(.22, .68, .25, 1), background-color 145ms ease-out;
+  }
+
+  :where(.workbench.is-business .platform-content, .account-access) :is(button, a):is(
+    .button, .ops-button, .alarm-button, .energy-button, .trend-button, .compare-action, .dg-button, .customer-access-link
+  ) {
+    transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out, filter 120ms ease-out;
+  }
+}
+
+@media (forced-colors: active) {
+  :where(.workbench.is-business .platform-content) input[type="checkbox"] {
+    forced-color-adjust: none;
+    --choice-border: ButtonText;
+    --choice-fill: Canvas;
+    --choice-mark: ButtonText;
+    --choice-active: Highlight;
+    --choice-active-hover: Highlight;
+    --choice-on-active: HighlightText;
+    --choice-hover: Highlight;
+    --choice-switch-track: Canvas;
+  }
+
+  :where(.workbench.is-business .platform-content) input[type="checkbox"]:focus-visible { outline-color: Highlight; }
+
+  :where(.workbench.is-business .platform-content) input[type="checkbox"]:disabled {
+    --choice-border: GrayText;
+    --choice-mark: GrayText;
+    --choice-active: GrayText;
+    --choice-on-active: Canvas;
+    opacity: 1;
+  }
+}

@@ -1,0 +1,27 @@
+@media screen and (forced-colors: none) {
+  :root {
+    --scrollbar-track: color-mix(in srgb, var(--theme-border) 65%, var(--theme-bg));
+    --scrollbar-thumb: color-mix(in srgb, var(--theme-text-muted) 63%, var(--scrollbar-track));
+    --scrollbar-hover: color-mix(in srgb, var(--theme-link) 72%, var(--theme-text-muted));
+    --scrollbar-radius: var(--shape-component-radius, 8px);
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    scrollbar-width: thin;
+  }
+
+  @supports selector(::-webkit-scrollbar) {
+    /* Chromium gives standard scrollbar properties precedence over its shape and hover selectors. */
+    :root, body, body :where(*) { scrollbar-color: auto !important; scrollbar-width: auto !important; }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: var(--scrollbar-track); }
+    ::-webkit-scrollbar-track { border-radius: var(--scrollbar-radius); }
+    ::-webkit-scrollbar-thumb {
+      min-height: 28px;
+      min-width: 28px;
+      background: var(--scrollbar-thumb);
+      border: 2px solid var(--scrollbar-track);
+      border-radius: var(--scrollbar-radius);
+    }
+    ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); }
+    ::-webkit-scrollbar-thumb:active { background: var(--theme-link); }
+  }
+}

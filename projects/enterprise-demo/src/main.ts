@@ -1,0 +1,23 @@
+// Project entry. Shared monitoring modules live in the workspace's src directory.
+import { createApp } from 'vue'
+import App from '../../../src/App.vue'
+import { pageMotion } from '../../../src/motion'
+import { SearchableSelects } from '../../../src/searchableSelects'
+import '../../../src/glassV2Wallpaper'
+import '../../../src/theme.css'
+import '../../../src/alarm-severity.css'
+import '../../../src/style.css'
+import '../../../src/professional-square.css'
+import '../../../src/flat-appearance.css'
+import '../../../src/motion.css'
+import '../../../src/business-controls.css'
+import '../../../src/scrollbars.css'
+import '../../../src/glass-appearance.css'
+import '../../../src/glass-business.css'
+import '../../../src/glass-controls.css'
+import '../../../src/glass-v2-appearance.css'
+import '../../../src/glass-v2-business.css'
+import '../../../src/glass-v2-controls.css'
+import '../../../src/glass-v3-appearance.css'
+
+createApp(App).directive('motion-page', pageMotion).use(SearchableSelects).mount('#app')

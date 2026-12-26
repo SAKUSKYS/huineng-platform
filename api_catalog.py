@@ -1,0 +1,250 @@
+"""Read-only route discovery. Endpoints keep their own request and access checks."""
+
+from collections import deque
+from threading import Lock
+import time
+
+CATALOG = "/api/api-catalog"
+PLATFORM = "平台业务"
+SERVICE = "后端服务"
+DATA = "采集数据"
+
+# The routing table determines existence. This table only supplies metadata.
+# A newly registered endpoint defaults to documentation-only until reviewed.
+NAMES = {
+    "health": "接口存活", "service-health": "服务健康", "service-inventory": "服务与站点清单",
+    "service-status": "节点状态与事件", "service-status/check": "立即检查节点",
+    "architecture": "平台部署关系", "topology": "项目实时拓扑", "management/v1/manifest": "运行版本",
+    "api-catalog": "接口目录", "project-runtime": "项目运行状态", "project-directory": "项目目录",
+    "enterprise-operations": "企业运行汇总", "enterprise-notifications": "企业告警策略",
+    "station-notifications": "本站告警策略", "notifications/preferences": "通知订阅",
+    "edge-collection": "现场采集", "internal/edge-link": "仿真上报链路",
+    "internal/telemetry-backfill": "离线补传签收", "internal/telemetry-probe": "网关连接测试",
+    "point-window": "近五分钟测点统计", "telemetry": "实时测点", "history": "测点历史", "energy-history": "微网能量历史",
+    "station-rules": "站端值守规则与事件",
+    "station-control": "仿真出线分合闸",
+    "point-table": "采集模型与点表版本",
+    "alarms": "告警事件", "alarm": "告警详情", "alarms/acknowledge": "确认告警",
+    "alarms/notes": "告警备注", "scenario": "切换网关演示工况", "report-archive": "运行日报",
+    "workorders": "工单", "workorders/assignment": "工单指派", "workorders/status": "工单流转",
+    "workorders/notes": "工单备注", "inspections": "巡检计划", "inspections/status": "巡检启停",
+    "inspections/execute": "登记巡检结果", "inspection-records": "巡检记录", "assets": "资产档案",
+    "asset-site-positions": "站点位置", "spare-parts": "备品备件", "spare-movements": "备件出入库",
+    "map-config": "地图访问配置", "site-weather": "站点天气", "site-solar": "太阳辐射预报",
+    "session": "当前会话", "session/setup": "认领管理员", "session/login": "账号登录",
+    "session/exchange": "单点登录交换", "session/logout": "退出登录", "session/password": "修改密码",
+    "accounts": "客户账号", "accounts/reset-password": "重置密码", "permission-groups": "权限组",
+    "organization": "组织架构", "departments": "部门", "positions": "岗位", "audit": "审计日志",
+    "draft": "组态草稿", "publish": "发布组态", "live": "运行组态", "example": "组态示例",
+    "internal/simulation-switch": "网关端 · 仿真开关指令",
+    "internal/point-table": "网关端 · 仿真点表版本",
+    "internal/demo-history": "网关端 · 接入前演示历史", "ingest": "网关端 · 设备采集上报",
+    "internal/telemetry": "网关测点推送", "internal/station-summary": "子站运行摘要",
+    "internal/station-notifications": "子站告警策略同步", "internal/site-heartbeat/v1": "项目心跳上报",
+}
+# Keys are the only GET requests the console may issue. Avoid sessions, credentials,
+# personal directories, outbound weather requests and writes through internal channels.
+READS = {
+    "health": "ok", "service-health": "role instanceId status checkedAt uptimeSeconds components summary",
+    "service-inventory": "role instanceId port generatedAt access sites",
+    "management/v1/manifest": "instanceId projectId release frontendVersion backendVersion schemaVersion capabilities role mode managementApi routes digest",
+    "service-status": "generatedAt intervalSeconds staleAfterSeconds services events",
+    "topology": "generatedAt refreshSeconds infrastructure sites",
+    "architecture": "generatedAt intervalSeconds monitorAvailable services",
+    "api-catalog": "scope name version items",
+    "station-rules": "rules events canManage",
+    "station-control": "canControl points records",
+    "point-table": "gatewayId version models entries history conflict",
+    "edge-collection": "gatewayId mode canSimulate intervalMs serverTime connected outbox backfill",
+    "project-runtime": "project startedAt checkedAt serverTime intervalMs storageOk components timeline events",
+    "point-window": "start end stepMs points", "telemetry": "timestamp source scenario points", "history": "point unit source samples",
+    "energy-history": "samples", "alarms": "source events", "alarm": "id device pointId message level start end acknowledgedAt workOrderId records",
+    "report-archive": "stationName source today minDate maxDate canManage items points schedule", "project-directory": "sites",
+    "enterprise-operations": "timestamp sites", "live": "version doc", "example": "name items wires",
+    "draft": "revision doc version publishedRevision", "workorders": "orders devices",
+    "inspections": "plans devices", "inspection-records": "records devices",
+}
+OPTIONAL_FIELDS = {
+    "telemetry": "site delivery energy",
+    "history": "transport recent stepMs backfillRanges",
+    "alarms": "transport",
+    "alarm": "stationRule closedManually",
+    "energy-history": "source backfillRanges",
+}
+DETAIL_FIELDS = {
+    "report-archive": "report",
+    "workorders": ("id alarmId alarmLevel inspectionRecordId device title description assignee priority status "
+                   "createdAt updatedAt completedAt completion revision records"),
+    "inspections": "id device name checklist intervalDays nextDue active lastRun revision",
+    "inspection-records": "id planId planName device checklist dueAt executedAt result note actor workOrderId",
+}
+DATA_ROUTES = {"internal/simulation-switch", "internal/point-table", "point-window", "internal/telemetry-probe", "edge-collection", "internal/edge-link", "internal/telemetry-backfill",
+               "internal/demo-history", "ingest", "telemetry", "history", "energy-history", "alarms", "alarm", "scenario", "internal/telemetry",
+               "site-weather", "site-solar", "report-archive", "enterprise-operations", "internal/station-summary"}
+SERVICE_ROUTES = {"health", "service-health", "service-inventory", "management/v1/manifest", "project-runtime",
+                  "api-catalog", "service-status", "service-status/check", "architecture", "topology", "map-config",
+                  "internal/site-heartbeat/v1"}
+
+
+def param(key, label, default="", options=None, required=False):
+    item = dict(key=key, label=label, default=default, required=required)
+    if options:
+        item["options"] = options
+    return item
+
+
+def params_for(key, points):
+    if key == "history":
+        first = next((key for key in ("in1.p", "pv1.p", "ess1.p") if key in points), points[0] if points else "")
+        return [param("point", "测点编码", first, points, True),
+                param("hours", "范围（小时）", "1", ["1", "6", "24", "168"]),
+                param("resolution", "分辨率", options=["5m"]), param("end", "结束时间（毫秒时间戳）"),
+                param("recent", "最近 5 分钟逐帧（仅 1 小时）", options=["1"])]
+    if key == "energy-history":
+        return [param("hours", "范围（小时）", "24", ["24", "168"])]
+    if key in ("alarm", "inspections", "workorders", "inspection-records"):
+        return [param("id", "记录编号", required=key == "alarm")]
+    if key == "report-archive":
+        return [param("from", "起始日期 YYYY-MM-DD"), param("to", "截止日期 YYYY-MM-DD"),
+                param("pointId", "测点编码"), param("id", "归档编号（单独查询）"),
+                param("preview", "预览日期 YYYY-MM-DD（搭配测点）")]
+    if key in ("site-weather", "site-solar"):
+        return [param("siteId", "站点编号", required=True)]
+    return []
+
+
+def describe(path, method, points, provider=False):
+    key = path.removeprefix("/api/") if path.startswith("/api/") else path.lstrip("/")
+    internal = path.startswith("/internal/")
+    action = method == "GET" and key in READS and not internal
+    local = provider or key in {"service-health", "service-inventory", "management/v1/manifest",
+                                "enterprise-operations", "enterprise-notifications", "station-notifications"}
+    access = "内部签名" if internal else "本机同源" if local else "本站权限"
+    if not provider and key in {"project-runtime", "edge-collection", "api-catalog", "project-directory", "enterprise-operations",
+                                 "accounts", "permission-groups", "audit", "organization", "departments", "positions"}:
+        access = "客户管理员 / 本机演示" if action else "客户管理员"
+    item = dict(group=DATA if key in DATA_ROUTES else SERVICE if key in SERVICE_ROUTES else PLATFORM,
+                name=NAMES.get(key, key), method=method, path=path, access=access, callable=action,
+                params=params_for(key, points) if method == "GET" else [],
+                fields=READS[key].split() if action else [])
+    if action and key in OPTIONAL_FIELDS:
+        item["optionalFields"] = OPTIONAL_FIELDS[key].split()
+    if action and key in DETAIL_FIELDS:
+        item["detailFields"] = DETAIL_FIELDS[key].split()
+    if key == "internal/edge-link":
+        item.update(target="gateway", access="网关签名", note="仿真网关管理通道，可查询队列、暂停或恢复上报。")
+    elif key == "internal/simulation-switch":
+        item.update(target="gateway", access="网关签名", note="仅本站配对的本机仿真网关。签名应答标记受理结果，位置由实时采样确认。")
+    elif key == "internal/point-table":
+        item.update(target="gateway", access="网关签名", note="本机仿真点表查询、发布与回退。每次变更核对预期版本并冻结调整设备的模型结构指纹。")
+    elif key == "internal/telemetry":
+        item["note"] = "接收本站签名采集帧。设备上报模式可随帧附带现场队列快照 fieldStatus。"
+    elif key == "internal/telemetry-probe":
+        item["note"] = "核对网关、项目、模式、时间和签名。返回本次随机码，不写入测点或刷新在线时间。"
+    elif key == "internal/telemetry-backfill":
+        item["note"] = ("单批最多 12 帧。accepted 仅确认帧时间，pointReview 按读数统计写入、重复、过期和站外跳过。"
+                        "补传只更新历史，不改变实时值和当前告警。")
+    elif key == "edge-collection" and method == "POST":
+        item.update(access="本机仿真运维", note="从现场采集页面模拟断网与恢复。现场采样持续运行。")
+    elif key == "internal/demo-history":
+        item.update(target="gateway", access="网关签名", note="目标为本站仿真网关。只取首帧前的演示历史，投运后缺测保留空档。")
+    elif key == "ingest":
+        item.update(target="gateway", access="采集端凭证", note="仅设备上报网关接收。请求包含客户标识、采样时间与测点值。")
+    elif internal:
+        item["note"] = "由受信服务发起，签名与密钥不向浏览器开放。"
+    elif method != "GET":
+        item["note"] = "在对应业务页面提交，沿用权限校验和操作记录。"
+    elif not action:
+        item["note"] = "请在对应业务页面访问。"
+    elif key in ("project-runtime", "edge-collection", "api-catalog", "report-archive") and not provider:
+        item["role"] = "operator"
+    elif key == "draft":
+        item.update(role="editor", access="组态编辑")
+    elif key == "health" and provider:
+        item["fields"] = ["ok", "role", "port"]
+    if key == "alarm" and action:
+        item["note"] = "站端告警的 stationRule 保留触发版本、回差、读数与结束依据。closedManually 为真表示人工结束。"
+    if key == "alarms" and action:
+        item["note"] = "events[].end 为结束时刻。closedManually 为真时按人工结束统计，排除在自然恢复时长之外。"
+    if key == "station-control" and not provider:
+        item.update(access="查看设备" if action else "查看设备及仿真出线分合闸")
+        if action:
+            item.update(role="operator", note="限本机仿真。points 给出位置、采样时间和闭锁原因。"
+                        "records 的 verified 表示已由后续实时帧确认，awaiting 仅表示已受理。")
+        else:
+            item["note"] = "从三维设备或一次图核对后提交。请求包含操作号、开关测点、原位置、目标位置、采样时刻和原因。"
+    if key == "point-table" and not provider:
+        item.update(access="本站管理员")
+        if action:
+            item.update(role="operator", note="限本机仿真。models 按设备列出结构指纹和点位。"
+                        "version 为网关版本，history 为最近十次变更快照。conflict 非空时停用换算。" )
+        else:
+            item["note"] = "发布或回退均须核对原版本并填写原因。仅开放本站可调模拟量，版本冲突返回 409。"
+    if key == "station-rules" and not provider:
+        item.update(access="查看告警" if action else "配置站端值守规则")
+        if action:
+            item.update(role="operator", note="rules 为本站规则，events 为最近 100 条变更和告警。"
+                        "dispatch 记录订阅分配结果，不代表送达。canManage 表示可修改。")
+        else:
+            item["note"] = ("save 新建或更新规则，delete 删除，disable 人工结束活动告警并停用。"
+                            "修改需带版本号，版本冲突返回 409。")
+    if key == "telemetry" and action:
+        item["note"] = ("推送站以 delivery.mode 标识来源，staleMs 为网关超时，freshMs 为读数有效期，单位毫秒。"
+                        "points[].value 与 quality 表示当前读数。失效原因见 staleReason，上次实测见 lastValid，"
+                        "其 time 为原采样时间。补传不会刷新当前值。仿真帧的 delivery.pointTableVersion 为采样版本，初始版省略。" )
+    if key == "point-window" and action:
+        item["note"] = "按测点返回最近五分钟实测最小值、最大值、均值、有效样本数、开关变位和十秒趋势。空档不补值。"
+    if key == "edge-collection" and action:
+        item["note"] = ("backfill 下的 frames 为签收帧数，ranges[].counts 为每批读数统计。pointReview 和 lastGapReview "
+                        "分别记录最近核对和最近过期批次，缺省表示无记录。details 最多 20 条，时间为毫秒。")
+    if key in ("history", "energy-history") and action:
+        item["note"] = "backfillRanges 标记补传时段。补传采样带 backfilled 和 receivedAt（接收时间）。"
+    if key == "report-archive" and action:
+        item["note"] = "按归档编号查详情，或仅填预览日期和测点。列表最多查询 92 天。"
+    return item
+
+
+class ApiUsage:
+    """Fixed route keys only. Keep counts and response timings, never request content."""
+
+    def __init__(self, routes):
+        self.allowed = frozenset((path, method) for path, methods in routes.items() for method in methods)
+        self.since = time.time_ns() // 1_000_000
+        self.lock = Lock()
+        self.rows = {}
+
+    def response(self, path, method, status, start):
+        key = path, method
+        if key not in self.allowed or start is None:
+            return
+        duration = max(0, (time.perf_counter() - start) * 1000)
+        sample = dict(at=time.time_ns() // 1_000_000, status=int(status), elapsedMs=round(duration, 2))
+        with self.lock:
+            if key not in self.rows:
+                self.rows[key] = dict(requests=0, failures=0, elapsed=0, recent=deque(maxlen=5))
+            row = self.rows[key]
+            row["requests"] += 1
+            row["failures"] += int(status >= 400)
+            row["elapsed"] += duration
+            row["recent"].appendleft(sample)
+
+    def attach(self, items):
+        with self.lock:
+            now = time.time_ns() // 1_000_000
+            for item in items:
+                key = item["path"], item["method"]
+                if key not in self.allowed:
+                    continue
+                row = self.rows.get(key)
+                item["usage"] = dict(since=self.since, asOf=now, requests=row["requests"] if row else 0,
+                                     failures=row["failures"] if row else 0,
+                                     meanMs=round(row["elapsed"] / row["requests"], 2) if row else None,
+                                     recent=list(row["recent"]) if row else [])
+
+
+def catalog(scope, name, version, routes, points=(), *, usage=None):
+    items = [describe(path, method, points, scope == "provider")
+             for path in sorted(routes) for method in routes[path]]
+    if usage:
+        usage.attach(items)
+    return dict(scope=scope, name=name, version=version, items=items)

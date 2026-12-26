@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-shape="square" data-accent="blue">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>太阳辐射预报验证</title>
+<div id="app"></div>
+<script type="module">
+import { createApp, h, ref } from 'vue'
+import '/src/theme.css'
+import '/src/style.css'
+import '/src/business-page.css'
+import SiteSolarForecast from '/src/SiteSolarForecast.vue'
+const initial = { id: 'solar-test', name: '测试光伏站', latitude: 31.22, longitude: 121.52, coordinateSystem: 'GCJ02' }
+const site = ref(initial)
+const open = ref(false)
+const query = new URLSearchParams(location.search)
+const plant = query.has('plant') ? { installedKwp: 100, ratedKw: 50, efficiency: .8 } : undefined
+if (query.get('theme') === 'light') document.documentElement.dataset.theme = 'light'
+window.solarFixture = { switchSite: () => { site.value = { ...initial, id: 'next-site' } }, open: () => { open.value = true } }
+createApp({ render: () => h('main', { class: 'business-page' }, [h(SiteSolarForecast, {
+  site: site.value, initiallyOpen: open.value, expanded: query.has('expanded'), plant,
+})]) }).mount('#app')
+</script>
+</html>

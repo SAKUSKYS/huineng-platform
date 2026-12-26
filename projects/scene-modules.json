@@ -1,0 +1,6 @@
+{
+  "distribution": ["overview","live","power-quality","station-monitoring","energy","load-analysis","daily","tariffs","reports","metering","editor","example"],
+  "solar": ["solar-monitoring","solar-analysis"],
+  "storage": ["storage","storage-analysis"],
+  "microgrid": ["microgrid","microgrid-analysis","carbon-analysis"]
+}

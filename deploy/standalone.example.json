@@ -1,0 +1,23 @@
+{
+  "deploymentMode": "standalone",
+  "services": [
+    {
+      "role": "customer",
+      "id": "field-room",
+      "name": "独立配电房示例站",
+      "tenantId": "FIELD-ROOM",
+      "tenantName": "独立配电房示例客户",
+      "projectId": "power-room",
+      "port": 19041,
+      "db": "data/instances/field-room/huineng.sqlite3"
+    },
+    {
+      "role": "gateway",
+      "id": "field-gateway",
+      "name": "独立配电房采集网关",
+      "customerId": "field-room",
+      "mode": "simulation",
+      "port": 19045
+    }
+  ]
+}

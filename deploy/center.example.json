@@ -1,0 +1,15 @@
+{
+  "deploymentMode": "center",
+  "monitorPort": 19033,
+  "monitorDb": "data/center/supervision.sqlite3",
+  "intervalSeconds": 5,
+  "timeoutSeconds": 2,
+  "services": [
+    {
+      "role": "provider",
+      "id": "provider",
+      "name": "服务方主平台",
+      "port": 19032
+    }
+  ]
+}

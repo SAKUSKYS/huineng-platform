@@ -1,0 +1,40 @@
+.energy-view :is(.business-warning, .business-success) { padding: 8px 12px; margin: 0 0 16px; border-radius: 8px; background: var(--energy-warning-soft); color: var(--energy-warning); }
+.energy-view .business-success { background: var(--energy-success-soft); color: var(--energy-success); }
+.daily-table-scroll, .tariff-table-scroll { width: 100%; overflow: auto; }
+.daily-table-scroll { max-height: max(250px, calc(100dvh - 230px)); }
+.daily-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.daily-table :is(th,td) { min-width: 63px; height: 36px; padding: 4px 8px; border-block-end: 1px solid var(--energy-rule); white-space: nowrap; }
+.daily-table th { font-weight: 600; }
+.daily-table thead th { position: sticky; top: 0; z-index: 1; height: 36px; color: var(--energy-soft); background: var(--energy-row); font-size: 12px; }
+.daily-table th:first-child { position: sticky; left: 0; z-index: 2; min-width: 104px; text-align: left; box-shadow: 1px 0 var(--energy-border); }
+.daily-table thead th:first-child { z-index: 3; }
+.daily-table th:first-child small { margin-left: 6px; color: var(--energy-soft); font-size: 11px; font-weight: 400; }
+.daily-table tbody th:first-child { background: var(--energy-panel); }
+.daily-table tbody tr.daily-incomer :is(td,th) { background: var(--energy-hover); }
+.daily-table .daily-total { color: var(--energy-text); font-weight: 650; }
+.daily-table td button { width: 100%; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--energy-text); text-align: right; font-size: 13px; }
+.daily-table td button:hover:not([aria-pressed="true"]) { background: var(--theme-surface-muted); }
+.daily-table td button[aria-pressed="true"] { border-color: var(--energy-accent-border); background: var(--energy-hover); color: var(--energy-accent); }
+.daily-table .daily-missing, .daily-table .daily-missing button { color: var(--energy-soft); }
+.daily-detail { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; min-height: 40px; padding: 8px 16px; background: var(--energy-row); color: var(--energy-text); }
+
+.tariff-editor, .tariff-details { margin-block: 0 var(--business-section-gap); }
+.tariff-details { margin-top: var(--business-section-gap); }
+.tariff-rates { display: flex; gap: 8px 16px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--energy-border); }
+.tariff-rates .energy-field input { width: 82px; }
+.tariff-edit-table { min-width: 335px; }
+.tariff-edit-table :is(select,input) { min-width: 60px; width: 74px; padding-block: 3px; min-height: 27px; }
+.tariff-text-button { border: 0; background: none; color: var(--energy-accent); padding: 2px; }
+.tariff-text-button:hover { text-decoration: underline; }
+.tariff-editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 48px; padding: 8px 16px; border-top: 1px solid var(--energy-border); }
+.tariff-editor-actions span { flex: 1; color: var(--energy-soft); font-size: 12px; }
+.energy-view .tariff-editor .business-warning { margin: 0 16px 8px; }
+.tariff-data-table { min-width: 520px; }
+.tariff-data-table :is(td,th):not(:first-child) { text-align: right; }
+.tariff-details .tariff-table-scroll { max-height: max(250px, calc(100dvh - 370px)); }
+.tariff-details thead th { position: sticky; top: 0; }
+@media (max-width: 570px) {
+  .daily-table th:first-child { min-width: 85px; }
+  .daily-table th:first-child small { display: block; margin: 1px 0 0; }
+  .energy-view .energy-period { white-space: normal; }
+}

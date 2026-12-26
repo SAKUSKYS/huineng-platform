@@ -1,0 +1,2070 @@
+"""Local HTTP service for the 汇能智能 demonstration station."""
+
+import argparse
+from contextlib import closing, contextmanager
+from hashlib import sha256
+from hmac import compare_digest
+from http.cookies import CookieError, SimpleCookie
+from ipaddress import ip_address
+import json
+import math
+import mimetypes
+from pathlib import Path
+import re
+import shutil
+from secrets import token_urlsafe
+import sqlite3
+import sys
+from threading import Lock, Thread
+import time
+from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.request import urlopen
+import webbrowser
+import service_health as health
+from project_runtime import ProjectRuntime, project_info
+from station_dispatch import StationDispatch
+from station_rules import RuleError, change_rule, read_rules
+from station_control import StationControl, ControlError, control_available
+from station_models import ModelError, model_available, station_models
+from gateway.local_controls import CONTROL_PATH as SIMULATOR_CONTROL_PATH
+from gateway.point_table import TABLE_PATH as SIMULATOR_TABLE_PATH
+from api_catalog import ApiUsage, CATALOG, catalog
+
+from amap_service import MapServiceError, PREFIX as AMAP_PREFIX, proxy as proxy_amap, read_configuration as read_amap
+from assets import AssetStore
+from gateway.client import GatewayClient, GatewayUnavailable
+from gateway.model import (DEVICE_NAMES as GATEWAY_DEVICE_NAMES, POINT_IDS as GATEWAY_POINT_IDS,
+                           LEGACY_DEVICE_NAMES as DEVICE_NAMES, LEGACY_POINT_IDS as POINT_IDS,
+                           MEASURES, legacy_sampled_values as sampled_values)
+from gateway.protocol import DEMO_HISTORY_PATH, SCENARIOS as ALL_SCENARIOS, SIGNATURE, decode, encode, now_ms, signature
+from gateway_receiver import BACKFILL_PATH, GatewayReceiver, PROBE_PATH, PUSH_PATH, ReceiverError, STALE_MS, format_snapshot
+from inspections import InspectionStore
+from customer_identity import CustomerIdentity
+from customer_accounts import (AccountError, COOKIE_PATTERN, CURRENT_SITE_ID, CustomerAccounts, LEGACY_SESSION_COOKIE,
+                               READ_PERMISSIONS, SESSION_COOKIE, SESSION_SECONDS)
+from monitoring import DailyReports, DEMAND_HISTORY_STEP, HISTORY_STEPS, HOUR, STATION, MonitoringStore, ReportError, ensure_alarm_schema
+from notification_preferences import NotificationPreferences, PreferenceError, expected_revision, station_settings
+from operations import OperationsError, OperationsStore
+from qweather import SiteForecasts
+from spare_parts import SpareStore
+
+
+ROOT = Path(__file__).resolve().parent
+HOST = "127.0.0.1"
+DEFAULT_PORT = 18731
+DEFAULT_DB = ROOT / "data" / "huineng.sqlite3"
+SERVICE_NAME = "huineng-v0.6"
+BODY_LIMIT = 2 * 1024 * 1024
+KINDS = {"breaker", "transformer", "bus", "load", "meter", "lamp", "text", "switch", "ct", "vt", "earth", "fuse"}
+PORTS = {"top", "right", "bottom", "left"}
+STATE_KINDS = {"breaker", "switch", "lamp"}
+SCENARIOS = {"normal", "overload", "offline"}
+LEGACY_SEED_HASH = "184c2faef83c5a4de0bfe5afaa9966de55a8b43d19a0f76d2a4a7d57218aa4b6"
+MANIFEST = "/api/management/v1/manifest"
+PROJECT_DIRECTORY = "/api/project-directory"
+ENTERPRISE_OPERATIONS = "/api/enterprise-operations"
+STATION_SUMMARY = "/internal/station-summary"
+ENTERPRISE_NOTIFICATIONS = "/api/enterprise-notifications"
+STATION_NOTIFICATIONS = "/api/station-notifications"
+REPORT_ARCHIVE = "/api/report-archive"
+PROJECT_RUNTIME = "/api/project-runtime"
+EDGE_COLLECTION = "/api/edge-collection"
+PROJECT_DIAGNOSTICS = {PROJECT_RUNTIME, CATALOG, EDGE_COLLECTION}
+POLICY_ROUTES = {ENTERPRISE_NOTIFICATIONS, STATION_NOTIFICATIONS}
+STATION_POLICY = "/internal/station-notifications"
+STATION_RULES = "/api/station-rules"
+STATION_CONTROL = "/api/station-control"
+POINT_TABLE = "/api/point-table"
+DEMO_TOOLS = (STATION_CONTROL, POINT_TABLE)
+RELEASE_FIELDS = {
+    "projectId": r"[a-z][a-z0-9-]{0,47}",
+    **{key: r"(?=.{1,32}$)[0-9]+\.[0-9]+\.[0-9]+" for key in ("release", "frontendVersion", "backendVersion")},
+    "schemaVersion": r"[1-9][0-9]{0,7}",
+    "digest": r"[0-9a-f]{64}",
+}
+API_METHODS = {
+    "/api/health": ("GET",),
+    "/api/service-health": ("GET",),
+    "/api/service-inventory": ("GET",),
+    MANIFEST: ("GET",),
+    "/api/draft": ("GET", "PUT"),
+    "/api/publish": ("POST",),
+    "/api/live": ("GET",),
+    "/api/example": ("GET",),
+    "/api/telemetry": ("GET",),
+    PROJECT_DIRECTORY: ("GET",),
+    ENTERPRISE_OPERATIONS: ("GET",),
+    **{path: ("GET", "PUT") for path in POLICY_ROUTES},
+    REPORT_ARCHIVE: ("GET", "PUT", "POST"),
+    PROJECT_RUNTIME: ("GET",),
+    EDGE_COLLECTION: ("GET", "POST"),
+    CATALOG: ("GET",),
+    "/api/history": ("GET",),
+    "/api/point-window": ("GET",),
+    "/api/energy-history": ("GET",),
+    STATION_RULES: ("GET", "POST"),
+    STATION_CONTROL: ("GET", "POST"),
+    POINT_TABLE: ("GET", "POST"),
+    "/api/alarms": ("GET",),
+    "/api/alarm": ("GET",),
+    "/api/alarms/acknowledge": ("POST",),
+    "/api/alarms/notes": ("POST",),
+    "/api/workorders": ("GET", "POST"),
+    "/api/workorders/assignment": ("POST",),
+    "/api/workorders/status": ("POST",),
+    "/api/workorders/notes": ("POST",),
+    "/api/inspections": ("GET", "POST"),
+    "/api/inspections/status": ("POST",),
+    "/api/inspections/execute": ("POST",),
+    "/api/inspection-records": ("GET",),
+    "/api/assets": ("GET", "POST", "PUT"),
+    "/api/asset-site-positions": ("PUT",),
+    "/api/spare-parts": ("GET", "POST", "PUT"),
+    "/api/spare-movements": ("POST",),
+    "/api/map-config": ("GET",),
+    "/api/site-weather": ("GET",),
+    "/api/site-solar": ("GET",),
+    "/api/scenario": ("POST",),
+    "/api/notifications/preferences": ("GET", "PUT"),
+    "/api/session": ("GET",),
+    "/api/session/setup": ("POST",),
+    "/api/session/login": ("POST",),
+    "/api/session/exchange": ("POST",),
+    "/api/session/logout": ("POST",),
+    "/api/session/password": ("POST",),
+    "/api/accounts": ("GET", "POST", "PUT"),
+    "/api/accounts/reset-password": ("POST",),
+    "/api/permission-groups": ("GET", "POST", "PUT", "DELETE"),
+    "/api/organization": ("GET",),
+    "/api/departments": ("POST", "PUT", "DELETE"),
+    "/api/positions": ("POST", "PUT", "DELETE"),
+    "/api/audit": ("GET",),
+}
+EDITOR_ROUTES = {"/api/draft", "/api/publish", "/api/scenario"}
+OPERATOR_ROUTES = {
+    "/api/alarms/acknowledge", "/api/alarms/notes", "/api/workorders",
+    "/api/workorders/assignment", "/api/workorders/status", "/api/workorders/notes",
+    "/api/inspections", "/api/inspections/status", "/api/inspections/execute",
+}
+ADMIN_ROUTES = {"/api/accounts", "/api/accounts/reset-password", "/api/permission-groups",
+                "/api/organization", "/api/departments", "/api/positions", "/api/audit"}
+ASSET_ROUTES = {"/api/assets", "/api/asset-site-positions"}
+SPARE_ROUTES = {"/api/spare-parts", "/api/spare-movements"}
+BUSINESS_PERMISSIONS = {
+    ("/api/live", "GET"): {"drawings.view"},
+    ("/api/example", "GET"): {"drawings.view"},
+    ("/api/telemetry", "GET"): READ_PERMISSIONS,
+    (PROJECT_DIRECTORY, "GET"): READ_PERMISSIONS,
+    (ENTERPRISE_OPERATIONS, "GET"): {"monitor.view", "analysis.view", "alarms.view"},
+    **{(path, method): {"alarms.view", "notifications.manage"}
+       for path in POLICY_ROUTES for method in API_METHODS[path]},
+    **{(REPORT_ARCHIVE, method): {"analysis.view"} for method in API_METHODS[REPORT_ARCHIVE]},
+    ("/api/point-window", "GET"): {"analysis.view", "monitor.view", "devices.view"},
+    ("/api/history", "GET"): {"analysis.view", "monitor.view", "devices.view"},
+    ("/api/energy-history", "GET"): {"analysis.view", "monitor.view", "devices.view"},
+    (STATION_RULES, "GET"): {"alarms.view"},
+    (STATION_RULES, "POST"): {"alarms.configure"},
+    (STATION_CONTROL, "GET"): {"devices.view"},
+    (STATION_CONTROL, "POST"): {"devices.control", "devices.view"},
+    (POINT_TABLE, "GET"): {"devices.view"},
+    (POINT_TABLE, "POST"): {"devices.view"},
+    ("/api/alarms", "GET"): {"alarms.view"},
+    ("/api/alarm", "GET"): {"alarms.view"},
+    ("/api/alarms/acknowledge", "POST"): {"alarms.manage"},
+    ("/api/alarms/notes", "POST"): {"alarms.manage"},
+    ("/api/workorders", "GET"): {"workorders.view"},
+    ("/api/workorders", "POST"): {"workorders.manage"},
+    ("/api/workorders/assignment", "POST"): {"workorders.manage"},
+    ("/api/workorders/status", "POST"): {"workorders.manage"},
+    ("/api/workorders/notes", "POST"): {"workorders.manage"},
+    ("/api/inspections", "GET"): {"inspections.view"},
+    ("/api/inspections", "POST"): {"inspections.manage"},
+    ("/api/inspections/status", "POST"): {"inspections.manage"},
+    ("/api/inspections/execute", "POST"): {"inspections.manage"},
+    ("/api/inspection-records", "GET"): {"inspections.view"},
+    ("/api/assets", "GET"): {"devices.view"},
+    ("/api/assets", "POST"): {"devices.view"},
+    ("/api/assets", "PUT"): {"devices.view"},
+    ("/api/asset-site-positions", "PUT"): {"devices.view"},
+    ("/api/spare-parts", "GET"): {"devices.view"},
+    ("/api/spare-parts", "POST"): {"devices.view"},
+    ("/api/spare-parts", "PUT"): {"devices.view"},
+    ("/api/spare-movements", "POST"): {"devices.view"},
+    ("/api/draft", "GET"): {"drawings.edit", "drawings.publish"},
+    ("/api/draft", "PUT"): {"drawings.edit"},
+    ("/api/publish", "POST"): {"drawings.publish"},
+    ("/api/scenario", "POST"): {"drawings.edit"},
+    ("/api/notifications/preferences", "GET"): {"notifications.manage"},
+    ("/api/notifications/preferences", "PUT"): {"notifications.manage"},
+}
+SITE_DATA_ROUTES = {path for path, _ in BUSINESS_PERMISSIONS if path != "/api/notifications/preferences"}
+# The single-site workbenches share the customer services. Access still goes
+# through the normal per-account authorization, site scope and CSRF checks.
+STATION_MODULES = {
+    REPORT_ARCHIVE: "reports",
+    **{path: "accounts" for path in ADMIN_ROUTES},
+    "/api/audit": "audit-records",
+    **{path: "editor" for path in EDITOR_ROUTES},
+    **{path: "spare-parts" for path in SPARE_ROUTES},
+    **{path: "asset-management" for path in ASSET_ROUTES},
+    **{path: "alarms" for path in API_METHODS if path.startswith("/api/alarm")},
+    **{path: "workorders" for path in API_METHODS if path.startswith("/api/workorders")},
+    **{path: "inspections" for path in API_METHODS if path.startswith("/api/inspections")},
+    "/api/inspection-records": "inspection-records",
+    "/api/live": "live", "/api/example": "example", "/api/history": "history", "/api/point-window": "history",
+}
+RENEWABLE_DEVICES = {"solar": "pv1", "storage": "ess1"}
+ENERGY_POINTS = {"solarKw": "pv1.p", "batteryKw": "ess1.p", "soc": "ess1.soc"}
+DEMO_PREFERENCES_COOKIE = "huineng_demo_preferences_api"
+LEGACY_PREFERENCES_COOKIE = "huineng_demo_preferences"
+DEMO_PREFERENCES_SECONDS = 30 * 86_400
+
+
+class RequestError(Exception):
+    def __init__(self, status, message, code=None):
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+
+def encode_json(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def is_legacy_seed(encoded):
+    try:
+        doc = json.loads(encoded)
+        canonical = json.dumps(doc, ensure_ascii=False, separators=(",", ":"), sort_keys=True, allow_nan=False)
+        return sha256(canonical.encode("utf-8")).hexdigest() == LEGACY_SEED_HASH
+    except (TypeError, ValueError, RecursionError):
+        return False
+
+
+def finite_number(value):
+    return type(value) in (int, float) and -math.inf < value < math.inf
+
+
+def nonempty_text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def validate_doc(doc, *, publishing=False, point_ids=POINT_IDS):
+    if not isinstance(doc, dict) or not nonempty_text(doc.get("name")):
+        raise RequestError(400, "画面必须包含名称。")
+    items = doc.get("items")
+    wires = doc.get("wires")
+    if not isinstance(items, list) or not isinstance(wires, list):
+        raise RequestError(400, "画面必须包含图元和连线列表。")
+
+    item_ids = set()
+    for item in items:
+        if not isinstance(item, dict) or not nonempty_text(item.get("id")):
+            raise RequestError(400, "图元缺少有效编号。")
+        item_id = item["id"]
+        kind = item.get("kind")
+        if item_id in item_ids:
+            raise RequestError(400, "图元和连线的编号不能重复。")
+        item_ids.add(item_id)
+        if not isinstance(kind, str) or kind not in KINDS:
+            raise RequestError(400, "画面包含不支持的图元类型。")
+        if not isinstance(item.get("label"), str):
+            raise RequestError(400, "图元名称必须是文字。")
+        if not all(finite_number(item.get(key)) for key in ("x", "y", "w", "h")):
+            raise RequestError(400, "图元的位置和尺寸必须是有限数值。")
+        if item["w"] <= 0 or item["h"] <= 0:
+            raise RequestError(400, "图元尺寸必须大于零。")
+        if "pointId" in item and not isinstance(item["pointId"], str):
+            raise RequestError(400, "测点编号必须是文字。")
+        if publishing:
+            validate_binding(item, point_ids)
+
+    used_ids = item_ids.copy()
+    for wire in wires:
+        if not isinstance(wire, dict) or not nonempty_text(wire.get("id")):
+            raise RequestError(400, "连线缺少有效编号。")
+        if wire["id"] in used_ids:
+            raise RequestError(400, "图元和连线的编号不能重复。")
+        used_ids.add(wire["id"])
+        for key in ("from", "to"):
+            endpoint = wire.get(key)
+            if not isinstance(endpoint, dict):
+                raise RequestError(400, "连线缺少有效端点。")
+            endpoint_id, port = endpoint.get("id"), endpoint.get("port")
+            if not isinstance(endpoint_id, str) or endpoint_id not in item_ids:
+                raise RequestError(400, "连线引用了不存在的图元。")
+            if not isinstance(port, str) or port not in PORTS:
+                raise RequestError(400, "连线引用了无效端口。")
+
+
+def validate_binding(item, point_ids=POINT_IDS):
+    kind = item["kind"]
+    point_id = item.get("pointId")
+    label = item["label"].strip() or item["id"]
+    if not point_id:
+        if kind == "meter" or kind in STATE_KINDS:
+            raise RequestError(400, f"「{label}」需要绑定测点。")
+        return
+    if point_id not in point_ids:
+        raise RequestError(400, f"「{label}」绑定的测点 {point_id} 已失效。")
+    is_state = point_id.endswith(".s")
+    if (kind == "meter" and is_state) or (kind in STATE_KINDS and not is_state):
+        raise RequestError(400, f"「{label}」绑定的测点类型不匹配。")
+    if kind != "meter" and kind not in STATE_KINDS:
+        raise RequestError(400, f"「{label}」不支持绑定测点。")
+
+
+class DocumentStore:
+    def __init__(self, path, seed_path, *, point_ids=POINT_IDS):
+        self.path = Path(path).resolve()
+        self.point_ids = frozenset(point_ids)
+        seed_path = Path(seed_path).resolve()
+        self.example = json.loads(seed_path.read_text(encoding="utf-8"))
+        validate_doc(self.example, publishing=True, point_ids=self.point_ids)
+        encoded = encode_json(self.example)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.write() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS draft (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    revision INTEGER NOT NULL,
+                    doc TEXT NOT NULL
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS published (
+                    version INTEGER PRIMARY KEY,
+                    revision INTEGER NOT NULL,
+                    doc TEXT NOT NULL
+                )
+            """)
+            draft = db.execute("SELECT revision, doc FROM draft WHERE id = 1").fetchone()
+            if draft is None:
+                db.execute("INSERT INTO draft VALUES (1, 1, ?)", (encoded,))
+                db.execute("INSERT INTO published VALUES (1, 1, ?)", (encoded,))
+            elif seed_path == ROOT / "seed.json" and draft[0] == 1 and is_legacy_seed(draft[1]):
+                published = db.execute("SELECT version, revision, doc FROM published ORDER BY version DESC LIMIT 1").fetchone()
+                if published and published[:2] == (1, 1) and is_legacy_seed(published[2]):
+                    db.execute("UPDATE draft SET doc = ? WHERE id = 1", (encoded,))
+                    db.execute("UPDATE published SET doc = ? WHERE version = 1", (encoded,))
+
+    @contextmanager
+    def write(self):
+        with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
+            db.execute("PRAGMA foreign_keys = ON")
+            db.execute("BEGIN IMMEDIATE")
+            yield db
+
+    @staticmethod
+    def read_state(db):
+        revision, doc, version, published_revision = db.execute("""
+            SELECT draft.revision, draft.doc, published.version, published.revision
+              FROM draft CROSS JOIN published
+             ORDER BY published.version DESC
+             LIMIT 1
+        """).fetchone()
+        return {
+            "revision": revision,
+            "doc": json.loads(doc),
+            "version": version,
+            "publishedRevision": published_revision,
+        }
+
+    @staticmethod
+    def check_revision(db, revision):
+        current_revision, doc = db.execute("SELECT revision, doc FROM draft").fetchone()
+        if revision != current_revision:
+            raise RequestError(409, "草稿已更新，请重新加载后再试。")
+        return doc
+
+    def draft(self):
+        with closing(sqlite3.connect(self.path, timeout=5)) as db:
+            return self.read_state(db)
+
+    def save(self, revision, doc):
+        validate_doc(doc)
+        try:
+            encoded = encode_json(doc)
+        except (ValueError, RecursionError):
+            raise RequestError(400, "画面包含无法保存的数据。") from None
+        with self.write() as db:
+            self.check_revision(db, revision)
+            db.execute("UPDATE draft SET revision = revision + 1, doc = ?", (encoded,))
+            return self.read_state(db)
+
+    def publish(self, revision):
+        with self.write() as db:
+            encoded = self.check_revision(db, revision)
+            validate_doc(json.loads(encoded), publishing=True, point_ids=self.point_ids)
+            db.execute(
+                "INSERT INTO published SELECT MAX(version) + 1, ?, ? FROM published",
+                (revision, encoded),
+            )
+            return self.read_state(db)
+
+    def live(self):
+        with closing(sqlite3.connect(self.path, timeout=5)) as db:
+            version, doc = db.execute(
+                "SELECT version, doc FROM published ORDER BY version DESC LIMIT 1"
+            ).fetchone()
+        return {"version": version, "doc": json.loads(doc)}
+
+
+class UnboundStation:
+    """A deployed project can serve its UI before a gateway has been assigned."""
+    gateway = None
+    ingest = False
+
+    def read_at(self, timestamp, state):
+        return format_snapshot(timestamp, "offline", {}, 0, point_ids=POINT_IDS)
+
+    def snapshot(self, scenario=None):
+        if scenario is not None:
+            raise RequestError(409, "请先绑定采集网关。")
+        return self.read_at(now_ms(), None)
+
+
+class Simulator:
+    def __init__(self, monitoring, gateway=None):
+        self.monitoring = monitoring
+        self.gateway = gateway
+        self.ingest = gateway is not None and gateway.mode == "ingest"
+        self.scenario_lock = Lock()
+
+    def snapshot(self, scenario=None):
+        if scenario is not None:
+            if self.ingest:
+                raise RequestError(409, "设备上报模式不支持仿真场景。")
+            # Do not modify the simulation timeline or alarms on a failed gateway
+            # read. Only writers serialize. No database lock is held across HTTP.
+            with self.scenario_lock:
+                now = now_ms()
+                state = self.monitoring.state()
+                if not state or self.gateway and (type(state[0]) is not int or not 0 < state[0] <= now
+                                                 or state[1] not in ALL_SCENARIOS):
+                    raise RequestError(503, "仿真场景时间异常。")
+                proposed = state if state[1] == scenario else (now, scenario)
+                try:
+                    result = self.read_at(now, proposed)
+                except GatewayUnavailable:
+                    raise RequestError(503, "采集网关不可用，未更改仿真场景。") from None
+                self.monitoring.change(now, scenario)
+                return result
+
+        state = None if self.ingest else self.monitoring.state()
+        now = now_ms()
+        try:
+            return self.read_at(now, state)
+        except GatewayUnavailable:
+            # A stopped or misconfigured gateway must never fall back to local
+            # simulation. Zero denotes no known sample time, not a fresh value.
+            return self.format_snapshot(now, "offline", {}, 0)
+
+    def read_at(self, timestamp, state):
+        if self.ingest:
+            samples = self.gateway.read(timestamp, None)
+            scenario = "normal" if any(v is not None for _, v in samples.values()) else "offline"
+            return self.format_snapshot(now_ms(), scenario, samples, 0)
+        since, current = state
+        if self.gateway and (type(since) is not int or not 0 < since <= timestamp or current not in ALL_SCENARIOS):
+            raise GatewayUnavailable
+        timestamp = max(timestamp, since)
+        sample_time = (since if current == "offline" else timestamp) // 1000 * 1000
+        if self.gateway:
+            samples = self.gateway.read(timestamp, current)
+        else:
+            values = {} if current == "offline" else sampled_values(sample_time, current)
+            samples = {key: (sample_time, value) for key, value in values.items()}
+        return self.format_snapshot(timestamp, current, samples, sample_time)
+
+    def format_snapshot(self, timestamp, scenario, samples, missing_time):
+        return format_snapshot(timestamp, scenario, samples, missing_time, self.gateway.mode if self.gateway else None,
+                               point_ids=GATEWAY_POINT_IDS if self.gateway else POINT_IDS)
+
+
+def demo_inventory(points, point_ids=POINT_IDS):
+    """Export only the simulator's catalog, never customer asset or document fields."""
+    if not 0 < len(points) == len(point_ids) <= 1024:
+        raise ValueError
+    devices = {}
+    for point_id, point in zip(point_ids, points):
+        if point["id"] != point_id or len(point_id) > 64 or not re.fullmatch(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", point_id):
+            raise ValueError
+        code, measure = point_id.split(".")
+        name, unit = MEASURES[measure]
+        device = devices.setdefault(code, {"id": code, "name": GATEWAY_DEVICE_NAMES[code], "online": False, "points": []})
+        if len(devices) > 128 or not all(nonempty_text(s) for s in (STATION, device["name"], name)):
+            raise ValueError
+        if any(not isinstance(s, str) or len(s) > 80 or not s.isprintable() for s in (STATION, device["name"], name, unit)):
+            raise ValueError
+        # An over-limit current is still a valid reading. A stale reading is not.
+        quality = "bad" if point["quality"] == "stale" else "unknown"
+        value = None
+        if point["quality"] in ("good", "alarm") and finite_number(point["value"]):
+            quality, value = "good", point["value"]
+            device["online"] = True
+        device["points"].append({
+            "id": point_id, "name": name, "unit": unit, "value": value, "quality": quality,
+            "sampledAt": health.utc(point["time"] / 1000) if point["time"] else None,
+        })
+    # Matches the live demo station in src/siteInventory.ts.
+    return [{"id": "LOCAL-PARK-01", "name": STATION, "devices": list(devices.values())}]
+
+
+class Handler(health.LocalHandler):
+    server_version = "Huineng/0.6"
+
+    def do_GET(self):
+        self.dispatch()
+
+    def do_HEAD(self):
+        self.dispatch()
+
+    def do_PUT(self):
+        self.dispatch()
+
+    def do_POST(self):
+        self.dispatch()
+
+    def do_PATCH(self):
+        self.dispatch()
+
+    def do_DELETE(self):
+        self.dispatch()
+
+    def do_OPTIONS(self):
+        self.dispatch()
+
+    def log_request(self, code="-", size="-"):
+        if isinstance(code, int) and code >= 400:
+            path = self.path.partition("?")[0]
+            if unquote(path).startswith(AMAP_PREFIX):
+                path = AMAP_PREFIX
+            self.log_message('"%s %s %s" %s %s', self.command, path, self.request_version, code, size)
+
+    def send_response(self, code, message=None):
+        if getattr(self, "_api_path", None):
+            self.server.api_usage.response(self._api_path, self.command, code, self._api_start)
+        super().send_response(code, message)
+
+    def dispatch(self):
+        self._api_start = time.perf_counter()
+        self._api_path = None
+        try:
+            url = urlsplit(self.path)
+            path = unquote(url.path)
+            self._api_path = path
+            if path in (STATION_SUMMARY, STATION_POLICY):
+                key = self.server.summary_key if path == STATION_SUMMARY else self.server.notification_key
+                if not key or self.path != path:
+                    raise RequestError(404, "接口不存在。")
+                if self.command != "POST":
+                    self.send_json({"error": "仅接受内部摘要请求。"}, 405, allow=("POST",))
+                    return
+                raw = GatewayReceiver.signed_request(self, key)
+                start = time.perf_counter()
+                result = self.server.station_request(path, decode(raw))
+                if path == STATION_SUMMARY and result.get("status") == "online":
+                    self.server.project_runtime.note_link("enterprise", start, True, reason="已响应企业汇总查询")
+                body = encode(result)
+                self.send_json_bytes(body, 200, signed=signature(key, raw, body))
+            elif path in (PUSH_PATH, BACKFILL_PATH, PROBE_PATH):
+                receiver = self.server.receiver
+                if not receiver or self.path != path:
+                    raise RequestError(404, "接口不存在。")
+                if self.command != "POST":
+                    self.send_json({"error": "仅接受采集程序推送。"}, 405, allow=("POST",))
+                    return
+                process = {PUSH_PATH: receiver.receive, BACKFILL_PATH: receiver.receive_backfill, PROBE_PATH: receiver.probe}
+                body, signed = process[path](self)
+                self.send_json_bytes(body, 200, signed=signed)
+            elif self.server.project_inventory and path.startswith("/api/") and not self.server.project_readable(path, self.command):
+                raise RequestError(404, "此项目未开放该接口。")
+            elif path.startswith(AMAP_PREFIX + "/") or path == AMAP_PREFIX:
+                self.serve_map_proxy(path, url.query)
+            elif path == "/api" or path.startswith("/api/"):
+                self.serve_api(path, url.query)
+            elif path == "/accounts.html" and self.command in {"GET", "HEAD"} and self.server.station_project:
+                self.redirect_station_account(url.query)
+            elif self.command in {"GET", "HEAD"}:
+                self.serve_static("/sso.html" if path == "/sso" else path)
+            else:
+                self.send_json({"error": "此资源仅供读取。"}, 405, allow=("GET", "HEAD"))
+        except (RequestError, ReceiverError, OperationsError, AccountError, PreferenceError, MapServiceError, ReportError, RuleError) as error:
+            value = {"error": str(error)}
+            if isinstance(error, RequestError) and error.code:
+                value["code"] = error.code
+            self.send_json(value, error.status)
+        except ConnectionError:
+            pass
+        except (OSError, sqlite3.Error) as error:
+            self.log_error("Service error: %s", error)
+            self.send_json({"error": "本地服务暂时无法处理此请求，请重试。"}, 500)
+        except ValueError:
+            self.send_json({"error": "请求路径无效。"}, 400)
+
+    def send_json(self, value, status=200, *, allow=(), cookies=()):
+        body = encode_json(value).encode("utf-8")
+        self.send_json_bytes(body, status, allow=allow, cookies=cookies)
+
+    def send_json_bytes(self, body, status, *, allow=(), cookies=(), signed=None):
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Huineng-Service", SERVICE_NAME)
+        self.send_header("X-Huineng-Instance", self.server.instance_id)
+        if status == 200 and self.path.partition("?")[0] in ("/api/telemetry", "/api/scenario"):
+            self.send_header("X-Huineng-Server-Time", str(now_ms()))
+        if signed is not None:
+            self.send_header(SIGNATURE, signed)
+        if allow:
+            self.send_header("Allow", ", ".join(allow))
+        for cookie in cookies:
+            self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def read_json(self):
+        length = self.headers.get("Content-Length", "")
+        if not length.isascii() or not length.isdigit() or len(length) > 10:
+            raise RequestError(400, "请求缺少有效的内容长度。")
+        length = int(length)
+        if length > BODY_LIMIT:
+            raise RequestError(413, "请求中的画面过大。")
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            # Ensure values can be round-tripped to UTF-8 JSON for any client.
+            encode_json(body).encode("utf-8")
+        except (UnicodeError, ValueError, RecursionError):
+            raise RequestError(400, "请求内容必须是有效的 JSON 对象。") from None
+        if not isinstance(body, dict):
+            raise RequestError(400, "请求内容必须是有效的 JSON 对象。")
+        return body
+
+    def serve_api(self, path, query):
+        allowed = API_METHODS.get(path)
+        if allowed is None:
+            raise RequestError(404, "接口不存在。")
+        if self.command not in allowed:
+            self.send_json({"error": "此接口不支持该请求方法。"}, 405, allow=allowed)
+            return
+        if path in ("/api/service-health", "/api/service-inventory", MANIFEST):
+            if not health.local_request(self):
+                raise RequestError(403, "仅限本机同源访问。")
+            if path == "/api/service-health":
+                self.send_json(self.server.service_health())
+            else:
+                if (self.path != path or "Transfer-Encoding" in self.headers
+                        or self.headers.get_all("Content-Length", []) not in ([], ["0"])):
+                    raise RequestError(400, "此接口不接受参数或请求体。")
+                self.send_json(self.server.management_manifest() if path == MANIFEST else self.server.service_inventory())
+            return
+        if path.startswith("/api/session"):
+            self.serve_session(path)
+            return
+        if path == "/api/map-config":
+            origin, _ = self.authorize_site_provider()
+            config = read_amap(self.server.map_configuration)
+            self.send_json({"key": config.key if config else "", "serviceHost": origin + AMAP_PREFIX if config else ""})
+            return
+        if path in ("/api/site-weather", "/api/site-solar"):
+            self.serve_site_forecast(path, query)
+            return
+        if (path == ENTERPRISE_OPERATIONS or path in POLICY_ROUTES) and not health.local_request(self):
+            raise RequestError(403, "仅限本机同源访问。")
+        if path in DEMO_TOOLS:
+            if not self.server.demo_tool_available(path):
+                raise RequestError(404, "当前项目未开放此仿真功能。")
+            if not health.local_request(self):
+                raise RequestError(403, "仅限本机同源访问。")
+        if path == STATION_RULES and not self.server.rules_available():
+            raise RequestError(404, "当前项目未开放站端值守。")
+        if path == REPORT_ARCHIVE and not self.server.report_available():
+            raise RequestError(404, "当前项目未开放运行日报。")
+        if path in PROJECT_DIAGNOSTICS:
+            update = path == EDGE_COLLECTION and self.command == "POST"
+            self.require_same_origin(mandatory=update)
+            lengths = self.headers.get_all("Content-Length", [])
+            if (self.path != path or "Transfer-Encoding" in self.headers
+                    or len(self.headers.get_all("Origin", [])) > 1
+                    or (not update and lengths not in ([], ["0"]))):
+                raise RequestError(400, "此接口不接受附加参数或请求体。")
+            if update and (not health.local_request(self) or len(lengths) != 1
+                    or not lengths[0].isascii() or not lengths[0].isdigit() or len(lengths[0]) > 3
+                    or not 0 < int(lengths[0]) <= 256 or len(self.headers.get_all("Content-Type", [])) != 1
+                    or self.headers.get_content_type() != "application/json"):
+                raise RequestError(400, "模拟断网仅接受本机 JSON 请求。")
+        account = self.authorize_business(path) if path != "/api/health" else None
+        if path in PROJECT_DIAGNOSTICS:
+            self.authorize_site_data(query, account)
+            if path == EDGE_COLLECTION:
+                action = "status"
+                if self.command == "POST":
+                    body = self.read_json()
+                    if set(body) != {"action"} or body["action"] not in ("pause", "resume"):
+                        raise RequestError(400, "请选择暂停或恢复网关上报。")
+                    action = body["action"]
+                self.send_json(self.server.edge_collection(action, local=health.local_request(self)))
+            else:
+                self.send_json(self.server.api_catalog() if path == CATALOG else self.server.project_runtime.snapshot())
+            return
+        if path in ADMIN_ROUTES:
+            self.serve_account_management(path, query, account)
+            return
+        if path in SITE_DATA_ROUTES:
+            self.authorize_site_data(query, account)
+        if path in DEMO_TOOLS:
+            self.serve_demo_tool(path, account)
+            return
+        if path == STATION_RULES:
+            self.serve_station_rules(account)
+            return
+        if path == REPORT_ARCHIVE:
+            self.serve_reports(query, account)
+            return
+        if path in POLICY_ROUTES:
+            self.serve_notification_policy(path, account)
+            return
+        if path in ASSET_ROUTES:
+            self.serve_assets(path, account)
+            return
+        if path in SPARE_ROUTES:
+            self.serve_spares(path, account)
+            return
+        if path == "/api/notifications/preferences":
+            self.serve_notification_preferences(account)
+            return
+
+        store = self.server.store
+        telemetry = self.server.telemetry
+        operations = self.server.operations
+        if isinstance(telemetry, UnboundStation) and (path in ("/api/history", "/api/energy-history") or path.startswith("/api/alarm")):
+            raise RequestError(409, "尚未绑定网关，无采集记录。")
+        if not self.server.receiver and telemetry.ingest and (path == "/api/history" or path.startswith("/api/alarm")):
+            raise RequestError(409, "设备上报模式仅提供实时读数，未启用历史和告警记录。")
+        if path == "/api/health":
+            result = {"ok": True}
+        elif path == "/api/live":
+            result = store.live()
+        elif path == "/api/example":
+            result = store.example
+        elif path == "/api/telemetry":
+            result = self.server.visible_snapshot(telemetry.snapshot())
+        elif path in (PROJECT_DIRECTORY, ENTERPRISE_OPERATIONS):
+            if self.path != path or "Transfer-Encoding" in self.headers or self.headers.get_all("Content-Length", []) not in ([], ["0"]):
+                raise RequestError(400, "此接口不接受参数或请求体。")
+            if path == ENTERPRISE_OPERATIONS:
+                read = self.server.enterprise_operations
+                start = time.perf_counter()
+                try:
+                    result = read() if read else {"timestamp": now_ms(), "sites": []}
+                except Exception:
+                    self.server.project_runtime.note_link("enterprise", start, False, reason="子站汇总请求失败")
+                    raise
+                if read:
+                    sites = result.get("sites", [])
+                    online = sum(row.get("status") == "online" for row in sites)
+                    self.server.project_runtime.note_link(
+                        "enterprise", start, bool(sites) and online == len(sites), total=len(sites),
+                        online=online, protected=sum(row.get("status") == "protected" for row in sites),
+                        reason=f"子站响应 {online}/{len(sites)}",
+                        sites=[dict(name=row.get("name") or "子站", status=row.get("status", "unknown"),
+                                    port=row.get("port"), updatedAt=row.get("updatedAt"),
+                                    reason={"online": "已收到本站摘要", "protected": "授权限制",
+                                            "offline": "子站无有效响应"}.get(row.get("status"), "无可用数据"))
+                               for row in sites])
+            else:
+                directory = self.server.project_directory
+                result = directory() if directory else {"sites": []}
+        elif path == "/api/energy-history":
+            if not self.server.receiver:
+                raise RequestError(409, "网关推送未启用，暂无微网历史记录。")
+            hours = parse_qs(query, keep_blank_values=True).get("hours", ["24"])
+            if hours not in (["24"], ["168"]):
+                raise RequestError(400, "微网历史范围必须为 24 或 168 小时。")
+            result = self.server.monitoring.energy_history_result(int(hours[0]), now_ms())
+            if self.server.profile in RENEWABLE_DEVICES:
+                result["source"] = self.server.monitoring.mode
+        elif path == "/api/point-window":
+            if self.path != path or "Transfer-Encoding" in self.headers or self.headers.get_all("Content-Length", []) not in ([], ["0"]):
+                raise RequestError(400, "此接口不接受参数或请求体。")
+            end = now_ms()
+            result = (self.server.monitoring.point_window(end, self.server.includes_point) if self.server.receiver
+                      else dict(start=end - 300_000, end=end, stepMs=10_000, points={}))
+        elif path == "/api/history":
+            params = parse_qs(query)
+            point_values = params.get("point", [])
+            hour_values = params.get("hours", ["24"])
+            resolutions = params.get("resolution")
+            if (len(point_values) != 1 or point_values[0] not in self.server.point_ids
+                    or not self.server.includes_point(point_values[0])):
+                raise RequestError(400, "请选择一个有效的测点。")
+            if not self.server.receiver and point_values[0] not in POINT_IDS:
+                raise RequestError(409, "该测点仅在启用网关推送后记录历史。")
+            if len(hour_values) != 1 or hour_values[0] not in {str(hours) for hours in HISTORY_STEPS}:
+                raise RequestError(400, "历史范围必须为 1、6、24 或 168 小时。")
+            if resolutions is not None and resolutions != ["5m"]:
+                raise RequestError(400, "历史采样分辨率无效。")
+            hours = int(hour_values[0])
+            optional = parse_qs(query, keep_blank_values=True)
+            recent = optional.get("recent")
+            if recent is not None and (recent != ["1"] or hours != 1):
+                raise RequestError(400, "逐帧数据仅支持 1 小时查询中的最近 5 分钟。")
+            now = time.time_ns() // 1_000_000
+            end = now
+            end_values = optional.get("end")
+            if end_values is not None:
+                raw_end = end_values[0] if len(end_values) == 1 else ""
+                if not raw_end.isascii() or not raw_end.isdecimal() or len(raw_end) > 16:
+                    raise RequestError(400, "历史结束时间须为毫秒时间戳。")
+                end = int(raw_end)
+                if end > now or end - hours * HOUR < now - max(HISTORY_STEPS) * HOUR:
+                    raise RequestError(400, "完整历史区间须在最近 168 小时内。")
+            point = point_values[0]
+            unit = MEASURES[point.split(".")[1]][1]
+            resolution = DEMAND_HISTORY_STEP if resolutions else None
+            if recent and self.server.receiver:
+                result = self.server.monitoring.history(point, unit, hours, end, resolution=resolution,
+                                                        include_recent=True)
+            else:
+                result = self.server.monitoring.history(point, unit, hours, end, resolution=resolution)
+        elif path == "/api/alarms":
+            result = operations.summaries(self.server.monitoring.alarms(time.time_ns() // 1_000_000))
+            if spec := self.server.project_inventory:
+                result["events"] = [event if event.get("pointId") else dict(event, device=spec["name"])
+                                    for event in result["events"]
+                                    if not event.get("pointId") or self.server.includes_point(event["pointId"])]
+        elif path == "/api/alarm":
+            result = operations.alarm(self.query_identifier(query, required=True))
+        elif path.startswith("/api/inspection"):
+            self.serve_inspections(path, query)
+            return
+        elif path in OPERATOR_ROUTES:
+            self.serve_operations(operations, path, query)
+            return
+        elif path == "/api/scenario":
+            if self.server.receiver and not health.local_request(self):
+                raise RequestError(403, "仅限本机同源访问。")
+            scenario = self.read_json().get("scenario")
+            if not isinstance(scenario, str) or scenario not in SCENARIOS:
+                raise RequestError(400, "未知的仿真场景。")
+            result = self.server.visible_snapshot(telemetry.snapshot(scenario))
+        elif self.command == "GET":
+            result = store.draft()
+        else:
+            body = self.read_json()
+            revision = body.get("revision")
+            if type(revision) is not int or revision < 1:
+                raise RequestError(400, "缺少有效的草稿修订号。")
+            if path == "/api/publish":
+                result = store.publish(revision)
+            else:
+                result = store.save(revision, body.get("doc"))
+        self.send_json(result)
+
+    def request_cookies(self):
+        cookies = SimpleCookie()
+        try:
+            cookies.load(self.headers.get("Cookie", ""))
+        except CookieError:
+            return SimpleCookie()
+        return cookies
+
+    def cookie_name(self, key):
+        # Cookies are shared across ports. Only the original station owns the legacy names.
+        return self.server.cookie_prefix + key
+
+    def cookie_token(self, name, legacy=None):
+        cookies = self.request_cookies()
+        names = (name, legacy) if legacy and not self.server.cookie_prefix else (name,)
+        for key in names:
+            value = cookies.get(self.cookie_name(key))
+            if value and COOKIE_PATTERN.fullmatch(value.value):
+                return value.value
+        return None
+
+    def session_cookie(self, key, token, seconds, *, path="/api"):
+        secure = "; Secure" if self.headers.get("Origin", "").startswith("https://") else ""
+        return f"{self.cookie_name(key)}={token}; Path={path}; HttpOnly; SameSite=Strict; Max-Age={seconds}{secure}"
+
+    def migrate_cookie(self, key, legacy, token, seconds):
+        if self.server.cookie_prefix or legacy not in self.request_cookies():
+            return []
+        cookies = []
+        if token and not self.cookie_token(key):
+            cookies.append(self.session_cookie(key, token, seconds))
+        cookies.append(self.session_cookie(legacy, "", 0, path="/"))
+        return cookies
+
+    def forget_demo_preferences(self):
+        cookies = self.migrate_cookie(DEMO_PREFERENCES_COOKIE, LEGACY_PREFERENCES_COOKIE, None, DEMO_PREFERENCES_SECONDS)
+        if self.cookie_name(DEMO_PREFERENCES_COOKIE) in self.request_cookies():
+            cookies.append(self.session_cookie(DEMO_PREFERENCES_COOKIE, "", 0))
+        return cookies
+
+    def direct_loopback(self):
+        host = urlsplit(f"http://{self.headers.get('Host', '')}")
+        return (
+            ip_address(self.client_address[0]).is_loopback
+            and host.hostname in {"localhost", "127.0.0.1", "::1"}
+            and (host.port or 80) == self.server.server_port
+            and not host.username and not host.path and not host.query and not host.fragment
+            and not any(name.lower() == "forwarded" or name.lower().startswith("x-forwarded-") for name in self.headers)
+        )
+
+    def require_same_origin(self, *, mandatory=False):
+        origin = self.headers.get("Origin")
+        site = self.headers.get("Sec-Fetch-Site")
+        if site and site not in ("same-origin", "none"):
+            raise RequestError(403, "请求必须来自当前平台页面。")
+        if not origin:
+            if mandatory:
+                raise RequestError(403, "请求必须来自当前平台页面。")
+            return
+        source = urlsplit(origin)
+        if (source.scheme not in ("http", "https") or not source.netloc or
+                source.netloc.lower() != self.headers.get("Host", "").lower() or
+                source.path or source.query or source.fragment or source.username):
+            raise RequestError(403, "请求必须来自当前平台页面。")
+
+    def require_csrf(self, expected):
+        self.require_same_origin()
+        actual = self.headers.get("X-CSRF-Token", "")
+        if not COOKIE_PATTERN.fullmatch(actual) or not compare_digest(actual, expected):
+            raise RequestError(403, "验证已失效，请刷新页面后重试。")
+
+    def session_response(self, mode, *, account=None, csrf=None, can_setup=False):
+        response = {"mode": mode, "canSetup": can_setup, "user": account, "serviceTicketsDemo": True}
+        if self.policy:
+            response["control"] = self.server.identity.describe(self.policy, self.server.accounts.has_administrator())
+            if account:
+                response["user"] = self.policy.limit(account)
+        if csrf:
+            response["csrfToken"] = csrf
+        return response
+
+    def send_authenticated(self, result, seconds=SESSION_SECONDS):
+        token, account, csrf = result
+        cookies = [self.session_cookie(SESSION_COOKIE, token, seconds)]
+        cookies += self.migrate_cookie(SESSION_COOKIE, LEGACY_SESSION_COOKIE, None, SESSION_SECONDS)
+        cookies += self.forget_demo_preferences()
+        self.send_json(self.session_response("authenticated", account=account, csrf=csrf), cookies=cookies)
+
+    def serve_session(self, path):
+        accounts = self.server.accounts
+        identity = self.server.identity
+        configured = accounts.has_administrator()
+        token = self.cookie_token(SESSION_COOKIE, LEGACY_SESSION_COOKIE)
+        if path == "/api/session/exchange":
+            self.require_same_origin(mandatory=True)
+            if self.path != path or not self.direct_loopback():
+                raise RequestError(403, "请从控制中心打开本站。")
+            previous = accounts.read_session(token)
+            if previous:
+                self.require_csrf(previous[1])
+            self.policy, result, seconds = identity.exchange(self.read_json().get("code"))
+            if previous:
+                accounts.logout(token, previous[0])
+            identity.logout(token)
+            self.send_authenticated(result, seconds)
+            return
+        self.policy, unified = identity.resolve(token)
+        locked = configured or bool(self.policy and self.policy.restricted)
+        session = unified or (accounts.read_session(token) if configured else None)
+        if path == "/api/session":
+            cookies = self.migrate_cookie(SESSION_COOKIE, LEGACY_SESSION_COOKIE, token if session else None, SESSION_SECONDS)
+            if locked or session:
+                cookies += self.forget_demo_preferences()
+            else:
+                preferences_token = self.cookie_token(DEMO_PREFERENCES_COOKIE, LEGACY_PREFERENCES_COOKIE)
+                cookies += self.migrate_cookie(DEMO_PREFERENCES_COOKIE, LEGACY_PREFERENCES_COOKIE,
+                                               preferences_token, DEMO_PREFERENCES_SECONDS)
+            if session:
+                self.send_json(self.session_response("authenticated", account=session[0], csrf=session[1]), cookies=cookies)
+            else:
+                if self.cookie_name(SESSION_COOKIE) in self.request_cookies():
+                    cookies.append(self.session_cookie(SESSION_COOKIE, "", 0))
+                self.send_json(self.session_response("login" if locked else "demo",
+                                                     can_setup=not locked and self.direct_loopback()), cookies=cookies)
+            return
+        if path == "/api/session/setup":
+            if unified or (self.policy and self.policy.restricted):
+                raise RequestError(403, "托管站点或统一登录会话不能认领本站管理员。")
+            if not self.direct_loopback():
+                raise RequestError(403, "只能在服务所在电脑打开本地地址认领管理员。")
+            self.require_same_origin(mandatory=True)
+            self.send_authenticated(accounts.setup(self.read_json()))
+            return
+        if path == "/api/session/login":
+            self.require_same_origin(mandatory=True)
+            if not configured:
+                raise RequestError(409, "请先在本机认领客户管理员。")
+            result = accounts.login(self.read_json(), self.client_address[0], token)
+            identity.logout(token)
+            self.send_authenticated(result)
+            return
+        if path == "/api/session/logout":
+            if session:
+                self.require_csrf(session[1])
+                if not unified:
+                    accounts.logout(token, session[0])
+            else:
+                self.require_same_origin()
+            identity.logout(token)
+            cookies = [self.session_cookie(SESSION_COOKIE, "", 0)]
+            if not self.server.cookie_prefix:
+                cookies.append(self.session_cookie(LEGACY_SESSION_COOKIE, "", 0, path="/"))
+            if locked:
+                cookies += self.forget_demo_preferences()
+            self.send_json(self.session_response("login" if locked else "demo"), cookies=cookies)
+            return
+        if not session:
+            raise RequestError(401, "请先登录。")
+        account, csrf = session
+        self.require_csrf(csrf)
+        if unified:
+            raise RequestError(403, "统一账号请在控制中心管理。")
+        self.send_authenticated(accounts.change_password(account["id"], token, self.read_json(), self.client_address[0]))
+
+    def authorize_business(self, path):
+        accounts = self.server.accounts
+        token = self.cookie_token(SESSION_COOKIE, LEGACY_SESSION_COOKIE)
+        policy, unified = self.server.identity.resolve(token)
+        if not unified and not accounts.has_administrator() and not (policy and policy.restricted):
+            if (path in (REPORT_ARCHIVE, STATION_RULES) or path in PROJECT_DIAGNOSTICS) and not health.local_request(self):
+                raise RequestError(403, "此演示功能仅限本机同源访问。")
+            if path in POLICY_ROUTES or path in (REPORT_ARCHIVE, STATION_RULES, *DEMO_TOOLS) or path in PROJECT_DIAGNOSTICS:
+                release = self.server.project_release or {}
+                if (release.get("mode", "demo") != "demo" or self.server.telemetry.ingest
+                        or self.headers.get_all("X-Role", []) != ["operator"]):
+                    raise RequestError(403, "需要客户管理员权限或演示站运维角色。")
+            if path in (PROJECT_DIRECTORY, ENTERPRISE_OPERATIONS) and self.server.telemetry.ingest:
+                raise RequestError(403, "需要客户管理员权限。")
+            if path in ADMIN_ROUTES:
+                raise RequestError(403, "请先认领客户管理员。")
+            if path in EDITOR_ROUTES and self.headers.get("X-Role") != "editor":
+                raise RequestError(403, "需要编辑角色才能访问此接口。")
+            if ((self.command == "POST" and path in OPERATOR_ROUTES) or path == "/api/notifications/preferences") and \
+                    self.headers.get("X-Role") != "operator":
+                raise RequestError(403, "需要运维角色才能执行此操作。")
+            return None
+        session = unified or accounts.read_session(token)
+        if ((path in (PROJECT_DIRECTORY, ENTERPRISE_OPERATIONS) or path in POLICY_ROUTES)
+                and (not session or not session[0]["administrator"])):
+            raise RequestError(403, "需要客户管理员权限。")
+        if not session:
+            raise RequestError(401, "请先登录。")
+        account, csrf = session
+        if account["mustChangePassword"]:
+            raise RequestError(403, "请先修改初始密码。")
+        if path in ADMIN_ROUTES or path in PROJECT_DIAGNOSTICS:
+            if path in PROJECT_DIAGNOSTICS and policy and not policy.active:
+                raise RequestError(403, "本站授权已停用或过期。", "policy_inactive")
+            if not account["administrator"]:
+                raise RequestError(403, "需要客户管理员权限。")
+        else:
+            if policy:
+                if not policy.active:
+                    raise RequestError(403, "本站授权已停用或过期。", "policy_inactive")
+                if path in ("/api/history", "/api/point-window", "/api/energy-history", REPORT_ARCHIVE) and "analysis" not in policy.modules:
+                    raise RequestError(403, "本站未开通历史分析。", "module_denied")
+                account = policy.limit(account)
+            if unified and self.command != "GET":
+                raise RequestError(403, "统一登录仅允许读取本站数据。")
+            allowed = BUSINESS_PERMISSIONS.get((path, self.command), set())
+            if (path in (ENTERPRISE_OPERATIONS, STATION_CONTROL) or path in POLICY_ROUTES) and not allowed.issubset(account["permissions"]):
+                raise RequestError(403, "当前账号缺少所需的功能权限。")
+            # Keep pre-upgrade display and device-only accounts out of history.
+            if self.server.project_inventory and path in ("/api/history", "/api/point-window", "/api/energy-history"):
+                allowed = {"analysis.view"}
+            if self.server.legacy_inventory and path == "/api/telemetry":
+                allowed = {"monitor.view", "devices.view", "analysis.view", "alarms.view"}
+            if not allowed.intersection(account["permissions"]):
+                raise RequestError(403, "当前账号没有访问此功能的权限。")
+        if self.command not in ("GET", "HEAD"):
+            self.require_csrf(csrf)
+        return account
+
+    def serve_demo_tool(self, path, account):
+        modifying = self.command == "POST"
+        self.require_same_origin(mandatory=modifying)
+        lengths = self.headers.get_all("Content-Length", [])
+        if (self.path != path or "Transfer-Encoding" in self.headers
+                or len(self.headers.get_all("Origin", [])) > 1
+                or (not modifying and lengths not in ([], ["0"]))
+                or (modifying and (len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit()
+                                   or len(lengths[0]) > 4 or not 0 < int(lengths[0]) <= 8192
+                                   or len(self.headers.get_all("Content-Type", [])) != 1
+                                   or self.headers.get_content_type() != "application/json"))):
+            raise RequestError(400, "请使用本站仿真接口和 JSON 请求体。")
+        try:
+            if path == POINT_TABLE:
+                if account and (not account["administrator"] or account.get("sso")):
+                    raise RequestError(403, "请使用本站管理员账号查看或发布点表。")
+                actor = account["username"] if account else "演示运维"
+                result = station_models(self.server, self.read_json() if modifying else None, actor)
+            else:
+                service = self.server.station_control
+                allowed = account is None or (not account.get("sso") and "devices.control" in account["permissions"])
+                result = (service.submit(self.read_json(), account, can_control=allowed)
+                          if modifying else service.snapshot(account, can_control=allowed))
+        except (ControlError, ModelError) as exc:
+            raise RequestError(exc.status, str(exc)) from None
+        except GatewayUnavailable:
+            raise RequestError(503, "未收到仿真网关应答，请刷新核对结果。") from None
+        self.send_json(result)
+
+    def serve_station_rules(self, account):
+        modifying = self.command == "POST"
+        self.require_same_origin(mandatory=modifying)
+        lengths = self.headers.get_all("Content-Length", [])
+        if (self.path != STATION_RULES or "Transfer-Encoding" in self.headers
+                or len(self.headers.get_all("Origin", [])) > 1
+                or (not modifying and lengths not in ([], ["0"]))
+                or (modifying and (len(lengths) != 1 or len(self.headers.get_all("Content-Type", [])) != 1
+                                  or self.headers.get_content_type() != "application/json"))):
+            raise RequestError(400, "请使用本站值守接口和 JSON 请求体。")
+        server = self.server
+        monitoring = server.monitoring
+        writable = account is None or (not account.get("sso") and "alarms.configure" in account["permissions"])
+        permitted = server.store.point_ids & monitoring.review_scope
+        if modifying:
+            if not writable:
+                raise RequestError(403, "需要站端值守规则配置权限。")
+            body = self.read_json()
+            actor = account["username"] if account else "演示运维"
+            with server.store.write() as db:
+                result = change_rule(db, monitoring.stream, permitted, body, now_ms(), actor)
+        else:
+            with monitoring.read() as db:
+                db.execute("BEGIN")
+                result = read_rules(db, monitoring.stream, permitted, now_ms())
+        # Routing is asynchronous. A read must never drain the queue or hold a write lock.
+        server.station_dispatch.attach(result["events"])
+        self.send_json(dict(result, canManage=writable))
+
+    def serve_reports(self, query, account):
+        self.require_same_origin(mandatory=self.command != "GET")
+        if ("Transfer-Encoding" in self.headers or len(self.headers.get_all("Content-Length", [])) > 1
+                or len(self.headers.get_all("Origin", [])) > 1):
+            raise RequestError(400, "日报请求头无效。")
+        reports = self.server.reports
+        can_manage = account is None or account["administrator"]
+        if self.command == "GET":
+            if self.headers.get("Content-Length", "0") != "0":
+                raise RequestError(400, "日报查询不接受请求体。")
+            params = parse_qs(query, keep_blank_values=True, max_num_fields=4)
+            if any(len(values) != 1 for values in params.values()):
+                raise RequestError(400, "请勿重复提交日报查询条件。")
+            params.pop("siteId", None)  # already checked by authorize_site_data
+            self.send_json(reports.query({key: values[0] for key, values in params.items()}, can_manage))
+            return
+        if not can_manage:
+            raise RequestError(403, "需要客户管理员权限。")
+        if query or self.headers.get_content_type() != "application/json":
+            raise RequestError(400, "请用 JSON 提交日报请求，不接受查询参数。")
+        if int(self.headers.get("Content-Length", "0")) > 4096:
+            raise RequestError(413, "日报请求内容过大。")
+        operation = reports.configure if self.command == "PUT" else reports.manual
+        self.send_json(operation(self.read_json(), account))
+
+    def serve_assets(self, path, account):
+        if not account:
+            raise RequestError(403, "启用本站账号后可访问正式资产档案。")
+        assets = self.server.assets
+        if self.command == "GET":
+            self.send_json(assets.directory())
+            return
+        if not account["administrator"]:
+            raise RequestError(403, "需要客户管理员权限才能维护本站资产。")
+        body = self.read_json()
+        if path == "/api/asset-site-positions":
+            self.send_json(assets.save_position(body, account))
+        else:
+            create = self.command == "POST"
+            self.send_json(assets.save(body, account, create=create), 201 if create else 200)
+
+    def serve_spares(self, path, account):
+        if not account:
+            raise RequestError(403, "启用本站账号后可访问正式备件档案。")
+        if self.command == "GET":
+            self.send_json(self.server.spares.directory())
+            return
+        if not account["administrator"]:
+            raise RequestError(403, "需要客户管理员权限才能维护本站备件。")
+        body = self.read_json()
+        if path == "/api/spare-movements":
+            self.send_json(self.server.spares.move(body, account), 201)
+        else:
+            create = self.command == "POST"
+            self.send_json(self.server.spares.save(body, account, create=create), 201 if create else 200)
+
+    def authorize_site_provider(self):
+        host = self.headers.get("Host", "")
+        local_hosts = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
+        origin = "http://" + host
+        if host not in local_hosts or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none") or \
+                self.headers.get("Origin") not in (None, origin):
+            raise RequestError(403, "请从本站访问地图或气象服务。")
+        account = self.authorize_business("/api/assets")
+        self.authorize_site_data("", account)
+        return origin, account
+
+    def serve_map_proxy(self, path, query):
+        if self.command != "GET":
+            self.send_json({"error": "此地图服务仅供读取。"}, 405, allow=("GET",))
+            return
+        origin, _ = self.authorize_site_provider()
+        config = read_amap(self.server.map_configuration)
+        if not config:
+            raise RequestError(503, "本站尚未配置高德地图。")
+        start = time.perf_counter()
+        try:
+            media_type, data = proxy_amap(path, query, config, origin)
+        except MapServiceError as exc:
+            if exc.status >= 500:
+                self.server.project_runtime.note_link("map", start, False, reason=f"地图代理 HTTP {exc.status}")
+            raise
+        self.server.project_runtime.note_link("map", start, True, reason="已收到地图响应")
+        self.send_response(200)
+        self.send_header("Content-Type", media_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def serve_site_forecast(self, path, query):
+        _, account = self.authorize_site_provider()
+        solar = path == "/api/site-solar"
+        accepted = {"siteId"}
+        if solar:
+            accepted.update(("hours", "tilt", "azimuth"))
+        if not account:
+            accepted.update(("latitude", "longitude", "coordinateSystem"))
+        params = parse_qs(query, keep_blank_values=True, max_num_fields=10)
+        if set(params) - accepted or any(len(values) != 1 for values in params.values()):
+            raise RequestError(400, "气象查询参数无效。")
+        args = {key: values[0] for key, values in params.items()}
+        site_id = args.get("siteId", "")
+        if account:
+            if site_id != CURRENT_SITE_ID:
+                raise RequestError(404, "该站点不属于当前采集服务。")
+            location = self.server.assets.position()
+        else:
+            if self.server.station_project:
+                if site_id not in (CURRENT_SITE_ID, self.server.project_inventory["siteId"]):
+                    raise RequestError(404, "该站点不属于当前采集服务。")
+            elif not re.fullmatch(r"[A-Za-z0-9][\w.-]{0,127}", site_id):
+                raise RequestError(400, "请选择有效的演示站点。")
+            location = self.demo_forecast_location(args)
+        forecast_options = self.solar_options(args) if solar else None
+        self.send_json(self.server.site_forecasts.get(location, forecast_options))
+
+    @staticmethod
+    def demo_forecast_location(args):
+        scheme = args.get("coordinateSystem")
+        if scheme not in (None, "WGS84", "GCJ02"):
+            raise RequestError(400, "请选择有效的坐标系。")
+        values = (args.get("latitude"), args.get("longitude"))
+        if values == (None, None):
+            return None
+        if any(value is None or not re.fullmatch(r"[+-]?\d{1,3}(?:\.\d{1,12})?", value, re.ASCII) for value in values):
+            raise RequestError(400, "请提供有效的演示站点经纬度。")
+        latitude, longitude = map(float, values)
+        if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+            raise RequestError(400, "请提供有效的演示站点经纬度。")
+        return latitude, longitude
+
+    @staticmethod
+    def solar_options(args):
+        hours = args.get("hours", "24")
+        if hours not in ("24", "72"):
+            raise RequestError(400, "太阳辐射预报支持未来 24 或 72 小时。")
+        options = {"hours": hours, "interval": "15"}
+        tilt, azimuth = args.get("tilt"), args.get("azimuth")
+        if tilt is None and azimuth is None:
+            return options
+        if tilt is None or azimuth is None or not re.fullmatch(r"[0-9]{1,2}", tilt) or not re.fullmatch(r"[0-9]{1,3}", azimuth) or \
+                int(tilt) > 90 or int(azimuth) > 359:
+            raise RequestError(400, "请同时填写整数倾角 0 至 90 和方位角 0 至 359。")
+        return {**options, "extra": "poa", "tilt": str(int(tilt)), "azimuth": str(int(azimuth))}
+
+    @staticmethod
+    def authorize_site_data(query, account):
+        if account:
+            scope = account["siteScope"]
+            if scope != "all" and CURRENT_SITE_ID not in scope:
+                raise RequestError(403, "当前账号没有访问本站点数据的权限。", "site_scope_denied")
+        params = parse_qs(query, keep_blank_values=True)
+        if "siteId" in params and params["siteId"] != [CURRENT_SITE_ID]:
+            raise RequestError(404, "该站点不属于当前采集服务。")
+
+    def serve_account_management(self, path, query, actor):
+        accounts = self.server.accounts
+        if path == "/api/accounts/reset-password":
+            result = accounts.reset_password(self.read_json(), actor)
+        elif path == "/api/accounts":
+            if self.command == "GET":
+                result = accounts.accounts()
+            else:
+                result = accounts.save_account(self.read_json(), create=self.command == "POST", actor=actor)
+        elif path == "/api/organization":
+            result = accounts.organization()
+        elif path in ("/api/departments", "/api/positions"):
+            kind = "department" if path == "/api/departments" else "position"
+            if self.command == "DELETE":
+                result = accounts.delete_organization_item(kind, self.query_identifier(query, required=True), actor)
+            else:
+                save = accounts.save_department if kind == "department" else accounts.save_position
+                result = save(self.read_json(), create=self.command == "POST", actor=actor)
+        elif path == "/api/audit":
+            result = accounts.audit_events(parse_qs(query, keep_blank_values=True))
+        elif self.command == "GET":
+            result = accounts.groups()
+        elif self.command == "DELETE":
+            result = accounts.delete_group(self.query_identifier(query, required=True), actor)
+        else:
+            result = accounts.save_group(self.read_json(), create=self.command == "POST", actor=actor)
+        status = 201 if self.command == "POST" and path != "/api/accounts/reset-password" else 200
+        self.send_json(result, status)
+
+    def serve_notification_policy(self, path, account):
+        service = self.server
+        enterprise = path == ENTERPRISE_NOTIFICATIONS
+        if not (service.enterprise_notifications if enterprise else service.station_project):
+            raise RequestError(404, "当前项目未开放该接口。")
+        if (self.path != path or "Transfer-Encoding" in self.headers
+                or len(self.headers.get_all("Content-Length", [])) > 1):
+            raise RequestError(400, "不接受查询参数或分块请求。")
+        change = None
+        if self.command == "PUT":
+            self.require_same_origin(mandatory=True)
+            if self.headers.get_content_type() != "application/json":
+                raise RequestError(400, "通知配置必须是 JSON。")
+            change = self.read_json()
+        elif self.headers.get("Content-Length", "0") != "0":
+            raise RequestError(400, "读取通知配置时不接受请求体。")
+        preferences = service.notification_preferences
+        if enterprise:
+            targets, settings = None, None
+            if change is not None:
+                selection = change.get("targets")
+                if (change.keys() != {"targets", "settings"} or not isinstance(selection, list)
+                        or not 1 <= len(selection) <= 3):
+                    raise PreferenceError("请选择需要下发的站点。")
+                settings = station_settings(change["settings"])
+                targets = {}
+                for target in selection:
+                    if (not isinstance(target, dict) or target.keys() != {"id", "revision"}
+                            or not isinstance(target["id"], str) or target["id"] in targets):
+                        raise PreferenceError("站点编号或版本无效，请勿重复提交。")
+                    targets[target["id"]] = expected_revision(target["revision"])
+            rows = service.enterprise_notifications(targets, settings)
+            if change is not None:
+                preferences.audit_batch(account, rows)
+        else:
+            name = service.project_inventory["name"]
+            result = preferences.station(service.instance_id, name, account=account, change=change)
+            rows = [dict(result, id=service.instance_id, name=name, profile=service.profile)]
+        self.send_json({"sites": rows})
+
+    def serve_notification_preferences(self, account):
+        cookies = []
+        if account:
+            owner = account["id"]
+        else:
+            self.require_same_origin()
+            token = self.cookie_token(DEMO_PREFERENCES_COOKIE, LEGACY_PREFERENCES_COOKIE)
+            if not token:
+                token = token_urlsafe(32)
+                cookies.append(self.session_cookie(DEMO_PREFERENCES_COOKIE, token, DEMO_PREFERENCES_SECONDS))
+                cookies += self.migrate_cookie(DEMO_PREFERENCES_COOKIE, LEGACY_PREFERENCES_COOKIE, None, DEMO_PREFERENCES_SECONDS)
+            else:
+                cookies += self.migrate_cookie(DEMO_PREFERENCES_COOKIE, LEGACY_PREFERENCES_COOKIE, token, DEMO_PREFERENCES_SECONDS)
+            owner = "demo:" + sha256(token.encode("ascii")).hexdigest()
+        preferences = self.server.notification_preferences
+        station = self.server.station_project
+        result = (preferences.get(owner, station=station) if self.command == "GET"
+                  else preferences.save(owner, self.read_json(), station=station))
+        self.send_json(result, cookies=cookies)
+
+    @staticmethod
+    def query_identifier(query, *, required=False):
+        values = parse_qs(query, keep_blank_values=True).get("id")
+        if values is None and not required:
+            return None
+        if not values or len(values) != 1 or not values[0]:
+            raise RequestError(400, "请输入一个有效的记录编号。")
+        return values[0]
+
+    def serve_operations(self, operations, path, query):
+        if self.command == "GET":
+            order_id = self.query_identifier(query)
+            self.send_json(operations.order(order_id) if order_id else operations.orders())
+            return
+
+        body = self.read_json()
+        now = time.time_ns() // 1_000_000
+        if path == "/api/workorders":
+            if not self.server.receiver and (self.server.telemetry.ingest or isinstance(self.server.telemetry, UnboundStation)) and body.get("alarmId") is not None:
+                raise RequestError(409, "设备上报模式不能关联仿真告警。")
+            order, created = operations.create_order(body, now)
+            self.send_json(order, 201 if created else 200)
+        elif path.startswith("/api/alarms/"):
+            kind = "acknowledge" if path.endswith("/acknowledge") else "note"
+            self.send_json(operations.record_alarm(kind, body, now))
+        else:
+            kind = path.rsplit("/", 1)[-1]
+            self.send_json(operations.update_order(kind, body, now))
+
+    def serve_inspections(self, path, query):
+        inspections = self.server.inspections
+        if self.command == "GET":
+            record_id = self.query_identifier(query)
+            self.send_json(inspections.records(record_id) if path == "/api/inspection-records" else inspections.plans(record_id))
+            return
+        body = self.read_json()
+        if path == "/api/inspections":
+            plan, created = inspections.save(body)
+            self.send_json(plan, 201 if created else 200)
+        elif path == "/api/inspections/status":
+            self.send_json(inspections.change_status(body))
+        else:
+            self.send_json(inspections.execute(body, time.time_ns() // 1_000_000), 201)
+
+    def redirect_station_account(self, query):
+        # Old bookmarks used /accounts.html?return=/%23/display. The new SPA
+        # prompts for login on the destination itself. Never echo a URL here.
+        values = parse_qs(query, keep_blank_values=True).get("return", [])
+        page = "accounts"
+        if len(values) == 1:
+            match = re.fullmatch(r"/?#/([a-z][a-z0-9-]{0,47})", values[0])
+            if match and ("screen" if match[1] == "display" else match[1]) in self.server.project_release["modules"]:
+                page = match[1]
+        self.send_response(302)
+        self.send_header("Location", "/#/" + page)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+    def serve_static(self, path):
+        dist = self.server.dist
+        try:
+            file_path = health.public_file(dist, "index.html" if path == "/" else path)
+        except (OSError, ValueError, RuntimeError):
+            if path == "/" and not dist.is_dir():
+                raise RequestError(503, "找不到前端构建产物，请先生成 dist 目录。")
+            raise RequestError(404, "页面不存在。")
+        content_type = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
+        if file_path.suffix in {".js", ".mjs"}:
+            content_type = "text/javascript"
+        if content_type.startswith("text/"):
+            content_type += "; charset=utf-8"
+        with file_path.open("rb") as file:
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(file_path.stat().st_size))
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            if self.command == "GET":
+                shutil.copyfileobj(file, self.wfile)
+
+
+class HuinengServer(health.LocalServer):
+    # Older packages do not understand this flag. The launcher opts in only for
+    # compatible runtimes. Directly constructed legacy fixtures still work.
+    supports_gateway_only = True
+
+    def __init__(self, port, db_path, *, seed_path=ROOT / "seed.json", dist=ROOT / "dist", instance_id="customer",
+                 control=None, gateway=None, gateway_only=False):
+        self.instance_id = health.validate_instance_id(instance_id)
+        self.api_usage = ApiUsage({**API_METHODS, PUSH_PATH: ("POST",), BACKFILL_PATH: ("POST",), PROBE_PATH: ("POST",),
+                                   STATION_SUMMARY: ("POST",),
+                                   STATION_POLICY: ("POST",)})
+        self.project_directory = None
+        self.enterprise_operations = None
+        self.summary_key = None
+        self.enterprise_notifications = None
+        self.notification_key = None
+        self.summary_lock = Lock()
+        self.summary_cache = (None, None)
+        client = GatewayClient(instance_id, gateway) if gateway is not None else None
+        # The standalone demo retains its original equipment and local driver.
+        # Additional readings are supplied exclusively by the external gateway.
+        self.point_ids = GATEWAY_POINT_IDS if client else POINT_IDS
+        devices = GATEWAY_DEVICE_NAMES if client else DEVICE_NAMES
+        if gateway and type(gateway.get("push", False)) is not bool:
+            raise ValueError("网关推送标志无效。")
+        self.receiver = None
+        self.station_dispatch = None
+        self.cookie_prefix = "" if instance_id == "customer" else f"hn.{instance_id}."
+        self.started = time.monotonic()
+        self.dist = Path(dist).resolve()
+        db_path = Path(db_path).resolve()
+        if any(db_path.is_relative_to(path) for path in (self.dist, ROOT / "dist", ROOT / "provider" / "site")):
+            raise ValueError("SQLite 文件不能放在公开的前端目录中。")
+        binding = db_path.parent / ".huineng-instance.json"
+        if binding.exists():
+            owner = json.loads(binding.read_text(encoding="utf-8"))
+            if not isinstance(owner, dict) or owner.get("instanceId") != instance_id:
+                raise ValueError("数据目录已绑定其他客户实例。")
+        super().__init__((HOST, port), Handler, bind_and_activate=False)
+        try:
+            self.server_bind()
+            self.store = DocumentStore(db_path, seed_path, point_ids=self.point_ids)
+            self.map_configuration = self.store.path.parent / "amap.local.json"
+            self.site_forecasts = SiteForecasts(self.store.path.parent / "qweather.local.json")
+            self.accounts = CustomerAccounts(self.store)
+            self.identity = CustomerIdentity(self.store, instance_id, control)
+            self.assets = AssetStore(self.store, devices)
+            self.spares = SpareStore(self.store)
+            self.notification_preferences = NotificationPreferences(self.store)
+            if gateway and gateway.get("push"):
+                self.receiver = GatewayReceiver(self.store, client, gateway.get("intervalMs", 2000))
+                self.monitoring = self.receiver.monitoring
+                self.station_dispatch = StationDispatch(self.store, self.monitoring)
+                self.station_control = StationControl(self) if not self.receiver.ingest else None
+                self.telemetry = self.receiver
+            elif gateway_only and client is None:
+                with self.store.write() as db:
+                    ensure_alarm_schema(db)
+                self.telemetry = UnboundStation()
+                self.monitoring = None
+            else:
+                self.monitoring = MonitoringStore(self.store, now_ms(), sampled_values, DEVICE_NAMES)
+                self.simulator = Simulator(self.monitoring, client)
+                self.telemetry = self.simulator
+            self.inspections = InspectionStore(self.store, devices.values())
+            self.operations = OperationsStore(self.store, devices.values(),
+                                              alarm_source=self.monitoring if self.receiver else None)
+            self.reports = DailyReports(self)
+            self.project_runtime = ProjectRuntime(self)
+            self.site_forecasts.observer = self.project_runtime.note_link
+            self.server_activate()
+            self.identity.start()
+            if self.receiver:
+                self.receiver.start()
+        except BaseException:
+            self.server_close()
+            raise
+
+    def serve_forever(self, poll_interval=0.5):
+        # The launcher installs the verified release and point scope after
+        # construction. Only now may the scheduler resume a persisted plan.
+        if self.report_available() and not self.reports.worker:
+            self.reports.start()
+        if self.receiver:
+            self.receiver.station_dispatch = self.station_dispatch if self.rules_available() else None
+            self.receiver.station_control = self.station_control if self.demo_tool_available(STATION_CONTROL) else None
+        self.project_runtime.start()
+        super().serve_forever(poll_interval)
+
+    def server_close(self):
+        if hasattr(self, "project_runtime"):
+            self.project_runtime.close()
+        if hasattr(self, "reports"):
+            self.reports.close()
+        if self.receiver:
+            self.receiver.close()
+        if hasattr(self, "identity"):
+            self.identity.close()
+        super().server_close()
+
+    def report_available(self):
+        return (not self.legacy_inventory and self.monitoring is not None and (self.receiver is not None or not self.telemetry.ingest)
+                and (self.project_release is None
+                     or {"reports", "history"}.issubset(self.project_release.get("modules", ()))))
+
+    def report_points(self):
+        catalog = self.point_ids if self.receiver else POINT_IDS
+        return {p: GATEWAY_DEVICE_NAMES[p.partition(".")[0]] + " 有功功率" for p in catalog
+                if p.endswith(".p") and self.includes_point(p)}
+
+    def report_authorized(self, demo):
+        if not self.report_available():
+            return False
+        policy, _ = self.identity.resolve(None)
+        if policy and (not policy.active or "analysis" not in policy.modules):
+            return False
+        if demo:
+            return ((self.project_release or {}).get("mode", "demo") == "demo" and not self.telemetry.ingest
+                    and not self.accounts.has_administrator() and not (policy and policy.restricted))
+        return self.accounts.has_administrator()
+
+    def station_state(self, db):
+        if self.receiver:
+            return self.monitoring.latest_frame(db)
+        return None if self.telemetry.ingest or self.monitoring is None else self.monitoring.latest(db)
+
+    @property
+    def project_release(self):
+        return getattr(self, "_project_release", None)
+
+    @project_release.setter
+    def project_release(self, release):
+        # The launcher supplies the verified manifest after construction and
+        # before serve_forever. Keep the wire catalog intact for frame validation.
+        self._project_release = release
+        if self.receiver:
+            self.monitoring.station_rules_enabled = self.rules_available()
+            # Legacy inventories restrict what can be shown even when they keep
+            # the full wire catalog for their existing storage path.
+            self.monitoring.review_scope = frozenset(p for p in self.point_ids if self.includes_point(p))
+            self.monitoring.demo_incomer = bool(
+                release and release.get("mode", "demo") == "demo" and
+                (self.profile == "distribution" or release.get("projectId") == "enterprise-demo"))
+        if not self.station_project:
+            return
+        spec = self.project_inventory
+        if not spec:
+            raise ValueError("站点发布包缺少设备和测点范围。")
+        renewable = RENEWABLE_DEVICES.get(self.profile)
+        if renewable:
+            if spec["devices"] != [renewable]:
+                raise ValueError("站点发布包与能源设备类型不符。")
+            if not self.receiver:
+                raise ValueError("光伏和储能站需要独立的推送网关。")
+        elif not spec["devices"] or not set(spec["devices"]).issubset(DEVICE_NAMES):
+            raise ValueError("配电站发布包包含无效的设备范围。")
+        devices = {code: GATEWAY_DEVICE_NAMES[code] for code in spec["devices"]}
+        self.store.point_ids = frozenset(p for p in self.point_ids if self.includes_point(p))
+        if self.receiver:
+            self.monitoring.point_scope = self.store.point_ids
+            self.monitoring.energy_points = {key: p for key, p in ENERGY_POINTS.items() if p in self.store.point_ids}
+        self.assets.set_devices(devices)
+        self.inspections.devices = self.operations.devices = tuple(devices.values())
+        self.operations.station_name = spec["name"]
+
+    @property
+    def project_inventory(self):
+        return (self.project_release or {}).get("inventory")
+
+    @property
+    def profile(self):
+        return self.project_release.get("profile") if isinstance(self.project_release, dict) else None
+
+    @property
+    def station_project(self):
+        return self.profile == "distribution" or self.profile in RENEWABLE_DEVICES
+
+    @property
+    def legacy_inventory(self):
+        return bool(self.project_inventory) and not self.station_project
+
+    def includes_point(self, point):
+        spec = self.project_inventory
+        return not spec or (point.partition(".")[0] in spec["devices"] and point not in spec["excludePoints"])
+
+    def visible_points(self, points):
+        return [p for p in points if self.includes_point(p["id"])] if self.project_inventory else points
+
+    def visible_snapshot(self, snapshot):
+        if release := self.project_release:
+            # Use only the loaded project's public identity. Never expose
+            # connection details, tenant bindings or the raw deployment spec.
+            inventory = self.project_inventory or {}
+            snapshot = dict(snapshot, site=dict(id=inventory.get("siteId"), name=inventory.get("name"),
+                                                instanceId=self.instance_id, projectId=release.get("projectId"),
+                                                release=release.get("release")))
+        if self.project_inventory:
+            snapshot = dict(snapshot, points=self.visible_points(snapshot["points"]))
+            if self.profile in RENEWABLE_DEVICES:
+                if energy := snapshot.get("energy"):
+                    snapshot["energy"] = {key: energy[key] for key in ("timestamp", *self.monitoring.energy_points)
+                                          if key in energy}
+            else:
+                snapshot.pop("energy", None)
+        return snapshot
+
+    def edge_collection(self, action, *, local):
+        receiver = self.receiver
+        gateway = receiver.gateway if receiver else None
+        simulation = bool(gateway and not receiver.ingest)
+        allowed = simulation and local and (self.project_release or {}).get("mode", "demo") == "demo"
+        if action != "status" and not allowed:
+            raise RequestError(403, "模拟断网仅向本机仿真站开放。")
+        queue = None
+        if simulation:
+            try:
+                queue = gateway.edge_link(action)
+            except GatewayUnavailable:
+                if action != "status":
+                    raise RequestError(503, "未收到现场端确认，请刷新连接状态。") from None
+        elif receiver:
+            with receiver.status_lock:
+                queue = receiver.field_status
+        # Report the last committed sample even when the independent gateway is down.
+        stats = dict(frames=0, firstSampleAt=None, lastSampleAt=None, lastReceivedAt=None, ranges=[])
+        latest = None
+        if receiver:
+            with closing(sqlite3.connect(receiver.path.as_uri() + "?mode=ro", uri=True, timeout=.25)) as db:
+                db.execute("BEGIN")
+                latest = receiver.monitoring.latest_frame(db)
+                stats = receiver.monitoring.backfill_stats(db)
+        at = now_ms()
+        connected = bool(latest and 0 <= at - latest["sentAt"] < STALE_MS and not (queue and queue["paused"]))
+        return dict(gatewayId=gateway.gateway_id if gateway else "", mode=gateway.mode if gateway else "unbound",
+                    canSimulate=bool(allowed and queue), intervalMs=receiver.interval_ms if receiver else 0,
+                    serverTime=at, connected=connected, outbox=queue, backfill=stats)
+
+    def demo_tool_available(self, path):
+        modules = (self.project_release or {}).get("modules")
+        if modules is not None and "devices" not in modules:
+            return False
+        return control_available(self) if path == STATION_CONTROL else model_available(self)
+
+    def rules_available(self):
+        modules = (self.project_release or {}).get("modules")
+        return bool(self.receiver and not self.legacy_inventory and
+                    (modules is None or {"automation", "alarms"}.issubset(modules)))
+
+    def api_catalog(self):
+        routes = {}
+        for path, methods in API_METHODS.items():
+            if path in DEMO_TOOLS and not self.demo_tool_available(path):
+                continue
+            if path == STATION_RULES and not self.rules_available():
+                continue
+            if path == REPORT_ARCHIVE and not self.report_available():
+                continue
+            if path == ENTERPRISE_NOTIFICATIONS and not self.enterprise_notifications:
+                continue
+            if path == STATION_NOTIFICATIONS and not self.station_project:
+                continue
+            routes[path] = tuple(method for method in methods if not self.project_inventory or
+                                 self.project_readable(path, method))
+        for path, enabled in ((PUSH_PATH, self.receiver), (STATION_SUMMARY, self.summary_key),
+                              (STATION_POLICY, self.notification_key)):
+            if enabled:
+                routes[path] = ("POST",)
+        if self.receiver:
+            routes[PROBE_PATH] = ("POST",)
+            routes[BACKFILL_PATH] = ("POST",)
+            if self.telemetry.ingest:
+                routes["/api/ingest"] = ("POST",)
+            else:
+                routes[DEMO_HISTORY_PATH] = ("POST",)
+                routes["/internal/edge-link"] = ("POST",)
+                if self.demo_tool_available(STATION_CONTROL):
+                    routes[SIMULATOR_CONTROL_PATH] = ("POST",)
+                if self.demo_tool_available(POINT_TABLE):
+                    routes[SIMULATOR_TABLE_PATH] = ("POST",)
+        info = project_info(self)
+        points = sorted(point for point in self.point_ids if self.includes_point(point)
+                        and (self.receiver or point in POINT_IDS))
+        return catalog("project", info["name"], info["version"], routes, points, usage=self.api_usage)
+
+    def project_readable(self, path, method):
+        if path in DEMO_TOOLS:
+            return self.demo_tool_available(path)
+        if path == STATION_RULES:
+            return self.rules_available()
+        if path in PROJECT_DIAGNOSTICS:
+            return self.station_project
+        modules = self.project_release["modules"]
+        if path in ("/api/health", "/api/service-health", "/api/service-inventory", MANIFEST, "/api/telemetry"):
+            return True
+        if self.station_project:
+            if path == STATION_NOTIFICATIONS:
+                return "alarms" in modules
+            if (path.startswith("/api/session") or path.startswith(AMAP_PREFIX + "/") or
+                    path in (AMAP_PREFIX, "/api/map-config", "/api/site-weather", "/api/notifications/preferences")):
+                return True
+            if self.profile in RENEWABLE_DEVICES:
+                if path == "/api/energy-history":
+                    return "history" in modules
+                if path == "/api/site-solar":
+                    return self.profile == "solar" and "solar-monitoring" in modules
+                if path in EDITOR_ROUTES or path in ("/api/live", "/api/example"):
+                    return False
+            return STATION_MODULES.get(path) in modules
+        # Older inventory projects expose only the account service and read-only monitoring.
+        if path in ("/api/session", "/api/session/setup", "/api/session/login", "/api/session/logout",
+                    "/api/session/password", "/api/accounts", "/api/accounts/reset-password"):
+            return True
+        if path == "/api/permission-groups" and method == "GET":
+            return True
+        if path == "/api/alarms":
+            return "alarms" in modules
+        return path == "/api/history" and "history" in modules
+
+    def management_manifest(self):
+        # Only the running process knows which release was loaded. Never look up
+        # a mutable deployment plan, open the business DB or serialize the raw record.
+        release = getattr(self, "project_release", None)
+        result = dict(role="customer", instanceId=self.instance_id, managementApi="v1",
+                      capabilities=["service-health", "service-inventory"],
+                      mode="workspace" if release is None else "release")
+        if release is None:
+            return result | dict.fromkeys(RELEASE_FIELDS)
+        if not isinstance(release, dict) or release.get("managementApi") != "v1":
+            raise RequestError(503, "运行版本信息无效。")
+        for key, pattern in RELEASE_FIELDS.items():
+            value = release.get(key)
+            if not isinstance(value, str) or not re.fullmatch(pattern, value):
+                raise RequestError(503, "运行版本信息无效。")
+            result[key] = value
+        if "modules" in release:
+            modules = release["modules"]
+            routes = {}
+            if "devices" in modules:
+                routes["device"] = "devices" if self.legacy_inventory else "device"
+            if self.legacy_inventory and "history" in modules:
+                routes["point"] = "history"
+            elif "points" in modules:
+                routes["point"] = "points"
+            if "display" in modules or "screen" in modules:
+                routes["display"] = "display"
+            result["routes"] = routes
+        return result
+
+    def station_request(self, path, request):
+        """A separate credential for each operation family and each demo tenant."""
+        release = self.project_release
+        at = request.get("timestamp")
+        if (type(at) is not int or not 0 <= now_ms() - at < 5000
+                or not self.receiver or not self.station_project
+                or request.get("instance") != self.instance_id or request.get("project") != release["projectId"]
+                or request.get("profile") != self.profile or request.get("gateway") != self.receiver.gateway.gateway_id):
+            raise RequestError(400, "项目或采集通道不匹配。")
+        if (self.telemetry.ingest or release.get("mode", "demo") != "demo" or "alarms" not in release["modules"]
+                or self.identity.restricted()):
+            return {"status": "protected"}
+        if path == STATION_POLICY:
+            if request.get("action") not in ("read", "save") or (
+                    request["action"] == "save" and not isinstance(request.get("change"), dict)):
+                raise RequestError(400, "通知操作无效。")
+            return self.notification_preferences.station(
+                self.instance_id, self.project_inventory["name"], remote=True, deadline=at + 1500,
+                change=request["change"] if request["action"] == "save" else None)
+        point = {"distribution": "in1.p", "solar": "pv1.p", "storage": "ess1.p"}[self.profile]
+        if "history" not in release["modules"] or not self.includes_point(point):
+            return {"status": "protected"}
+        with self.monitoring.read() as db:
+            db.execute("BEGIN")
+            if self.accounts.configured(db):
+                return {"status": "protected"}
+            frame = self.monitoring.latest_frame(db)
+            snapshot = self.receiver.read_at(now_ms(), frame)
+            points = self.visible_points(snapshot["points"])
+            values = {p["id"]: p["value"] for p in points if finite_number(p["value"])}
+            alarms = self.monitoring.active_alarms(db, self.project_inventory["name"])
+        # Cache the expensive history scan only. Access, live values and alarm
+        # state are always checked again, including just after a local setup.
+        with self.summary_lock:
+            bucket = at // 10_000
+            if self.summary_cache[0] != bucket:
+                self.summary_cache = (bucket, self.monitoring.station_totals(point, at))
+            totals = self.summary_cache[1]
+        return dict(status="online", source="simulation", release=release["release"],
+                    updatedAt=snapshot["timestamp"] or None, powerKw=values.get(point), soc=values.get("ess1.soc"),
+                    totalDevices=len(self.project_inventory["devices"]),
+                    onlineDevices=len({p.partition(".")[0] for p in values}), alarms=alarms, **totals)
+
+    def service_inventory(self):
+        # Check the account boundary before reading even the station state.
+        # This endpoint never uses a browser session to unlock customer data.
+        managed = self.identity.restricted()
+        try:
+            with closing(sqlite3.connect(self.store.path.as_uri() + "?mode=ro", uri=True, timeout=0.5)) as db:
+                db.execute("BEGIN")
+                restricted = self.telemetry.ingest or managed or self.accounts.configured(db)
+                state = None if restricted else self.station_state(db)
+            now = time.time_ns() // 1_000_000
+            sites = []
+            if not restricted and (not self.receiver or state is not None):
+                if self.monitoring is not None and not self.receiver and (not state or type(state[0]) is not int or state[0] <= 0
+                        or state[1] not in ALL_SCENARIOS):
+                    raise ValueError
+                sites = demo_inventory(self.telemetry.read_at(now, state)["points"], self.point_ids)
+                if spec := self.project_inventory:
+                    devices = {item["id"]: item for item in sites[0]["devices"]}
+                    selected = []
+                    for code in spec["devices"]:
+                        if code in devices:
+                            item = devices[code]
+                            points = self.visible_points(item["points"])
+                            if points:
+                                selected.append(dict(item, points=points, online=any(p["quality"] == "good" for p in points)))
+                    sites = [dict(id=spec["siteId"], name=spec["name"], devices=selected)]
+            result = {
+                "role": "customer", "instanceId": self.instance_id, "port": self.server_port,
+                "generatedAt": health.utc(now / 1000), "access": "restricted" if restricted else "demo",
+                "sites": sites,
+            }
+            if len(encode_json(result).encode("utf-8")) > 256 * 1024:
+                raise ValueError
+            return result
+        except (GatewayUnavailable, sqlite3.Error, OSError, ValueError, TypeError, OverflowError, KeyError):
+            raise RequestError(503, "采集目录暂时不可用。") from None
+
+    def service_health(self):
+        # One read-only snapshot for the account boundary and station data.
+        # The usual SQLite connect() would silently recreate a missing database.
+        components = [health.frontend(self.dist)]
+        summary = None
+        managed = self.identity.restricted()
+        try:
+            with closing(sqlite3.connect(self.store.path.as_uri() + "?mode=ro", uri=True, timeout=0.5)) as db:
+                db.execute("BEGIN")
+                configured = managed or self.accounts.configured(db)
+                state = self.station_state(db)
+                document = db.execute("SELECT doc FROM published ORDER BY version DESC LIMIT 1").fetchone()
+        except sqlite3.Error:
+            components.extend([
+                health.component("api", "degraded", "业务接口依赖不可用"),
+                health.component("database", "down", "SQLite 业务库不可读"),
+                health.component("collector", "unknown", "无法读取采集状态"),
+            ])
+            return health.report("customer", self, components)
+
+        components.append(health.component("database", "healthy", "SQLite 业务库可读"))
+        try:
+            if not document or not isinstance(json.loads(document[0]), dict):
+                raise ValueError
+            components.append(health.component("api", "healthy", "业务接口及发布数据可读"))
+        except (ValueError, TypeError, RecursionError):
+            components.append(health.component("api", "degraded", "发布数据不可用"))
+
+        if isinstance(self.telemetry, UnboundStation):
+            # A project with no configured collector still serves its API, UI
+            # and device catalogue. Never report a healthy or failed gateway.
+            return health.report("customer", self, components)
+        try:
+            if not self.receiver and not self.telemetry.ingest and (not state or state[1] not in ALL_SCENARIOS):
+                raise ValueError
+            snapshot = self.telemetry.read_at(now_ms(), state)
+            points = self.visible_points(snapshot["points"])
+            devices = {p["id"].partition(".")[0] for p in points}
+            online = {p["id"].partition(".")[0] for p in points if finite_number(p["value"])}
+            if not configured and not self.telemetry.ingest:
+                last = max(p["time"] for p in points)
+                sampled_at = health.utc(last / 1000) if last else None
+                summary = {"sites": 1, "devices": len(devices), "onlineDevices": len(online),
+                           "lastSampleAt": sampled_at, "simulated": True}
+            if self.receiver and not snapshot["delivery"]["connected"]:
+                message = "网关推送已超时" if state else "等待网关首次推送"
+                components.append(health.component("collector", "down", message))
+            elif self.telemetry.ingest:
+                if not online:
+                    components.append(health.component("collector", "down", "暂无有效设备上报"))
+                elif any(p["quality"] == "stale" for p in points):
+                    components.append(health.component("collector", "degraded", "部分测点未上报或已过期"))
+                else:
+                    components.append(health.component("collector", "healthy", "设备上报正常"))
+            elif self.receiver:
+                if not online:
+                    components.append(health.component("collector", "down", "网关已连接，站点通信中断"))
+                elif any(p["quality"] == "stale" for p in points):
+                    components.append(health.component("collector", "degraded", "等待网关推送完整测点目录"))
+                else:
+                    components.append(health.component("collector", "healthy", "网关持续推送，已收到有效测点"))
+            elif online == devices:
+                components.append(health.component("collector", "healthy", "仿真测点可按需采样"))
+            else:
+                components.append(health.component("collector", "down", "仿真采集通信中断"))
+        except GatewayUnavailable:
+            components.append(health.component("collector", "down", "采集网关未连接或响应无效"))
+        except (OSError, ValueError, TypeError, OverflowError, KeyError):
+            components.append(health.component("collector", "down", "采集状态不可用"))
+        return health.report("customer", self, components, summary)
+
+
+def existing_service(url, instance_id="customer"):
+    try:
+        with urlopen(url + "api/health", timeout=2) as response:
+            return (
+                response.headers.get("X-Huineng-Service") == SERVICE_NAME
+                and response.headers.get("X-Huineng-Instance", "customer") == instance_id
+                and json.load(response) == {"ok": True}
+            )
+    except (OSError, ValueError):
+        return False
+
+
+def main():
+    parser = argparse.ArgumentParser(description="汇能智能 V0.6 本机演示服务")
+    parser.add_argument("--port", default=DEFAULT_PORT, type=int, help="本机端口，0 表示自动选取")
+    parser.add_argument("--db", type=Path, help="SQLite 文件路径")
+    parser.add_argument("--instance-id", default="customer", help="客户服务实例 ID")
+    parser.add_argument("--field-binding", type=Path, help="独立现场端配对文件，必须指定独立的 --db")
+    parser.add_argument("--dist", type=Path, default=ROOT / "dist", help="客户前端构建目录")
+    parser.add_argument("--open", action="store_true", help="在默认浏览器打开工作台")
+    args = parser.parse_args()
+    if not 0 <= args.port <= 65535:
+        parser.error("端口必须介于 0 与 65535 之间。")
+    gateway = None
+    if args.field_binding:
+        from gateway.binding import bind_database
+
+        if not args.db or args.instance_id != "customer":
+            parser.error("配对启动请指定 --db，实例名称由配对文件提供。")
+        try:
+            binding = args.field_binding.resolve(strict=True)
+            args.db = args.db.resolve()
+            if any(file.is_relative_to(public) for file in (binding, args.db)
+                   for public in (args.dist.resolve(), ROOT / "dist", ROOT / "provider" / "site")):
+                raise ValueError
+            with binding.open("rb") as stream:
+                fields = decode(stream.read(4097).removeprefix(b"\xef\xbb\xbf"))
+            if (fields.keys() != {"customerId", "gatewayId", "secret", "mode", "intervalMs", "port"}
+                    or type(fields["intervalMs"]) is not int or not 200 <= fields["intervalMs"] < STALE_MS
+                    or fields["mode"] != "ingest"):
+                raise ValueError
+            args.instance_id = health.validate_instance_id(fields["customerId"])
+            gateway = dict(id=fields["gatewayId"], secret=fields["secret"], mode="ingest",
+                           intervalMs=fields["intervalMs"], port=fields["port"], push=True)
+            GatewayClient(args.instance_id, gateway)
+        except (ValueError, OSError, TypeError, RecursionError):
+            parser.error("配对文件无效，或配对文件、数据库位于前端目录。")
+    if args.instance_id != "customer" and args.db is None:
+        parser.error("自定义实例请通过 --db 指定独立 SQLite 文件。")
+    if args.open and not (args.dist / "index.html").is_file():
+        print("找不到前端 index.html。请先构建前端，再启动汇能智能。", file=sys.stderr)
+        return 1
+
+    db_path = args.db
+    if db_path is None:
+        legacy_db = DEFAULT_DB.with_name("yundian.sqlite3")
+        db_path = legacy_db if not DEFAULT_DB.exists() and legacy_db.is_file() else DEFAULT_DB
+    try:
+        if gateway:
+            bind_database(db_path, args.instance_id, gateway["id"])
+        server = HuinengServer(args.port, db_path, dist=args.dist, instance_id=args.instance_id,
+                                gateway_only=True, gateway=gateway)
+        if gateway:
+            server.field_binding = True
+    except OSError as error:
+        url = f"http://{HOST}:{args.port}/"
+        if args.open and not gateway and args.port and (
+            error.errno in {48, 98, 10048} or getattr(error, "winerror", None) in {10013, 10048}
+        ):
+            for _ in range(5):
+                if existing_service(url, args.instance_id):
+                    print(f"汇能智能已运行，正在打开 {url}", flush=True)
+                    webbrowser.open(url)
+                    return 0
+                time.sleep(0.15)
+        print(f"无法启动汇能智能。{error}", file=sys.stderr)
+        return 1
+    except (sqlite3.Error, ValueError, RequestError) as error:
+        print(f"无法初始化汇能智能。{error}", file=sys.stderr)
+        return 1
+
+    with server:
+        url = f"http://{HOST}:{server.server_port}/"
+        print(f"汇能智能已启动 {url} [{server.instance_id}]", flush=True)
+        if args.open:
+            Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

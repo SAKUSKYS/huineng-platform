@@ -1,0 +1,62 @@
+.enterprise-analysis {
+  display: grid; gap: var(--business-section-gap); grid-template-columns: minmax(0, 1fr);
+  min-width: 0; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--theme-text);
+  container: multi-analysis / inline-size;
+}
+.enterprise-analysis > * { min-width: 0; }
+.analysis-line, .ea-button, .analysis-line label, .ea-band { display: flex; align-items: center; gap: 7px; }
+.analysis-line { flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; }
+header.analysis-line { background: var(--theme-surface-muted); border-bottom: 1px solid var(--business-rule); }
+.analysis-line :is(h2,h3) { font-size: 15px; margin: 0 auto 0 0; overflow-wrap: anywhere; }
+.ea-download { margin-left: auto; }
+.ea-button, .enterprise-analysis :is(input, select) {
+  border: 1px solid var(--theme-border); border-radius: var(--business-control-radius);
+  min-height: 32px; padding: 0 8px; color: inherit; font: inherit; background: var(--theme-row); max-width: 100%;
+}
+.enterprise-analysis button:disabled { opacity: .45; }
+.enterprise-analysis :is(footer, p, summary) { color: var(--theme-text-muted); font-size: 12px; padding: 7px 12px; margin: 0; line-height: 1.6; }
+.enterprise-analysis summary { cursor: pointer; color: var(--theme-link); padding-top: 2px; }
+.ea-pricing { display: flex; flex-wrap: wrap; gap: 20px; padding: 0 12px 12px; }
+.ea-prices { display: grid; align-items: center; grid-template-columns: 66px repeat(3,minmax(0,82px)); gap: 4px; }
+.ea-prices input, .ea-band input { min-width: 0; width: 100%; box-sizing: border-box; padding: 0 3px; }
+.ea-prices + .ea-prices, .ea-band + .ea-band { margin-top: 4px; }
+.ea-band input { width: 62px; }
+.enterprise-analysis [role=alert] { color: var(--theme-danger); }
+.enterprise-analysis :is(small, .analysis-line span) { color: var(--theme-text-muted); font-size: 12px; font-weight: 400; }
+.ea-scroll { min-width: 0; overflow: auto; }
+.ea-scroll table { border-collapse: collapse; width: 100%; text-align: right; white-space: nowrap; font-size: 13px; }
+.ea-scroll :is(th,td) { border-bottom: 1px solid var(--business-rule); padding: 7px 10px; }
+.ea-scroll th { font-weight: 500; }
+.ea-scroll thead, .ea-scroll td:first-child { color: var(--theme-text-muted); font-size: 12px; }
+.ea-scroll tbody tr.focused { background: color-mix(in srgb,var(--ea-tone) 6%, transparent); }
+.ea-name, .ea-cell button, .ea-hours button { border: 0; color: inherit; font: inherit; background: transparent; padding: 0; }
+.ea-name { display: block; text-align: left; font-weight: 620; }
+.ea-name small { display: block; margin-top: 2px; }
+.ea-scroll td.ea-cell { padding: 0 4px; }
+.ea-cell button { position: relative; min-width: 72px; width: 100%; text-align: right; padding: 10px 6px; }
+.ea-cell i { position: absolute; right: 0; bottom: 0; height: 3px; background: var(--ea-tone); }
+.ea-cell button[aria-pressed=true], .ea-hours button[aria-pressed=true] { outline: 1px solid var(--ea-tone); outline-offset: -1px; background: var(--theme-accent-soft); }
+.ea-name:hover { color: var(--theme-link); }
+.enterprise-analysis :is(.ea-button, .ea-cell button, .ea-hours button):hover { background: var(--theme-accent-soft); }
+.ea-values { gap: 8px 22px; border-bottom: 1px solid var(--business-rule); }
+.ea-values b { font-size: 18px; color: var(--theme-text); padding: 0 3px; }
+.ea-split { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(370px,1fr); }
+.ea-split > * { min-width: 0; }
+.ea-split > * + * { border-left: 1px solid var(--business-rule); }
+.ea-hours { display: flex; gap: 2px; padding: 8px 12px 0; overflow-x: auto; }
+.ea-hours button { display: flex; flex-direction: column; flex: 1; min-width: 20px; align-items: center; justify-content: end; height: 105px; padding-top: 5px; }
+.ea-hours small { font-size: 11px; margin-top: 4px; }
+.ea-hours i { display: block; width: min(28px,64%); background: var(--ea-tone); min-height: 1px; }
+.ea-hours i.partial { background: repeating-linear-gradient(45deg, var(--ea-tone) 0 2px, transparent 2px 4px); }
+@container multi-analysis (max-width: 990px) {
+  .ea-split { grid-template-columns: minmax(0,1fr); }
+  .ea-split > * + * { border-left: 0; }
+  .ea-download { margin-left: 0; }
+}
+@container multi-analysis (max-width: 600px) {
+  .analysis-line { padding-inline: 8px; gap: 8px; }
+  .analysis-line label { gap: 3px; }
+  .analysis-line input { width: 116px; padding: 0 3px; }
+  .ea-scroll :is(th,td) { padding-inline: 6px; }
+  .ea-name { max-width: 125px; white-space: normal; overflow-wrap: anywhere; }
+}

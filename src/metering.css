@@ -1,0 +1,44 @@
+@import './business-page.css';
+
+.metering-page { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--business-section-gap); width: 100%;
+  min-width: 0; min-height: 0; overflow: auto; background: var(--theme-bg); color: var(--theme-text); }
+.metering-page .metering-head, .metering-page .metering-panel-head, .metering-page .metering-tools, .metering-page .metering-controls {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px 12px;
+}
+.metering-page .metering-head, .metering-page .metering-panel-head, .metering-page .metering-controls { justify-content: space-between; }
+.metering-page .metering-tools { min-width: 0; }
+.metering-page .metering-tools label { display: inline-flex; gap: 6px; align-items: center; min-width: 0; color: var(--theme-text-muted); white-space: nowrap; }
+.metering-page :is(select, input[type='month']) { min-height: 34px; min-width: 116px; max-width: min(50vw, 250px); padding: 4px 6px;
+  color: var(--theme-text); background: var(--theme-row); border: 1px solid var(--theme-input-border); border-radius: var(--shape-component-radius, 0); }
+.metering-page .metering-source { color: var(--theme-warning); font-size: 12px; }
+.metering-page .metering-controls { padding: 8px 12px; }
+.metering-page .metering-icon { min-width: 32px; padding-inline: 5px; }
+.metering-page .metering-controls nav { max-width: 100%; overflow: auto; }
+.metering-page .metering-controls select { min-width: min(195px, 58vw); }
+.metering-page .metering-panel { min-width: 0; }
+.metering-page .metering-panel-head { padding: 8px 12px; border-bottom: 1px solid var(--business-rule); }
+.metering-page .metering-panel-head h2 { margin: 0; font-size: 15px; font-weight: 670; }
+.metering-page .metering-panel-head .button { min-height: 34px; }
+.metering-page .metering-empty, .metering-page .metering-note, .metering-page .metering-feedback { margin: 0; padding: 9px 12px; color: var(--theme-text-muted); font-size: 13px; }
+.metering-page .metering-feedback { color: var(--theme-success); background: var(--theme-surface); }
+.metering-page .metering-error { color: var(--theme-danger); }
+.metering-page .metering-warning { color: var(--theme-warning); }
+.metering-page .metering-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0; border: 1px solid var(--theme-panel-border, var(--theme-border)); background: var(--business-rule); }
+.metering-page .metering-metrics > div { min-width: 0; padding: 10px 12px; background: var(--theme-surface); }
+.metering-page .metering-metrics dt { color: var(--theme-text-muted); font-size: 13px; }
+.metering-page .metering-metrics dd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 4px; margin: 3px 0 0; font-size: clamp(17px, 1.8vw, 24px); line-height: 1.14; font-weight: 640; overflow-wrap: anywhere; }
+.metering-page .metering-metrics small { color: var(--theme-text-muted); font-size: 12px; }
+.metering-page .metering-balance { border-inline: 0; border-bottom: 0; }
+.metering-page .metering-scroll { min-width: 0; max-height: 500px; overflow: auto; }
+.metering-page .metering-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.metering-page .metering-table thead { position: sticky; z-index: 1; top: 0; background: var(--theme-row); color: var(--theme-text-muted); font-size: 12px; }
+.metering-page .metering-table :is(th, td) { padding: 8px 12px; text-align: start; white-space: nowrap; border-bottom: 1px solid var(--business-rule); }
+.metering-page .metering-table tbody tr:last-child > * { border-bottom: 0; }
+.metering-page .metering-table tbody :is(th, td):last-child { max-width: 340px; overflow-wrap: anywhere; white-space: normal; }
+.metering-check { display: flex; align-items: center; gap: 6px; }
+.metering-bill-preview { margin: 0; color: var(--theme-text-muted); }
+.metering-bill-preview strong { color: var(--theme-text); font-size: 21px; margin-inline-start: 9px; }
+@media (max-width: 710px) {
+  .metering-page .metering-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metering-page .metering-metrics > div, .metering-page .metering-panel-head, .metering-page .metering-controls, .metering-page .metering-table :is(td, th) { padding-inline: 8px; }
+}

@@ -1,0 +1,63 @@
+html:is([data-shape="square"], [data-shape="flat"]) .business-page {
+  --business-page-inline-space: var(--workspace-padding-inline, 12px);
+  --business-header-space: 8px 12px;
+  --business-card-radius: 0px;
+  --business-control-radius: 0px;
+}
+
+html:is([data-shape="square"], [data-shape="flat"]) .business-page :is(.business-option, .business-segments, .business-segments button,
+  .comparison-tooltip, .chart-tooltip, .compare-legend button, .legend-item a, .energy-source, .daily-table td button,
+  .energy-bar, .branch-track, .chart-legend i, .business-warning, .business-success) { border-radius: 0; }
+html:is([data-shape="square"], [data-shape="flat"]) .energy-bar-button::before { border-radius: 0; }
+
+html:is([data-shape="square"], [data-shape="flat"]) .ops-dialog,
+html:is([data-shape="square"], [data-shape="flat"]) :is(.ops-dialog, .ops-list-page) :is(.ops-button, .alarm-button, .ops-error),
+html:is([data-shape="square"], [data-shape="flat"]) .ops-list-page :is(.alarm-filters, .work-filters, .inspection-filters) select,
+html:is([data-shape="square"], [data-shape="flat"]) .ops-list-page :is(.alarm-search, .work-search, .inspection-search, .work-tag),
+html:is([data-shape="square"], [data-shape="flat"]) .ops-dialog .ops-field :is(input, select, textarea) { border-radius: 0; }
+
+@media screen {
+  html:is([data-shape="square"], [data-shape="flat"]) .business-page .business-segments {
+    gap: 4px;
+    padding: 2px;
+    border: 1px solid var(--business-rule);
+  }
+
+  html:is([data-shape="square"], [data-shape="flat"]) .business-page .business-segments button[aria-pressed="true"] {
+    box-shadow: inset 0 -2px var(--theme-link);
+  }
+
+  html:is([data-shape="square"], [data-shape="flat"]) .business-page .business-option:is([aria-pressed="true"], :has(> input:checked)) {
+    box-shadow: inset 2px 0 var(--theme-link);
+  }
+
+  html:is([data-shape="square"], [data-shape="flat"]) .business-page :is(.compare-panel-title, .detail-card-head,
+    .energy-panel-head, .trend-chart-heading, .directory-title) {
+    border-block-end: 1px solid var(--business-rule);
+  }
+
+  html:is([data-shape="square"], [data-shape="flat"]) .business-page :is(.picker-filters, .directory-search) { margin-block-start: 8px; }
+  html:is([data-shape="square"], [data-shape="flat"]) .business-page :is(.series-title, .energy-panel-head, .detail-card-head, .trend-chart-heading) {
+    background: var(--theme-surface-muted);
+  }
+}
+
+@media screen and (min-width: 761px) {
+  html:is([data-shape="square"], [data-shape="flat"]) .business-page :is(.tree-title, .compare-panel-title, .directory-title, .energy-panel-head) {
+    min-height: 40px;
+  }
+
+  html:is([data-shape="square"], [data-shape="flat"]) .business-page :is(.detail-metrics article, .energy-metric, .trend-stat) { padding-block: 12px; }
+
+  html:is([data-shape="square"], [data-shape="flat"]) .business-page :is(.device-table, .point-table, .detail-table, .alarm-table,
+    .work-table, .inspection-table, .branch-table, .report-table) :is(th, td) { padding-block: 6px; }
+  html:is([data-shape="square"], [data-shape="flat"]) .business-page :is(.branch-table, .report-table) tbody :is(th, td) { height: 36px; }
+  html:is([data-shape="square"], [data-shape="flat"]) .business-page .daily-table tbody :is(th, td) { height: 32px; }
+
+  html:is([data-shape="square"], [data-shape="flat"]) .ops-dialog :is(.ops-dialog-head, .ops-dialog-body) { padding-inline: 20px; }
+}
+
+@media screen and (pointer: coarse) {
+  html:is([data-shape="square"], [data-shape="flat"]) .business-page :is(.business-segments button, .tree-branches button,
+    .tree-root .all-devices, .directory-point, .device-toggle) { min-height: 40px; }
+}

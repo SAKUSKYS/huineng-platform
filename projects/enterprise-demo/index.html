@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-accent="blue" data-shape="square">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101216" />
+    <meta name="description" content="汇能智能综合企业演示站 · 综合能源监测平台" />
+    <meta http-equiv="Content-Security-Policy" content="frame-src http://127.0.0.1:18732/tickets.html http://127.0.0.1:18732/inventory-bridge.html http://127.0.0.1:18732/authorization-bridge.html" />
+    <title>汇能智能 · 综合能源监测平台</title>
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%brand.svg" />
+    <script src="%BASE_URL%appearance-bootstrap-v5.js"></script>
+    <style>
+      html { color-scheme: dark; background: #101216; }
+      html[data-theme="light"] { color-scheme: light; background: #f3f5f7; }
+      html[data-shape="flat"] { background: #111820; }
+      html[data-shape="flat"][data-theme="light"] { background: #edf1f5; }
+      html[data-shape="glass"] { background: #0f1c2b; }
+      html[data-shape="glass"][data-theme="light"] { background: #e0eaf1; }
+      html:is([data-shape="glass-v2"], [data-shape="glass-v3"]) { background: #181d26; }
+      html:is([data-shape="glass-v2"], [data-shape="glass-v3"])[data-theme="light"] { background: #e9edf2; }
+      html[data-ui="industrial"] { background: #091a2a; }
+      html[data-ui="industrial"][data-theme="light"] { background: #dce6ee; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

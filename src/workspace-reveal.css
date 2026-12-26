@@ -1,0 +1,81 @@
+@media (prefers-reduced-motion: no-preference) {
+  [data-workspace-update]:not([data-workspace-reveal]) {
+    transition-duration: var(--data-change-duration, 400ms);
+    transition-timing-function: var(--data-change-easing, cubic-bezier(.22, .68, .25, 1));
+  }
+  [data-workspace-update="width"]:not([data-workspace-reveal]) { transition-property: width; }
+  [data-workspace-update="span"]:not([data-workspace-reveal]) { transition-property: left, width; }
+  [data-workspace-update="position"]:not([data-workspace-reveal]) { transition-property: left; }
+  [data-workspace-update="arc"]:not([data-workspace-reveal]) {
+    transition-property: stroke-dasharray, stroke-dashoffset;
+    --data-change-duration: 440ms;
+  }
+
+  [data-workspace-reveal] {
+    animation-timing-function: cubic-bezier(.18, .72, .28, 1);
+    animation-delay: var(--workspace-reveal-delay, 0ms);
+    animation-fill-mode: both;
+  }
+
+  [data-workspace-reveal="number"] {
+    animation-name: workspace-reveal-number;
+    animation-duration: 330ms;
+  }
+
+  [data-workspace-reveal="arc"] {
+    animation-name: workspace-reveal-arc;
+    animation-duration: 490ms;
+  }
+
+  [data-workspace-reveal="bar"] {
+    animation-name: workspace-reveal-bar;
+    animation-duration: 420ms;
+    transform-origin: var(--workspace-reveal-origin, left center);
+  }
+
+  [data-workspace-reveal="gauge"] {
+    animation-name: workspace-reveal-gauge;
+    animation-duration: 400ms;
+  }
+
+  [data-workspace-reveal="marker"] {
+    animation-name: workspace-reveal-marker;
+    animation-duration: 300ms;
+    animation-delay: calc(var(--workspace-reveal-delay, 0ms) + 90ms);
+  }
+
+  [data-workspace-reveal="spark"] {
+    animation-name: workspace-reveal-spark;
+    animation-duration: 410ms;
+  }
+
+  @keyframes workspace-reveal-number {
+    from { opacity: .46; clip-path: inset(68% -.2em -.15em -.2em); }
+    to { opacity: 1; clip-path: inset(-.15em -.2em -.15em -.2em); }
+  }
+
+  @keyframes workspace-reveal-arc {
+    from { stroke-dasharray: 0 100; }
+    to { stroke-dasharray: var(--workspace-reveal-arc); }
+  }
+
+  @keyframes workspace-reveal-bar {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+
+  @keyframes workspace-reveal-gauge {
+    from { clip-path: inset(-3px 100% -3px -3px); }
+    to { clip-path: inset(-3px -3px -3px -3px); }
+  }
+
+  @keyframes workspace-reveal-marker {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes workspace-reveal-spark {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0 0 0 0); }
+  }
+}

@@ -1,0 +1,68 @@
+.shift-page { --business-control-radius: var(--shape-component-radius, 0); --business-card-radius: var(--shape-panel-radius, 0); }
+.shift-page > header, .shift-page .shift-section, .shift-page .shift-diagnosis { margin-bottom: 16px; }
+.shift-page .benchmark-metrics, .shift-page .energy-toolbar { margin: 16px 0; }
+.shift-page .warn, .shift-page .energy-panel-head .warn { color: var(--theme-warning); }
+.shift-page .energy-field input[type="checkbox"] { min-height: 16px; accent-color: var(--theme-accent); }
+.shift-link { padding: 0; border: none; color: var(--theme-link); background: transparent; }
+.shift-link:hover { text-decoration: underline; }
+.shift-hint { padding: 8px 16px; color: var(--theme-text-muted); line-height: 1.6; font-size: 12px; }
+.shift-page > .shift-hint { padding: 0 0 8px; }
+.shift-scroll { overflow: auto; }
+.shift-list { max-height: max(320px, calc(100dvh - 452px)); }
+.shift-scroll table { border-spacing: 0; width: 100%; white-space: nowrap; text-align: right; }
+.shift-scroll th, .shift-scroll td { padding: 8px 16px; height: 40px; border-bottom: 1px solid var(--energy-rule); font-weight: 400; }
+.shift-scroll th:first-child { text-align: left; }
+.shift-scroll thead th { position: sticky; top: 0; z-index: 1; font-size: 12px; font-weight: 550; color: var(--energy-soft); background: var(--energy-row); }
+.shift-scroll tbody tr:last-child > * { border-bottom: none; }
+.shift-scroll tbody tr:hover { background: var(--energy-row); }
+.shift-key, .shift-key span { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--theme-text-muted); }
+.shift-key { gap: 16px; }
+.shift-key span::before { content: ''; width: 12px; height: 8px; background: var(--energy-chart); }
+.shift-key span:nth-child(2)::before { background: var(--energy-warning); }
+.shift-key span:nth-child(3)::before, .shift-bar.partial i { background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 4px); }
+.shift-key span:last-child::before { height: 0; background: none; border-top: 2px dashed currentColor; }
+.shift-plot { display: grid; position: relative; margin: 24px 16px 32px 72px; min-width: 580px; height: clamp(112px, 18vh, 240px); }
+.shift-line { position: absolute; inset-inline: 0; border-top: 1px solid var(--energy-border); }
+.shift-line span, .shift-bar span { position: absolute; color: var(--energy-soft); font-size: 11px; }
+.shift-line span { right: calc(100% + 8px); top: -8px; }
+.shift-bar { position: relative; background: transparent; border: 0; padding: 0; color: var(--energy-chart); min-width: 0; }
+.shift-bar.shift-edge { border-left: 1px dashed var(--energy-border); }
+.shift-bar.over { color: var(--energy-warning); }
+.shift-bar:hover { background: var(--energy-hover); }
+.shift-bar i, .shift-bar em { position: absolute; inset-inline: 22%; }
+.shift-bar i { min-height: 2px; background: currentColor; }
+.shift-bar em { border-bottom: 2px dashed var(--theme-text-subtle); }
+.shift-bar span { left: 50%; top: calc(100% + 8px); transform: translateX(-50%); }
+.shift-diagnosis { display: grid; grid-template-columns: minmax(256px, 30%) minmax(0, 1fr); gap: 16px; }
+.shift-diagnosis section { min-width: 0; }
+.shift-queue { overflow-y: auto; max-height: max(352px, calc(100dvh - 448px)); }
+.shift-queue button { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; width: 100%; padding: 8px 16px; min-height: 40px;
+  color: var(--theme-text); background: transparent; border: none; border-top: 1px solid var(--energy-rule); text-align: left; }
+.shift-queue button:hover { background: var(--energy-row); }
+.shift-queue button[aria-pressed="true"] { background: var(--energy-hover); color: var(--theme-link); box-shadow: inset 2px 0 var(--theme-link); }
+.shift-page .shift-queue button:focus-visible { outline-offset: -2px; }
+.shift-advice { padding: 8px 16px; background: var(--energy-row); line-height: 1.65; }
+.shift-factors { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; padding: 16px; margin: 0; }
+.shift-factors dt, .shift-record small { color: var(--theme-text-muted); font-size: 12px; }
+.shift-factors dd { margin: 4px 0 0; font-size: 15px; font-weight: 600; }
+.shift-note { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px; border-top: 1px solid var(--energy-rule); }
+.shift-note input { min-width: 144px; flex: 1; min-height: 36px; padding: 4px 8px; border: 1px solid var(--theme-input-border); background: var(--energy-row); color: var(--theme-text); }
+.shift-form { display: grid; gap: 16px; }
+.shift-form .energy-toolbar, .shift-form .shift-hint { margin: 0; padding: 0; }
+.shift-form .energy-actions { justify-content: flex-end; }
+.shift-form .shift-link { margin-right: auto; }
+.shift-form .energy-field input { max-width: 140px; }
+.shift-record { border-top: 1px solid var(--energy-rule); padding: 8px 0; overflow-wrap: anywhere; line-height: 1.6; }
+@media (max-width: 1120px) {
+  .shift-scroll th, .shift-scroll td { padding-inline: 8px; }
+  .shift-diagnosis { grid-template-columns: minmax(0, 1fr); }
+  .shift-queue { max-height: 128px; }
+}
+@media (max-width: 640px) {
+  .shift-page .benchmark-metrics, .shift-factors { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .shift-page .energy-toolbar { margin: 8px 0; }
+  .shift-page .energy-field select { min-width: 80px; }
+  .shift-page .energy-panel-head h2 { flex-wrap: wrap; }
+  .shift-key { gap: 8px; }
+  .shift-queue { max-height: 96px; }
+}

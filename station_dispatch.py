@@ -1,0 +1,170 @@
+"""Local routing decisions for station-rule events. No transport or recipient log."""
+
+from contextlib import closing
+import json
+import sqlite3
+import time
+
+from customer_accounts import CURRENT_SITE_ID, effective_permissions, stored_site_scope
+from notification_preferences import (
+    CHANNELS, NotificationPreferences, PreferenceError,
+    default_preferences, effective_preferences, merge_preferences,
+)
+
+
+BATCH_SIZE = 64
+_REQUIRED = {"alarms.view", "notifications.manage"}
+
+
+def _subscriptions(rows, settings):
+    """Reduce the station's current account snapshot to routing flags only."""
+    eligible = False
+    subscriptions = []
+    for row in rows:
+        if row["enabled"] != 1 or row["must_change"] != 0:
+            continue
+        try:
+            scope = stored_site_scope(row)
+            if scope != "all" and CURRENT_SITE_ID not in scope:
+                continue
+            if not _REQUIRED.issubset(effective_permissions(row)):
+                continue
+            eligible = True
+            raw = json.loads(row["preferences"])
+            if not isinstance(raw, dict):
+                continue
+            prefs = merge_preferences(default_preferences(), raw)
+            if any(channel["enabled"] for channel in prefs["channels"].values()):
+                subscriptions.append(effective_preferences(prefs, settings)["effective"])
+        except (PreferenceError, ValueError, TypeError, RecursionError):
+            # A malformed account or subscription cannot qualify or block others.
+            continue
+    return subscriptions, "noEligibleAccount" if rows and not eligible else "noSubscription"
+
+
+def _decide(kind, level, settings, subscriptions, empty_reason):
+    counts = dict.fromkeys(CHANNELS, 0)
+    if not any(settings["channels"].values()):
+        return "stationDisabled", 0, counts
+    if level not in settings["levels"]:
+        return "stationLevel", 0, counts
+    if kind == "recovery" and not settings["includeRecovery"]:
+        return "stationRecovery", 0, counts
+    if not subscriptions:
+        return empty_reason, 0, counts
+    accounts = 0
+    for sub in subscriptions:
+        if level not in sub["levels"] or (kind == "recovery" and not sub["includeRecovery"]):
+            continue
+        if any(sub["channels"].values()):
+            accounts += 1
+            for name, enabled in sub["channels"].items():
+                counts[name] += int(enabled)
+    return ("providerUnavailable" if accounts else "noMatchingSubscription"), accounts, counts
+
+
+def _summary(row=None):
+    if row is None:
+        return dict(status="pending", reason="pending", channels=dict.fromkeys(CHANNELS, 0),
+                    accounts=0, assigned=0, revision=None, processedAt=None)
+    channels = {name: row[name] for name in CHANNELS}
+    return dict(status="unconnected" if row["accounts"] else "skipped", reason=row["reason"],
+                channels=channels, accounts=row["accounts"], assigned=sum(channels.values()),
+                revision=row["revision"], processedAt=row["processed_at"])
+
+
+class StationDispatch:
+    """The append-only event log doubles as an outbox. The last durable decision
+    is the cursor for this stream. Each bounded batch commits in full or retries.
+    """
+
+    def __init__(self, documents, monitoring):
+        self.business = documents.path.as_uri()
+        self.events = monitoring.documents.path.as_uri()
+        self.stream = monitoring.stream
+        with monitoring.documents.write() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS station_dispatch (
+                    stream INTEGER NOT NULL, event_id INTEGER NOT NULL,
+                    processed_at INTEGER NOT NULL, revision INTEGER NOT NULL,
+                    reason TEXT NOT NULL, accounts INTEGER NOT NULL,
+                    email INTEGER NOT NULL, sms INTEGER NOT NULL,
+                    wecom INTEGER NOT NULL, dingtalk INTEGER NOT NULL,
+                    PRIMARY KEY(stream, event_id)
+                ) WITHOUT ROWID
+            """)
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS station_dispatch_events ON station_rule_event(stream, id)
+                WHERE kind IN ('trigger','recovery')
+            """)
+
+    def _pending(self):
+        with closing(sqlite3.connect(self.events + "?mode=ro", uri=True, timeout=.05)) as db:
+            return db.execute("""
+                SELECT id, kind, level FROM station_rule_event
+                WHERE stream=? AND kind IN ('trigger','recovery')
+                  AND id > coalesce((SELECT max(event_id) FROM station_dispatch WHERE stream=?), 0)
+                ORDER BY id LIMIT ?
+            """, (self.stream, self.stream, BATCH_SIZE)).fetchall()
+
+    def _snapshot(self):
+        # No account names, credential fields or anonymous browser preferences.
+        # Release the read transaction before decoding addresses or taking a write lock.
+        with closing(sqlite3.connect(self.business + "?mode=ro", uri=True, timeout=.05)) as db:
+            db.execute("BEGIN")
+            policy = NotificationPreferences.policy(db)
+            db.row_factory = sqlite3.Row
+            rows = db.execute("""
+                SELECT a.enabled, a.must_change, a.administrator, a.site_scope, a.grants, a.denials,
+                       g.permissions AS group_permissions, p.preferences
+                FROM notification_preferences p
+                JOIN customer_account a ON a.id=p.owner_id
+                JOIN customer_permission_group g ON g.id=a.group_id
+            """).fetchall() if any(policy["settings"]["channels"].values()) else []
+        return policy, _subscriptions(rows, policy["settings"])
+
+    def process(self):
+        """Called by the watchdog, never by the ingest or list request."""
+        try:
+            events = self._pending()
+            if not events:
+                return 0
+            policy, (subscriptions, empty_reason) = self._snapshot()
+            decisions = {key: _decide(*key, policy["settings"], subscriptions, empty_reason)
+                         for key in {(kind, level) for _, kind, level in events}}
+            now = time.time_ns() // 1_000_000
+            batch = []
+            for event_id, kind, level in events:
+                reason, accounts, counts = decisions[kind, level]
+                batch.append((self.stream, event_id, now, policy["revision"], reason, accounts,
+                              counts["email"], counts["sms"], counts["wecom"], counts["dingtalk"]))
+            with closing(sqlite3.connect(self.events + "?mode=rw", uri=True, timeout=.05)) as db, db:
+                db.executemany("""
+                    INSERT INTO station_dispatch
+                        (stream,event_id,processed_at,revision,reason,accounts,email,sms,wecom,dingtalk)
+                    VALUES (?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(stream,event_id) DO NOTHING
+                """, batch)
+                return db.total_changes
+        except (sqlite3.Error, PreferenceError, ValueError, TypeError, RecursionError):
+            # Busy or unavailable database, or an unreadable policy. Leave the
+            # cursor unchanged and retry on the next tick without logging secrets.
+            return 0
+
+    def attach(self, events):
+        """Add summaries in one read per page. Listing events cannot trigger routing."""
+        selected = {event["id"]: event for event in events if event["kind"] in ("trigger", "recovery")}
+        if not selected:
+            return events
+        ids = [int(key.removeprefix("event-")) for key in selected]
+        for event in selected.values():
+            event["dispatch"] = _summary()
+        with closing(sqlite3.connect(self.events + "?mode=ro", uri=True, timeout=.15)) as db:
+            db.row_factory = sqlite3.Row
+            for start in range(0, len(ids), 500):
+                page = ids[start:start + 500]
+                slots = ",".join("?" for _ in page)
+                for row in db.execute(f"SELECT * FROM station_dispatch WHERE stream=? AND event_id IN ({slots})",
+                                      (self.stream, *page)):
+                    selected[f"event-{row['event_id']}"]["dispatch"] = _summary(row)
+        return events

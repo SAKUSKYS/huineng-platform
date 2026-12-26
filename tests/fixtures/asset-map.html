@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-shape="square" data-accent="blue">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>资产地图验证</title>
+<div id="app"></div>
+<script type="module">
+import { createApp, h, ref } from 'vue'
+import AssetMap from '/src/AssetMap.vue'
+import '/src/theme.css'
+import '/src/style.css'
+import '/src/business-page.css'
+
+const variant = new URLSearchParams(location.search).get('variant')
+const demo = !variant || variant === 'demo'
+if (new URLSearchParams(location.search).get('theme') === 'light') document.documentElement.dataset.theme = 'light'
+const sites = ref([
+  { id: 'station-east', name: '园区示例站', assetCount: 7, attentionCount: 1, latitude: 31.227, longitude: 121.511, coordinateSystem: 'WGS84', example: demo },
+  { id: 'station-west', name: '西区配电站', assetCount: 3, attentionCount: 0, latitude: 31.218, longitude: 121.474, coordinateSystem: 'GCJ02', example: demo },
+  { id: 'station-draft', name: '待登记位置站', assetCount: 1, attentionCount: 0, latitude: 120, longitude: null },
+])
+if (variant === 'same' || variant === 'demo-same') {
+  sites.value[1].latitude = sites.value[0].latitude
+  sites.value[1].longitude = sites.value[0].longitude
+  sites.value[1].coordinateSystem = 'WGS84'
+}
+const selected = ref(sites.value[0].id)
+window.mapFixture = { get selection() { return selected.value }, positionWrites: [], replaceSites: replacement => { sites.value = replacement } }
+
+createApp({
+  render: () => h('main', { class: 'business-page', style: { height: '100dvh', overflow: 'auto' } }, [
+    h('h1', { style: { marginBottom: '12px' } }, '资产地图'),
+    h(AssetMap, {
+      sites: sites.value, selectedId: selected.value, editable: variant !== 'readonly', demo: demo || variant === 'demo-same',
+      onSelect: id => { selected.value = id },
+      onSavePosition: position => {
+        window.mapFixture.positionWrites.push(position)
+        sites.value = sites.value.map(site => site.id === position.siteId ? { ...site, ...position } : site)
+      },
+    }),
+  ]),
+}).mount('#app')
+</script>
+</html>

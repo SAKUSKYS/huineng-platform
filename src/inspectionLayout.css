@@ -1,0 +1,38 @@
+.inspection-view .inspection-search { flex-basis:194px }
+.inspection-view .inspection-filters { padding-inline:8px; gap:8px }
+.inspection-view .inspection-actions { margin-left:auto }
+.inspection-view .inspection-table-scroll { max-height:max(340px,calc(100dvh - 300px)) }
+.inspection-view .inspection-table thead th { position:sticky; top:0; z-index:1 }
+@media (max-width:680px) {
+  .inspection-view .inspection-table-scroll { max-height:none }
+  .inspection-view .inspection-table,.inspection-view .inspection-table tbody { display:block; min-width:0 }
+  .inspection-view .inspection-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .inspection-view .inspection-table tbody tr {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; border-bottom:1px solid var(--ops-rule); padding:8px;
+  }
+  .inspection-view .inspection-table tbody tr td { padding:0; border:none; min-width:0; overflow-wrap:anywhere }
+  .inspection-view .inspection-table tbody tr td::before { color:var(--ops-muted) }
+  .inspection-view .inspection-table tbody tr td:nth-child(1) { grid-area:name }
+  .inspection-view .inspection-table strong { display:inline; margin-right:8px }
+  .inspection-view .inspection-table tbody tr td:nth-child(2) { grid-area:device }
+  .inspection-view .inspection-table tbody tr td:nth-child(6) { grid-area:state; justify-self:end }
+  .inspection-view .inspection-table tbody tr td:nth-child(7) { grid-area:actions }
+  .inspection-view .inspection-table tbody tr[data-inspection-plan-id] {
+    grid-template-areas:"name state" "device interval" "due due" "last last" "actions actions";
+  }
+  [data-inspection-plan-id] td:nth-child(3) { grid-area:interval; justify-self:end }
+  [data-inspection-plan-id] td:nth-child(4) { grid-area:due }
+  [data-inspection-plan-id] td:nth-child(4)::before { content:'下次巡检　' }
+  [data-inspection-plan-id] td:nth-child(5) { grid-area:last }
+  [data-inspection-plan-id] td:nth-child(5)::before { content:'上次巡检　' }
+  .inspection-view .inspection-table tbody tr[data-inspection-record-id] {
+    grid-template-areas:"name state" "device actor" "due due" "last last" "actions detail";
+  }
+  [data-inspection-record-id] td:nth-child(3) { grid-area:due }
+  [data-inspection-record-id] td:nth-child(3)::before { content:'计划日期　' }
+  [data-inspection-record-id] td:nth-child(4) { grid-area:last }
+  [data-inspection-record-id] td:nth-child(4)::before { content:'执行时间　' }
+  [data-inspection-record-id] td:nth-child(5) { grid-area:actor; justify-self:end }
+  [data-inspection-record-id] td:nth-child(7)::before { content:'关联工单　' }
+  [data-inspection-record-id] td:nth-child(8) { grid-area:detail; justify-self:end }
+}

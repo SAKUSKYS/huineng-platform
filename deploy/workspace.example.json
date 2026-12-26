@@ -1,0 +1,30 @@
+{
+  "monitorPort": 18733,
+  "monitorDb": "data/supervision.sqlite3",
+  "intervalSeconds": 5,
+  "timeoutSeconds": 2,
+  "services": [
+    {
+      "id": "provider",
+      "role": "provider",
+      "name": "服务方主平台",
+      "port": 18732
+    },
+    {
+      "id": "customer",
+      "role": "customer",
+      "name": "园区客户平台",
+      "tenantId": "LOCAL-PARK",
+      "tenantName": "园区示例客户",
+      "port": 18731
+    },
+    {
+      "id": "gateway",
+      "role": "gateway",
+      "name": "园区采集网关",
+      "customerId": "customer",
+      "mode": "simulation",
+      "port": 18735
+    }
+  ]
+}

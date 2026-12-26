@@ -1,0 +1,190 @@
+/* Industrial workspace for saved preferences and temporary preview links. Uses the shared square layout, with a
+   dedicated navigation strip and higher contrast for operational readings. */
+@media screen {
+  html[data-ui="industrial"][data-theme] {
+    --theme-topbar-bg: #0b2034;
+    --theme-topbar-text: #f3f9fe;
+    --theme-topbar-muted: #b1c9da;
+    --theme-topbar-hover: #19374f;
+    --theme-topbar-border: #2d495e;
+    --theme-nav-bg: #10283e;
+    --theme-nav-heading: #eff8ff;
+    --theme-nav-text: #bdd2e3;
+    --theme-nav-muted: #94b2c9;
+    --theme-nav-divider: #243e54;
+    --theme-nav-border: #2b455b;
+    --theme-nav-surface: #1b3a52;
+    --theme-nav-accent: #49dddc;
+    --theme-nav-active-bg: #145063;
+    --theme-nav-active: #efffff;
+    --theme-nav-focus: #7cefeb;
+    --theme-chart-2: var(--theme-chart-blue);
+    --theme-focus: var(--theme-link);
+    --theme-accent: var(--theme-link);
+    --theme-chart-primary: var(--theme-link);
+    --theme-accent-border: color-mix(in srgb, var(--theme-link) 48%, var(--theme-surface));
+  }
+  html[data-ui="industrial"][data-theme="dark"] {
+    --theme-bg: #091a2a;
+    --theme-surface: #10273b;
+    --theme-surface-muted: #1b3951;
+    --theme-surface-raised: #1b364c;
+    --theme-row: #132e44;
+    --theme-border: #29465b;
+    --theme-input-border: #456579;
+    --theme-text: #eff8fe;
+    --theme-text-muted: #b4ccdc;
+    --theme-text-subtle: #94afc3;
+    --theme-link: #54dcda;
+    --theme-accent-soft: #144656;
+    --theme-on-accent: #062a32;
+    --theme-detail-link: #82cef7;
+    --theme-detail-link-hover: #bcf7ff;
+    --theme-chart-grid: #315064;
+    --theme-chart-axis: #a8c5d9;
+    --theme-success: #72d9ac;
+    --theme-warning: #f3be72;
+    --theme-danger: #ff9f96;
+  }
+  html[data-ui="industrial"][data-theme="light"] {
+    --theme-bg: #dce6ee;
+    --theme-surface: #fff;
+    --theme-surface-muted: #e3edf5;
+    --theme-surface-raised: #fff;
+    --theme-row: #f2f7fa;
+    --theme-border: #bfcedb;
+    --theme-input-border: #9eb4c5;
+    --theme-text: #112e43;
+    --theme-text-muted: #415e72;
+    --theme-text-subtle: #506e82;
+    --theme-link: #006f7a;
+    --theme-accent-soft: #d4f1f3;
+    --theme-detail-link: #005b8b;
+    --theme-detail-link-hover: #013e61;
+    --theme-chart-grid: #ccdae4;
+    --theme-chart-axis: #476578;
+  }
+
+  html[data-ui="industrial"] .workbench {
+    --topbar-height: 56px;
+    --sidebar-width: 208px;
+    --workspace-padding-inline: 8px;
+    --workspace-gap: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  html[data-ui="industrial"] .workbench .topbar {
+    color-scheme: dark;
+    --theme-link: var(--theme-nav-accent);
+    --theme-focus: var(--theme-nav-focus);
+    --theme-accent-border: #396379;
+    --theme-accent-soft: #164154;
+    --theme-success: #72d9ac;
+    --theme-warning: #ffd183;
+    border-block-end: 2px solid #288f99;
+  }
+  html[data-ui="industrial"] .workbench .topbar-toggle { border: 0; background: transparent; }
+  html[data-ui="industrial"] .workbench .topbar-toggle:hover { background: var(--theme-topbar-hover); }
+  html[data-ui="industrial"] .brand-titles strong { font-size: 18px; letter-spacing: .06em; }
+  html[data-ui="industrial"] .brand-titles small { font-size: 11px; letter-spacing: .03em; }
+  html[data-ui="industrial"] .topbar-site svg { color: var(--theme-nav-accent); }
+  html[data-ui="industrial"] .site-simulation { color: #d4e4ed; background: #254158; }
+  html[data-ui="industrial"] .workbench .platform-nav {
+    --nav-row-padding: 12px;
+    --nav-icon-gap: 8px;
+    color-scheme: dark;
+  }
+  html[data-ui="industrial"] .platform-nav .nav-lookup {
+    background: #0c2134;
+    border-color: var(--theme-nav-border);
+    margin: 8px 12px 0;
+  }
+  html[data-ui="industrial"] .platform-nav .nav-lookup:focus-within { border-color: var(--theme-nav-focus); }
+  html[data-ui="industrial"] .platform-nav .nav-scroll { padding: 8px 0; }
+  html[data-ui="industrial"] .platform-nav .nav-group { margin-block-start: 4px; padding-block-start: 4px; }
+  html[data-ui="industrial"] .platform-nav .nav-group-toggle,
+  html[data-ui="industrial"] .platform-nav .nav-home { font-size: 14px; }
+  html[data-ui="industrial"] .platform-nav .nav-group-links a { font-size: 13px; }
+  html[data-ui="industrial"] .platform-nav .nav-group-links a::after {
+    content: '';
+    position: absolute;
+    inset-inline-start: 22px;
+    inset-block: 0;
+    width: 1px;
+    background: var(--theme-nav-border);
+  }
+  html[data-ui="industrial"] .platform-nav .nav-group-links a[aria-current]::after {
+    inset-inline-start: 19px;
+    inset-block: calc(50% - 3px);
+    width: 6px;
+    background: var(--theme-nav-accent);
+  }
+  html[data-ui="industrial"] .platform-nav .nav-matches a::after { content: none; }
+
+  html[data-ui="industrial"] .workbench .business-page {
+    --business-rule: color-mix(in srgb, var(--theme-border) 80%, var(--theme-surface));
+    --business-title-size: 20px;
+    --business-header-space: 8px 12px;
+  }
+  html[data-ui="industrial"] .business-page :is(.device-list-heading, .points-header, .tree-title, .directory-title,
+    .series-title, .detail-card-head, .energy-panel-head, .compare-panel-title, .solar-card-head),
+  html[data-ui="industrial"] .run-content .run-section-head {
+    background: color-mix(in srgb, var(--theme-surface-muted) 60%, var(--theme-surface));
+  }
+  html[data-ui="industrial"] .business-page .points-context { padding-block: 4px; }
+  html[data-ui="industrial"] .business-page :is(.search-field, .device-search):focus-within {
+    outline: 1px solid var(--theme-focus);
+    outline-offset: -1px;
+  }
+  html[data-ui="industrial"] .business-page :is(.business-option[aria-pressed="true"], .business-segments button[aria-pressed="true"]) {
+    color: var(--theme-link);
+    background: var(--theme-accent-soft);
+    font-weight: 650;
+  }
+  html[data-ui="industrial"] :is(.business-page, .run-content) table { font-variant-numeric: tabular-nums; }
+  html[data-ui="industrial"] :is(.business-page, .run-content) table thead th {
+    background: var(--theme-surface-muted);
+    border-bottom: 1px solid var(--theme-input-border);
+    color: var(--theme-text);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  html[data-ui="industrial"] :is(.business-page, .run-content) table thead th[aria-sort] { color: var(--theme-link); }
+  html[data-ui="industrial"] :is(.business-page, .run-content) table tbody tr:nth-child(even):where(:not([class]), [class=""]) {
+    background: var(--theme-row);
+  }
+  html[data-ui="industrial"] :is(.business-page, .run-content) table tbody tr:is(:hover, :focus-within, .focused, [aria-selected="true"]) {
+    background: var(--theme-accent-soft);
+    box-shadow: inset 3px 0 var(--theme-link);
+  }
+  html[data-ui="industrial"] .business-page .point-table .measure-value.good {
+    font-family: var(--mono);
+    color: var(--theme-text);
+    font-weight: 600;
+  }
+  html[data-ui="industrial"] .business-page .point-table .point-time { font-family: var(--mono); font-size: 12px; }
+  html[data-ui="industrial"] .business-page .point-table .pick-point small { font-family: var(--mono); }
+  html[data-ui="industrial"] .business-page .point-table .point-badge { font-size: 12px; }
+  html[data-ui="industrial"] .business-page .points-context { flex-shrink: 0; }
+  html[data-ui="industrial"] .run-content .run-kpi:first-child {
+    background: color-mix(in srgb, var(--theme-accent-soft) 55%, var(--theme-surface));
+    box-shadow: inset 3px 0 var(--theme-link);
+  }
+}
+
+@media screen and (min-width: 761px) {
+  html[data-ui="industrial"] .topbar { padding-inline: 16px; }
+  html[data-ui="industrial"] .topbar .identity { flex-basis: calc(var(--sidebar-width) - 24px); gap: 8px; }
+  html[data-ui="industrial"] .platform-nav:not(.navigation-drawer) { --nav-link-height: 32px; }
+  html[data-ui="industrial"] .platform-nav:not(.navigation-drawer) :is(.nav-home, .nav-group-toggle) { min-height: 36px; }
+  html[data-ui="industrial"] .workbench .business-page :is(.device-table, .point-table, .detail-table, .query-table,
+    .inventory-table, .dg-table, .alarm-table, .work-table, .report-table) :is(td, th) {
+    padding-block: 4px;
+    line-height: 1.35;
+    font-size: 13px;
+  }
+  html[data-ui="industrial"] .workbench .business-page table thead th { height: 32px; }
+}
+@media screen and (max-width: 760px) {
+  html[data-ui="industrial"] .workbench .business-page { --business-page-inline-space: 8px; }
+  html[data-ui="industrial"] .workbench .platform-nav .nav-group-links a { font-size: 14px; }
+}

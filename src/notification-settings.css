@@ -1,0 +1,112 @@
+.notification-panel { min-width: 0; overflow: hidden; container: notification-panel / inline-size; }
+.notification-section-heading {
+  padding: var(--business-header-space);
+  border-block-end: 1px solid var(--business-rule);
+  background: var(--theme-surface-muted);
+}
+.notification-section-heading h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.notification-section-heading p { margin: 3px 0 0; color: var(--theme-text-muted); font-size: 13px; line-height: 1.5; }
+.notification-form { display: grid; gap: 10px; padding: 8px 12px; }
+.notification-local-rows { display: grid; gap: 10px; }
+.notification-local-setting { min-width: 0; }
+.notification-local-option {
+  display: flex;
+  max-width: 460px;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  border-block-end: 1px solid var(--business-rule);
+  cursor: pointer;
+}
+.notification-local-option svg, .notification-channel-name svg { flex: none; color: var(--theme-text-muted); }
+.notification-local-option input[role="switch"] {
+  margin-inline-start: auto;
+}
+.notification-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; min-width: 0; padding: 0; margin: 0; border: 0; }
+.notification-choices legend { padding: 0; margin-block-end: 2px; font-size: 13px; font-weight: 600; }
+.notification-check { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; white-space: nowrap; cursor: pointer; }
+.notification-form-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px 12px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--business-rule);
+}
+.notification-form-footer p { margin-inline-end: auto; }
+.notification-preview { display: flex; flex-wrap: wrap; gap: 6px; }
+.notification-preview i { width: 8px; height: 8px; border-radius: 50%; background: var(--alarm-level-indicator); }
+.notification-panel .button { gap: 6px; font-size: 13px; }
+.notification-popup-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; max-width: 460px; padding-block: 8px; }
+.notification-popup-controls label { display: grid; gap: 4px; min-width: 0; font-size: 13px; }
+.notification-popup-controls select {
+  width: 100%; min-width: 0; min-height: 34px; padding: 0 8px; border: 1px solid var(--theme-input-border);
+  border-radius: var(--business-control-radius); color: var(--theme-text); background: var(--theme-surface);
+}
+.notification-sound-preview { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding-block: 8px; }
+.notification-volume { display: flex; flex: 1; align-items: center; gap: 8px; max-width: 320px; min-width: min(100%, 220px); min-height: 34px; font-size: 13px; }
+.notification-volume input { flex: 1; min-width: 0; height: 24px; accent-color: var(--theme-accent); }
+.notification-volume output { min-width: 4ch; text-align: end; color: var(--theme-text-muted); }
+.notification-sound-preview { max-width: 460px; }
+.notification-sound-preview button { margin-inline-end: auto; }
+@media (forced-colors: none) {
+  .notification-volume input { appearance: none; background: transparent; }
+  .notification-volume input::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(to right, var(--theme-accent) var(--notification-volume), var(--theme-input-border) var(--notification-volume)); }
+  .notification-volume input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: var(--theme-accent); }
+  .notification-volume input::-moz-range-track { height: 4px; background: var(--theme-input-border); }
+  .notification-volume input::-moz-range-progress { height: 4px; background: var(--theme-accent); }
+  .notification-volume input::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--theme-accent); }
+}
+.notification-channel-list { display: grid; }
+.notification-channel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 48px;
+  padding-block: 6px;
+  border-block-end: 1px solid var(--business-rule);
+}
+.notification-channel:first-child { padding-block-start: 0; }
+.notification-channel-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.notification-channel-name strong, .notification-channel-name span { display: block; }
+.notification-channel-name strong { font-weight: 620; font-size: 14px; }
+.notification-channel-name span { margin-block-start: 2px; color: var(--theme-text-subtle); font-size: 12px; }
+.notification-channel-name span.available { color: var(--theme-success); }
+.notification-address {
+  display: grid;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  gap: 4px;
+  width: min(100%, 320px);
+  min-width: 0;
+  color: var(--theme-text-muted);
+  font-size: 12px;
+}
+.notification-address input {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--theme-input-border);
+  border-radius: var(--business-control-radius);
+  color: var(--theme-text);
+  background: var(--theme-surface);
+}
+.notification-address input::placeholder { color: var(--theme-text-subtle); }
+.notification-subscribe { grid-column: -2; justify-self: end; }
+.notification-feedback, .notification-empty p { margin: 0; color: var(--theme-text-muted); font-size: 13px; }
+.notification-feedback.error { color: var(--theme-danger); }
+.notification-empty { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-height: 56px; padding: var(--business-header-space); }
+
+@container notification-panel (min-width: 430px) {
+  .notification-channel { grid-template-columns: 110px minmax(0, 1fr) auto; }
+  .notification-address { grid-row: auto; grid-column: 2; }
+}
+
+@container notification-panel (min-width: 680px) {
+  .notification-local-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
+  .notification-local-setting:first-child { padding-inline-end: 14px; }
+  .notification-local-setting:last-child { padding-inline-start: 14px; border-inline-start: 1px solid var(--business-rule); }
+}

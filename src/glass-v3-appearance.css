@@ -1,0 +1,111 @@
+:root[data-shape="glass-v3"][data-glass-v3-corners="square"] {
+  --shape-component-radius: 0px;
+  --glass-v2-radius: 0px;
+}
+
+:root[data-shape="glass-v3"][data-glass-v3-corners="square"] .workbench .business-page {
+  --business-card-radius: var(--glass-v2-radius);
+  --business-control-radius: var(--shape-component-radius);
+}
+
+:root[data-shape="glass-v3"][data-glass-v3-corners="square"] .run-overview :is(
+  .run-kpi, .run-control, .run-tabs, .run-tabs button, .chart-tooltip
+),
+:root[data-shape="glass-v3"][data-glass-v3-corners="square"] .overview-screen :is(
+  .ov-control, .simulation, .notice, .kpi-icon, .range-picker, .range-picker button, .station-icon, .metric-cell, .chart-tooltip
+),
+:root[data-shape="glass-v3"][data-glass-v3-corners="square"] .drawing-shell :is(
+  .version-pill, .diagram-panel, .diagram-version, .canvas-banner, .symbol-grid button, .point-filters button,
+  .point-row, .layer-row, .binding-choice, .metric-grid div, .property-input, .voltage-field, .voltage-field select,
+  .coordinate-form label, .binding-card, .object-icon, .inspector-hint, .scenario-chooser, .scenario-chooser button,
+  .alarm-toggle, .alarm-toggle strong, .alarm-row, .issue-list button
+),
+:root[data-shape="glass-v3"][data-glass-v3-corners="square"] :is(
+  .business-option, .business-segments, .business-segments button, .comparison-tooltip, .chart-tooltip,
+  .compare-legend button, .legend-item a, .energy-source, .daily-table td button, .business-warning, .business-success,
+  .ops-dialog, .ops-button, .ops-error, .alarm-button, .dialog, .message-inbox, .alarm-popover,
+  .ops-list-page :is(.alarm-filters, .work-filters, .inspection-filters) select,
+  .ops-list-page :is(.alarm-search, .work-search, .inspection-search, .work-tag),
+  .ops-dialog .ops-field :is(input, select, textarea):not([type="radio"], [type="checkbox"], [type="range"])
+) {
+  border-radius: var(--shape-component-radius);
+}
+
+:root[data-shape="glass-v3"][data-glass-v3-corners="square"] .drawing-shell .asset-tabs button.active::after {
+  border-radius: var(--shape-component-radius);
+}
+
+@media screen {
+  :root[data-shape="glass-v3"] .platform-nav :is(.nav-home, .nav-settings, .nav-group-links a)[aria-current] {
+    box-shadow: inset 0 0 0 1px var(--glass-v2-border);
+  }
+  :root[data-shape="glass-v3"] .platform-nav :is(.nav-home, .nav-group-links a)[aria-current]::before {
+    border-radius: min(2px, var(--shape-component-radius));
+  }
+
+  :root[data-shape="glass-v3"] .run-table thead { background: var(--glass-v2-soft); }
+  :root[data-shape="glass-v3"] .run-table th { background: transparent; }
+  :root[data-shape="glass-v3"] .run-tabs button[aria-pressed="true"] { border-color: var(--theme-accent-border); }
+
+  @container run-dashboard (min-width: 1450px) and (min-height: 850px) {
+    :root[data-shape="glass-v3"] .run-paper.run-circuit .run-section-head {
+      padding: 0;
+      border: 0;
+      background: transparent;
+    }
+  }
+
+  :root[data-shape="glass-v3"] .overview-screen .alarm-table thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    background: color-mix(in srgb, var(--glass-v2-opaque) 56%, var(--glass-v2-raised));
+    -webkit-backdrop-filter: var(--glass-v2-backdrop-strong, var(--glass-v2-backdrop));
+    backdrop-filter: var(--glass-v2-backdrop-strong, var(--glass-v2-backdrop));
+  }
+  :root[data-shape="glass-v3"] .overview-screen .alarm-table thead th {
+    position: static;
+    background: transparent;
+    color: var(--theme-text-muted);
+  }
+
+  :root[data-shape="glass-v3"] .overview-screen .kpi:not([data-alarm-level]) .kpi-icon {
+    background: color-mix(in srgb, var(--tone) 14%, var(--glass-v2-soft));
+    border-color: color-mix(in srgb, var(--tone) 32%, var(--glass-v2-border));
+  }
+
+  :root[data-shape="glass-v3"] .business-segments {
+    border: 1px solid var(--glass-v2-border);
+    box-shadow: none;
+  }
+  :root[data-shape="glass-v3"] .detail-actions a.detail-primary { background-color: var(--glass-v2-primary); }
+  :root[data-shape="glass-v3"] .detail-actions a.detail-primary:hover { background-color: var(--glass-v2-primary-hover); }
+
+  :root[data-shape="glass-v3"] .drawing-shell {
+    -webkit-backdrop-filter: var(--glass-v2-backdrop);
+    backdrop-filter: var(--glass-v2-backdrop);
+  }
+  :root[data-shape="glass-v3"] .drawing-shell :is(.diagram-head, .version-pill, .statusbar) {
+    color: var(--theme-text-muted);
+    background: var(--glass-v2-soft);
+    border-color: var(--glass-v2-border);
+  }
+  :root[data-shape="glass-v3"] .drawing-shell :is(.diagram-version, .button.monitor-fullscreen) {
+    color: var(--theme-text);
+    background: var(--glass-v2-fill);
+    border-color: var(--theme-input-border);
+  }
+  :root[data-shape="glass-v3"] .drawing-shell :is(.diagram-head svg, .monitor-title) { color: var(--theme-link); }
+  :root[data-shape="glass-v3"] .drawing-shell :is(.diagram-head h1, .monitor-title h1, .runtime-time strong) { color: var(--theme-text); }
+  :root[data-shape="glass-v3"] .drawing-shell .status-divider { border-color: var(--glass-v2-border); }
+  :root[data-shape="glass-v3"] .drawing-shell :is(.toolbar, .statusbar) :is(.simulation, .runtime-time, .alarm-toggle, .icon-button) {
+    color: var(--theme-text-muted);
+  }
+  :root[data-shape="glass-v3"] .drawing-shell .data-health.good { color: var(--theme-success); }
+  :root[data-shape="glass-v3"] .drawing-shell :is(.data-health.alarm, .alarm-toggle.hasAlarms) { color: var(--theme-danger); }
+  :root[data-shape="glass-v3"] .drawing-shell .data-health.stale { color: var(--theme-text-muted); }
+  :root[data-shape="glass-v3"] .drawing-shell :is(
+    .toolbar .icon-button:hover, .statusbar .alarm-toggle:is(:hover, [aria-expanded="true"]),
+    .button.monitor-fullscreen:hover:not(:disabled)
+  ) { color: var(--theme-link); background: var(--glass-v2-raised); }
+}

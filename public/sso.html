@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>统一登录 · 汇能智能</title>
+  <style>
+    body { margin: 0; display: grid; min-height: 100dvh; place-items: center; background: #f4f7fa; color: #14293c; font: 16px/1.6 system-ui, sans-serif; }
+    main { max-width: 26em; margin: 24px; }
+    h1 { font-size: 22px; }
+    a { color: #0869bd; }
+    button { margin-right: 16px; padding: 6px 16px; border: none; border-radius: 5px; background: #0869bd; color: white; font: inherit; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>汇能智能 · 统一登录</h1>
+    <p role="status">正在验证本站访问权限…</p>
+    <button hidden>切换为统一账号</button>
+    <a href="/" hidden>返回本站</a>
+  </main>
+  <script>
+    (async () => {
+      const code = new URLSearchParams(location.hash.slice(1)).get('code')
+      history.replaceState(null, '', '/sso')
+      const message = document.querySelector('p')
+      const proceed = document.querySelector('button')
+      const back = document.querySelector('a')
+      try {
+        if (!code || !/^[A-Za-z0-9_-]{43}$/.test(code) || self !== top) throw new Error()
+        const current = await fetch('/api/session', { cache: 'no-store', signal: AbortSignal.timeout(7000) })
+        if (!current.ok) throw new Error()
+        const session = await current.json()
+        const headers = { 'Content-Type': 'application/json' }
+        if (session.user) {
+          headers['X-CSRF-Token'] = session.csrfToken
+          message.textContent = '当前已登录 ' + session.user.name + '。切换后，本站将退出当前账号并以只读方式打开。'
+          proceed.hidden = back.hidden = false
+          await new Promise(resolve => proceed.onclick = resolve)
+          proceed.hidden = back.hidden = true
+          message.textContent = '正在验证本站访问权限…'
+        }
+        const response = await fetch('/api/session/exchange', {
+          method: 'POST', headers, body: JSON.stringify({ code }), signal: AbortSignal.timeout(7000),
+        })
+        if (!response.ok) throw new Error()
+        location.replace('/')
+      } catch {
+        message.textContent = '统一登录失败。请返回控制中心，重新选择有权访问的站点。'
+        back.hidden = false
+      }
+    })()
+  </script>
+</body>
+</html>

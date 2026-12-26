@@ -1,0 +1,93 @@
+.alarms-view .alarm-analysis-tabs {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  overflow: auto;
+  border-bottom: 1px solid var(--business-rule);
+}
+.alarm-analysis-tabs a {
+  min-height: 36px;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-bottom: -1px;
+  padding: 4px 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--theme-text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.alarm-analysis-tabs a:hover { color: var(--theme-text); }
+.alarm-analysis-tabs a:focus-visible { outline: 2px solid var(--theme-focus); outline-offset: -2px; }
+.alarm-analysis-tabs a[aria-current] { color: var(--theme-link); border-color: var(--theme-link); font-weight: 650; }
+.alarms-view .alarm-row-actions { display: table-cell; min-width: 117px; }
+.alarms-view .alarm-row-actions .alarm-link + .alarm-link { margin-inline-start: 9px; }
+.alarm-analysis-content { display: grid; align-content: start; gap: var(--business-section-gap); min-width: 0; }
+.alarm-analysis-surface { min-width: 0; }
+.alarm-analysis-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; min-height: 43px; padding: 7px 12px; border-bottom: 1px solid var(--business-rule); }
+.alarm-analysis-head :is(h2, h3) { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; font-weight: 650; }
+.alarm-analysis-head > span, .alarm-case-meta dt, .alarm-replay-footer, .alarm-timeline time, .alarm-timeline small, .alarm-related-list span { color: var(--theme-text-muted); font-size: 12px; }
+.alarm-analysis-empty, .alarm-analysis-notice { margin: 0; padding: 14px 12px; color: var(--theme-text-muted); font-size: 13px; }
+.alarm-analysis-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  --alarm-metric-border: var(--theme-panel-border, var(--theme-border));
+  background: var(--business-rule);
+  margin: 0;
+  border: 1px solid var(--alarm-metric-border);
+}
+.alarm-analysis-metrics > div { min-width: 0; padding: 10px 12px; background: var(--theme-surface); }
+.alarm-analysis-metrics dt { color: var(--theme-text-muted); font-size: 13px; }
+.alarm-analysis-metrics dd { margin: 2px 0 0; font-size: clamp(19px, 2.05vw, 28px); font-weight: 650; line-height: 1.2; }
+.alarm-trend { display: grid; grid-template-columns: repeat(var(--alarm-bin-count), minmax(0, 1fr)); gap: clamp(3px, 1vw, 12px); height: 167px; padding: 16px 12px 8px; }
+.alarm-trend-bin { display: grid; min-width: 0; grid-template-rows: minmax(0, 1fr) 21px; justify-items: center; text-align: center; }
+.alarm-trend-bin small { align-self: end; color: var(--theme-text-muted); font-size: 11px; white-space: nowrap; }
+.alarm-trend-bar { display: flex; align-items: end; justify-content: center; width: min(100%, 74px); height: 100%; border-bottom: 1px solid var(--theme-chart-grid); text-decoration: none; }
+.alarm-trend-bar span { position: relative; display: grid; width: 100%; height: var(--alarm-fill); color: var(--theme-text); background: var(--theme-chart-primary); }
+.alarm-trend-bar strong { position: absolute; inset: auto 0 calc(100% + 1px); font-size: 11px; line-height: 1.1; }
+.alarm-trend a:hover span { background: var(--theme-link); }
+.alarm-trend a:focus-visible { outline: 2px solid var(--theme-focus); outline-offset: 1px; }
+.alarm-breakdown-grid, .alarm-fault-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--business-section-gap); }
+.alarm-breakdown, .alarm-related-list, .alarm-related-devices, .alarm-timeline { list-style: none; margin: 0; padding: 6px 12px 9px; }
+.alarm-breakdown.is-ranked, .alarm-related-list, .alarm-timeline { max-height: 360px; overflow-y: auto; }
+.alarm-breakdown-row { display: grid; align-items: center; grid-template-columns: minmax(80px, 31%) minmax(34px, 1fr) minmax(24px, auto); gap: 7px; min-height: 29px; padding: 3px 4px; color: var(--theme-text); font-size: 13px; text-decoration: none; }
+.alarm-breakdown-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alarm-breakdown-row strong { text-align: end; }
+.alarm-breakdown-track { height: 5px; background: var(--theme-row); }
+.alarm-breakdown-track i { display: block; height: 100%; background: var(--theme-chart-primary); }
+a.alarm-breakdown-row:is(:hover, :focus-visible) { color: var(--theme-link); background: var(--theme-row); }
+a.alarm-breakdown-row:focus-visible { outline: 2px solid var(--theme-focus); outline-offset: 0; }
+.alarm-analysis-select { padding: 7px 12px; }
+.alarm-analysis-select label, .alarm-case-actions, .alarm-case-actions label, .alarm-case-header > div, .alarm-replay-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; min-width: 0; }
+.alarm-analysis-select select { width: min(100%, 525px); }
+.alarm-case-actions select { min-width: 132px; max-width: 100%; }
+.alarm-analysis-select :is(select, button), .alarm-case-actions :is(select, button, .button) { min-height: 34px; }
+.alarm-case-header h2 { overflow-wrap: anywhere; }
+.alarm-case-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; padding: 9px 12px; margin: 0; }
+.alarm-case-meta dd { margin: 3px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.alarms-view .alarm-replay-chart .comparison-plot { height: clamp(205px, 32vh, 310px); }
+.alarm-replay-footer { padding: 7px 12px; border-top: 1px solid var(--business-rule); gap: 5px 12px; }
+.alarm-replay-footer strong { color: var(--theme-text); }
+.alarm-replay-footer time { margin-inline-start: 4px; }
+.alarm-timeline li { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 8px 12px; padding: 8px 0; border-bottom: 1px solid var(--business-rule); }
+.alarm-timeline li:last-child { border-bottom: 0; }
+.alarm-timeline li div { border-inline-start: 2px solid var(--theme-border); padding-inline-start: 8px; }
+.alarm-timeline li[data-event='start'] div { border-color: var(--theme-warning); }
+.alarm-timeline li[data-event='recovery'] div { border-color: var(--theme-success); }
+.alarm-timeline li small { margin-inline-start: 8px; }
+.alarm-timeline li p { margin: 3px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.alarm-related-list li { display: grid; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--business-rule); }
+.alarm-related-list li:last-child { border-bottom: 0; }
+.alarm-related-list a { justify-self: start; }
+.alarm-related-devices { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.alarm-related-devices li { display: flex; flex-wrap: wrap; gap: 5px 7px; }
+.alarm-related-devices span { color: var(--theme-text-muted); }
+@media (max-width: 740px) {
+  .alarm-analysis-metrics, .alarm-case-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .alarm-breakdown-grid, .alarm-fault-grid { grid-template-columns: minmax(0, 1fr); }
+  .alarm-analysis-tabs a { padding-inline: 9px; }
+  .alarm-analysis-select :is(select, button) { width: min(100%, 470px); }
+  .alarm-trend-bin:nth-child(even):not(:last-child) small { visibility: hidden; }
+  .alarm-trend { height: 132px; }
+}

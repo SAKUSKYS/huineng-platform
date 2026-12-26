@@ -1,0 +1,86 @@
+.commission { display: grid; gap: 16px; grid-template-columns: minmax(0,1fr); color: var(--theme-text); font-size: 13px; }
+.commission-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
+.commission section { min-width: 0; }
+.commission header, .line, .actions, .actions label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.commission header, .line { justify-content: space-between; }
+.commission header { padding: 8px 16px; min-height: 44px; background: var(--theme-surface-muted); border-bottom: 1px solid var(--business-rule); }
+.commission h2 { font-size: 15px; font-weight: 650; margin: 0; }
+.commission p { margin: 0; overflow-wrap: anywhere; line-height: 1.65; }
+.commission .notice { padding: 16px; }
+.commission .notice, .foot, .commission dt, .commission header span, .line span { color: var(--theme-text-muted); }
+.commission dt, .commission header span, .line span, .foot { font-size: 12px; }
+.commission .warning { color: var(--theme-warning); }
+.channel-data { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); margin: 0; padding: 16px; gap: 16px; }
+.checks .channel-data { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.channel-data dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.edit { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; padding: 16px; }
+.edit label { display: grid; min-width: 0; gap: 4px; color: var(--theme-text-muted); }
+.wide { grid-column: 1/-1; }
+.commission :is(input:not([type="checkbox"]), select, textarea) { min-width: 0; max-width: 100%; min-height: 36px; border: 1px solid var(--theme-input-border); border-radius: var(--shape-component-radius, 0);
+  color: var(--theme-text); background: var(--theme-row); padding: 4px 8px; font: inherit; }
+.commission input[type="checkbox"] { accent-color: var(--theme-accent); }
+.commission textarea { resize: vertical; font-family: Consolas, monospace; line-height: 1.5; }
+.edit :is(input,select,textarea) { width: 100%; }
+.commission .link { color: var(--theme-link); border: 0; background: none; padding: 0; white-space: nowrap; font: inherit; }
+.commission .link:hover:not(:disabled) { text-decoration: underline; }
+.commission button:disabled { opacity: .55; }
+.commission :is(button,a,input,textarea,select):focus-visible { outline: 2px solid var(--theme-focus); outline-offset: 2px; }
+.commission .result { padding: 8px; background: var(--theme-surface-muted); }
+.scroll { overflow: auto; max-height: max(272px, calc(100dvh - 440px)); }
+.commission table { width: 100%; min-width: 660px; border-spacing: 0; text-align: left; }
+.commission :is(td,th) { padding: 8px 16px; height: 40px; max-width: 320px; overflow-wrap: anywhere; border-bottom: 1px solid var(--business-rule); }
+.commission th { position: sticky; top: 0; background: var(--theme-row); z-index: 1; color: var(--theme-text-muted); font-size: 12px; font-weight: 600; }
+.commission tbody tr:hover { background: var(--theme-surface-muted); }
+@media (max-width: 1200px) {
+  .channel-data { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 980px) {
+  .commission-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 640px) {
+  .commission .technical-table, .technical-table tbody { display:block; min-width:0; }
+  .technical-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .technical-table tbody tr { display:block; padding:8px; border-bottom:1px solid var(--business-rule); }
+  .technical-table tbody td { display:block; height:auto; max-width:none; border:0; padding:2px 0; }
+  .technical-table td[data-label] { padding-left:88px; }
+  .technical-table td[data-label]::before { content:attr(data-label); float:left; margin-left:-88px; color:var(--theme-text-muted); }
+  .technical-table .link { min-height:36px; white-space:normal; overflow-wrap:anywhere; text-align:left; }
+  .technical-table td[data-label]:has(.link)::before { line-height:36px; }
+  .channel-data, .checks .channel-data { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .commission :is(.edit,.channel-data) { gap: 8px; padding: 8px; }
+  .commission header { padding-inline: 8px; }
+  .actions { min-width: 0; }
+}
+.checks { gap: 8px; font-variant-numeric: tabular-nums; }
+.checks .channel-data { padding-block: 8px; }
+.checks .critical { color: var(--theme-danger); }
+.check-message { padding: 0 16px 8px; color: var(--theme-text-muted); }
+.check-filters input[type="search"] { width: 216px; }
+.checks .check-table { min-width: 800px; }
+.check-table :is(td,th):is(:nth-child(1),:nth-child(2),:nth-child(5),:last-child) { white-space: nowrap; width: 1%; }
+.check-table .actions { flex-wrap: nowrap; }
+.check-table small { display: block; color: var(--theme-text-muted); font-size: 12px; }
+.check-table .link { min-height: 24px; }
+.check-detail,.check-exception { display: grid; gap: 8px; line-height: 1.6; overflow-wrap: anywhere; }
+.check-detail h3 { font-size: 15px; margin: 0; }
+.check-detail dl { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 8px 16px; margin: 0; }
+.check-detail dd { margin: 0; }
+.check-detail .ops-form,.check-exception { border-top: 1px solid var(--business-rule); margin-top: 8px; padding-top: 16px; }
+.check-detail textarea { font-family: inherit; }
+@media (max-width: 800px) {
+  .checks .check-scroll { max-height: max(340px,calc(100dvh - 420px)); }
+  .checks .check-table { display: block; min-width: 0; }
+  .check-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .check-table tbody { display: block; }
+  .check-table tbody tr { display: grid; grid-template-columns: auto auto minmax(0,1fr) auto; align-items: center; gap: 4px 8px; padding: 8px; border-bottom: 1px solid var(--business-rule); }
+  .checks .check-table tbody tr td { display: block; width: auto; height: auto; max-width: none; padding: 0; border: 0; }
+  .check-table td:nth-child(3) { grid-column: 1 / -1; grid-row: 2; font-weight: 600; }
+  .check-table td:nth-child(4) { grid-column: 1 / -1; grid-row: 3; color: var(--theme-text-muted); }
+  .check-table td:nth-child(6) { grid-column: 1 / -1; grid-row: 4; }
+  .check-table td:last-child { grid-column: 4; grid-row: 1; }
+  .check-table .link { min-height: 32px; }
+}
+@media (max-width: 480px) {
+  .check-filters input[type="search"] { width: 100%; }
+  .check-filters label { min-height: 28px; }
+}

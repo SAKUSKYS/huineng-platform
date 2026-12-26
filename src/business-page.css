@@ -1,0 +1,56 @@
+@import './business-square.css';
+
+.business-page {
+  --business-page-inline-space: var(--workspace-padding-inline, 16px);
+  --business-page-block-space: var(--workspace-padding-block, 8px);
+  --business-section-gap: var(--workspace-gap, 10px);
+  --business-title-size: 26px;
+  --business-header-space: 10px 12px;
+  --business-card-radius: 12px;
+  --business-control-radius: 8px;
+  --business-rule: color-mix(in srgb, var(--theme-border) 72%, var(--theme-surface));
+  padding: var(--business-page-block-space) var(--business-page-inline-space);
+  font-variant-numeric: tabular-nums;
+}
+.business-page h1 { margin: 0; font-size: var(--business-title-size); line-height: 1.3; font-weight: 670; }
+.business-page > header > :is(h1, :has(> h1)) { align-self: start; }
+.business-surface { border: 1px solid var(--theme-border); border-radius: var(--business-card-radius); background: var(--theme-surface); }
+.business-option { border-radius: 6px; background: transparent; color: var(--theme-text); }
+.business-option:is([aria-pressed="true"], :has(> input:checked)) {
+  background: color-mix(in srgb, var(--theme-link) 14%, var(--theme-surface));
+}
+.business-option[aria-pressed="true"] { color: var(--theme-link); font-weight: 600; }
+.business-option:focus-visible, .business-option:has(> input:focus-visible) {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: -2px;
+}
+.business-option > input:focus-visible { outline: none; }
+@media (hover: hover) {
+  .business-option:hover:not([aria-pressed="true"], :has(> input:is(:checked, :disabled))) {
+    background: var(--theme-surface-muted);
+  }
+}
+.business-segments {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--theme-bg);
+}
+.business-segments button {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--theme-text-muted);
+  white-space: nowrap;
+  font-size: 12px;
+}
+.business-segments button:hover { color: var(--theme-text); }
+.business-segments button[aria-pressed="true"] { background: var(--theme-accent-soft); color: var(--theme-link); font-weight: 650; }
+@media (max-width: 850px) {
+  .business-page { --business-page-inline-space: 12px; --business-title-size: 23px; }
+}

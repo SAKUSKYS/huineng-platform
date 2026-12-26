@@ -1,0 +1,57 @@
+.run-energy-strip { --run-energy-ruler: var(--run-border); }
+.run-energy-strip .run-section-head { flex-wrap: wrap; }
+.run-energy-strip .run-section-head > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; }
+.run-energy-source { color: var(--theme-text-muted); font-size: 12px; }
+.run-energy-window { font-variant-numeric: tabular-nums; }
+.run-energy-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.23fr) minmax(0, .92fr) minmax(0, 1fr);
+  padding-block-start: 8px;
+}
+.run-energy-panels[data-panels='1'] { grid-template-columns: minmax(0, 1fr); }
+.run-energy-panels[data-panels='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.run-energy-panel {
+  min-width: 0; min-height: 120px; padding: 8px 16px 2px; display: grid; grid-template-rows: auto 1fr; align-content: start;
+}
+.run-energy-panel + .run-energy-panel { border-inline-start: 1px solid var(--run-energy-ruler); }
+.run-energy-panel[data-renewable-panel='solar'] { --run-energy-line: var(--theme-chart-3); }
+.run-energy-panel[data-renewable-panel='grid'] { --run-energy-line: var(--theme-chart-primary); }
+.run-energy-measures { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: end; }
+.run-energy-measures > div { display: grid; gap: 3px; min-width: 0; }
+.run-energy-measures span, .run-energy-measures small, .run-energy-footnote { color: var(--theme-text-muted); font-size: 12px; }
+.run-energy-measures strong { color: var(--theme-text); font-size: clamp(16px, 2.2cqi, 22px); font-weight: 650; overflow-wrap: anywhere; }
+.run-energy-measures small { font-weight: 450; }
+.run-energy-trend {
+  position: relative; align-self: end; width: 100%; min-width: 0; max-width: 690px; height: 74px;
+  margin-block-start: 4px; color: var(--theme-text-muted);
+}
+.run-energy-trend svg { display: block; width: 100%; height: 100%; }
+.run-energy-gridline { stroke: var(--theme-chart-grid); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 2 4; }
+.run-energy-trend-area { fill: color-mix(in srgb, var(--run-energy-line) 17%, transparent); }
+.run-energy-trend-line { fill: none; stroke: var(--run-energy-line); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.run-energy-cursor { stroke: var(--theme-chart-axis); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+.run-energy-trend-dot { fill: var(--run-energy-line); }
+.run-energy-trend text { fill: var(--theme-chart-axis); font-size: 12px; }
+.run-energy-trend-tip {
+  position: absolute; z-index: 1; top: 4px; inset-inline-end: 4px; max-width: calc(100% - 8px);
+  padding: 2px 6px; background: var(--theme-surface-raised); color: var(--theme-text); border: 1px solid var(--run-border); font-size: 12px;
+}
+.run-energy-storage { grid-template-rows: auto 1fr auto; }
+.run-energy-storage-bars { display: grid; gap: 8px; padding-block: 9px 5px; min-width: 0; }
+.run-energy-storage-bars > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 8px; }
+.run-energy-storage-bars span { color: var(--theme-text-muted); font-size: 11px; }
+.run-energy-meter { width: 100%; max-width: 340px; height: 12px; }
+.run-energy-meter::-webkit-meter-bar { border: 0; border-radius: 0; background: var(--theme-surface-muted); }
+.run-energy-meter::-webkit-meter-optimum-value { border-radius: 0; background: var(--theme-chart-2); }
+.run-energy-storage-bars > div + div .run-energy-meter::-webkit-meter-optimum-value { background: var(--theme-chart-primary); }
+.run-energy-meter::-moz-meter-bar { border-radius: 0; background: var(--theme-chart-2); }
+.run-energy-footnote { padding-block: 0 6px; line-height: 1.4; }
+@media (max-width: 780px) {
+  .run-energy-panels:not([data-panels='1']) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .run-energy-panels[data-panels='3'] > :last-child { grid-column: 1 / -1; border-inline-start: 0; border-top: 1px solid var(--run-energy-ruler); }
+}
+@media (max-width: 550px) {
+  .run-energy-panels:not([data-panels='1']) { grid-template-columns: minmax(0, 1fr); }
+  .run-energy-panel { padding-inline: 9px; }
+  .run-energy-panel + .run-energy-panel { border-inline-start: 0; border-top: 1px solid var(--run-energy-ruler); }
+}

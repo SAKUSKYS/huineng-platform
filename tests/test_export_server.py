@@ -1,0 +1,144 @@
+"""Server archives are tested entirely outside the running deployment."""
+from contextlib import ExitStack
+import json
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from zipfile import ZipFile
+
+from project_release import activate_release, build_release, resolve_release, write
+from scripts.export_server import GATEWAY, PROVIDER_SITE, ROOT, SERVER, export_server
+from service_health import local_response
+from website.server import ASSETS, PAGES
+
+
+class ExportTests(unittest.TestCase):
+    def setUp(self):
+        work = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.root = work / "source"
+        self.archive = work / "server.zip"
+        self.config = self.root / "deploy/local.json"
+        for name in (*SERVER, *GATEWAY, *("provider/site/" + item for item in PROVIDER_SITE)):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, path)
+        self.spec = dict(services=[dict(role="provider", name="主平台", id="provider", port=18732)])
+        for name, project, port in (("customer", "enterprise-demo", 18731), ("room", "power-room", 18741)):
+            self.spec["services"].extend([
+                dict(role="customer", name=name, id=name, port=port, tenantId=name, tenantName=name,
+                     projectId=project, db=f"data/{name}/station.db"),
+                dict(role="gateway", id=name+"-gw", name="网关", port=port+4, customerId=name),
+            ])
+            folder = self.root / "projects" / project
+            (folder / "web").mkdir(parents=True)
+            write(folder / "project.json", dict(projectId=project, name=project, frontendVersion="1.0.0",
+                                                backendVersion="1.0.0", managementApi="v1", schemaVersion="1"))
+            (folder / "web/index.html").write_text(project, encoding="utf-8")
+            build_release(project, "1.0.0", root=self.root)
+            activate_release(project, "1.0.0", root=self.root)
+        write(self.config, self.spec)
+
+    def test_only_selected_releases_and_server_files(self):
+        build_release("power-room", "2.0.0", root=self.root)
+        for filename in ("data/customer/station.db", "deploy/.runtime/channel.key", "gateway/latest.log",
+                         "provider/site/credentials.json", "projects/power-room/web/private.js",
+                         "projects/unused/active.json", "node_modules/example.js", "dist/index.html"):
+            path = self.root / filename
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("DO_NOT_EXPORT", encoding="utf-8")
+        export_server(self.archive, root=self.root)
+        installed = self.root.parent / "installed"
+        with ZipFile(self.archive) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(json.loads(archive.read("deploy/local.json")), self.spec)
+            for name in archive.namelist():
+                self.assertNotIn(b"DO_NOT_EXPORT", archive.read(name))
+                self.assertFalse(name.startswith(("data/", "deploy/.runtime/", "website/", "control/")))
+                self.assertNotIn("2.0.0", name)
+                if name.startswith("projects/"):
+                    self.assertTrue(name.endswith("/active.json"))
+            self.assertIn("gateway/publisher.py", archive.namelist())
+            self.assertIn("deploy/linux/huineng@.service", archive.namelist())
+            archive.extractall(installed)
+        for project in ("enterprise-demo", "power-room"):
+            self.assertEqual(resolve_release(project, root=installed).manifest["release"], "1.0.0")
+        (installed / "data").mkdir()
+        (installed / "deploy/.runtime").mkdir()
+        result = subprocess.run([sys.executable, "-B", "-X", "utf8", "deploy/linux/check.py"],
+                                cwd=installed, capture_output=True, encoding="utf-8", timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count("huineng@"), 6)
+
+    def test_refuse_external_config_private_fields_and_damaged_release(self):
+        external = self.root.parent / "elsewhere.json"
+        write(external, self.spec)
+        with self.assertRaises(ValueError):
+            export_server(self.archive, external, root=self.root)
+        for field in ({"monitorDb": "../outside.sqlite3"}, {"password": "private"}):
+            write(self.config, self.spec | field)
+            with self.assertRaises(ValueError):
+                export_server(self.archive, root=self.root)
+        write(self.config, self.spec)
+        package = resolve_release("power-room", root=self.root)
+        (package.runtime / "server.py").write_text("changed", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            export_server(self.archive, root=self.root)
+        self.assertFalse(self.archive.exists())
+        self.archive.write_bytes(b"existing")
+        with self.assertRaises(ValueError):
+            export_server(self.archive, root=self.root)
+        self.assertEqual(self.archive.read_bytes(), b"existing")
+
+    def test_seven_service_archive_with_website_and_independent_status(self):
+        shutil.copytree(ROOT / "website", self.root / "website", ignore=shutil.ignore_patterns("__pycache__"))
+        (self.root / "website/site/assets/private.js").write_text("private", encoding="utf-8")
+        # Put the specialist first, so only the explicit demo binding can produce the correct link.
+        self.spec["services"].reverse()
+        self.spec["services"].append(dict(id="website", role="website", name="官网"))
+        ports = {}
+        with ExitStack() as stack:
+            for entry in [*self.spec["services"], {"id": "monitor"}]:
+                sock = stack.enter_context(socket.socket())
+                sock.bind(("127.0.0.1", 0))
+                ports[entry["id"]] = entry["port"] = sock.getsockname()[1]
+        self.spec["monitorPort"] = ports["monitor"]
+        write(self.config, self.spec)
+        export_server(self.archive, root=self.root)
+        installed = self.root.parent / "installed"
+        with ZipFile(self.archive) as archive:
+            self.assertEqual({n for n in archive.namelist() if n.startswith("website/site/")},
+                             {"website/site/" + name for name in ASSETS})
+            archive.extractall(installed)
+        (installed / "data").mkdir()
+        (installed / "deploy/.runtime").mkdir()
+
+        def run(*args):
+            proc = subprocess.run([sys.executable, "-B", "-X", "utf8", *args], cwd=installed,
+                                  capture_output=True, encoding="utf-8", timeout=70)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            return proc.stdout
+
+        def get(service, path, **headers):
+            with local_response(ports[service], "GET", path, 5, headers=headers) as response:
+                self.assertEqual(response.status, 200)
+                return response.read().decode()
+
+        self.assertEqual(run("deploy/linux/check.py").count("huineng@"), 7)
+        self.addCleanup(run, "platform_stack.py", "stop")
+        run("platform_stack.py", "start")
+        for page in PAGES:
+            html = get("website", "/" + page)
+            self.assertIn("综合站演示", html)
+            self.assertIn(f'http://127.0.0.1:{ports["customer"]}/', html)
+            for service in ("provider", "monitor", "room"):
+                self.assertNotIn(f'127.0.0.1:{ports[service]}', html)
+        self.assertNotIn("127.0.0.1:", get("website", "/", **{"X-Forwarded-Host": "example.invalid"}))
+        self.assertIn("汇能节点状态", get("monitor", "/"))
+        self.assertEqual({s["id"] for s in json.loads(get("monitor", "/api/service-status"))["services"]}, set(ports))
+        run("platform_stack.py", "stop", "--only", "provider")
+        self.assertEqual(json.loads(get("website", "/api/service-health"))["status"], "healthy")
+        self.assertIn("汇能节点状态", get("monitor", "/"))

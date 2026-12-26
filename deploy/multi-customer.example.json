@@ -1,0 +1,29 @@
+{
+  "monitorPort": 18833,
+  "monitorDb": "data/lab/supervision.sqlite3",
+  "intervalSeconds": 10,
+  "timeoutSeconds": 2,
+  "services": [
+    {
+      "id": "lab-provider", "role": "provider", "name": "多实例测试主平台", "port": 18832
+    },
+    {
+      "id": "park-east", "role": "customer", "name": "东园区实例", "port": 18841,
+      "tenantId": "PARK", "tenantName": "园区示例客户",
+      "db": "data/lab/park-east/huineng.sqlite3"
+    },
+    {
+      "id": "park-west", "role": "customer", "name": "西园区实例", "port": 18842,
+      "tenantId": "PARK", "tenantName": "园区示例客户",
+      "db": "data/lab/park-west/huineng.sqlite3"
+    },
+    {
+      "id": "plant", "role": "customer", "name": "生产基地实例", "port": 18843,
+      "tenantId": "PLANT", "tenantName": "工厂示例客户",
+      "db": "data/lab/plant/huineng.sqlite3"
+    },
+    { "id": "gw-east", "role": "gateway", "customerId": "park-east", "name": "东园区采集网关", "port": 18851, "mode": "simulation" },
+    { "id": "gw-west", "role": "gateway", "customerId": "park-west", "name": "西园区采集网关", "port": 18852, "mode": "simulation" },
+    { "id": "gw-plant", "role": "gateway", "customerId": "plant", "name": "生产基地采集网关", "port": 18853, "mode": "simulation" }
+  ]
+}

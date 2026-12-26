@@ -1,0 +1,175 @@
+.carbon-page { display: grid; grid-auto-rows: max-content; gap: 8px; min-width: 0; min-height: 0; overflow: auto;
+  scrollbar-color: var(--theme-scrollbar) transparent; }
+.carbon-heading, .carbon-context, .carbon-controls, .carbon-panel-head, .carbon-actions, .carbon-filters, .carbon-row-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.carbon-heading, .carbon-panel-head { justify-content: space-between; }
+.carbon-heading { min-height: 34px; }
+.carbon-context { color: var(--theme-text-muted); font-size: 12px; }
+.carbon-context > span + span { padding-inline-start: 8px; border-inline-start: 1px solid var(--business-rule); }
+.carbon-tabs { display: flex; flex-wrap: wrap; gap: 2px 8px; padding-inline: 8px; min-width: 0; }
+.carbon-tabs button {
+  min-height: 38px; padding-inline: 8px; border: 0; border-block-end: 2px solid transparent;
+  background: transparent; color: var(--theme-text-muted); font-size: 13px; white-space: nowrap;
+}
+.carbon-tabs button:hover, .carbon-tabs button[aria-pressed='true'] { color: var(--theme-link); }
+.carbon-tabs button[aria-pressed='true'] { border-block-end-color: var(--theme-link); font-weight: 650; }
+.carbon-tabs button:active, .carbon-chart-column:active, .carbon-link:active { scale: none; }
+.carbon-controls { padding-inline: 2px; }
+.carbon-controls label, .carbon-filters label { display: inline-flex; align-items: center; gap: 6px; color: var(--theme-text-muted); font-size: 13px; }
+.carbon-controls input, .carbon-filters select, .carbon-editor-meter input {
+  min-width: 0; min-height: 34px; padding-inline: 8px; border: 1px solid var(--theme-input-border);
+  border-radius: var(--business-control-radius, var(--shape-component-radius)); background: var(--theme-surface); color: var(--theme-text); font: inherit;
+}
+.carbon-controls input { width: 80px; }
+.carbon-mode-note, .carbon-feedback { margin: 0; color: var(--theme-text-muted); font-size: 12px; }
+.carbon-feedback { padding: 4px 0; color: var(--theme-success); }
+.carbon-metrics, .carbon-dashboard-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; align-items: stretch;
+}
+.carbon-dashboard-grid { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+.carbon-metric {
+  display: grid; gap: 4px; align-content: center; min-height: 76px; min-width: 0; padding: 8px 12px;
+}
+.carbon-metric > span, .carbon-metric small { color: var(--theme-text-muted); font-size: 12px; }
+.carbon-metric strong { color: var(--theme-text); font-size: clamp(19px, 2.2vw, 25px); font-weight: 650; overflow-wrap: anywhere; }
+.carbon-metric small { margin-inline-start: 6px; font-weight: 500; }
+:is(.carbon-metric, .carbon-budget-progress) strong.carbon-over-budget { color: var(--theme-danger); }
+.carbon-panel { min-width: 0; overflow: hidden; }
+.carbon-panel-head { min-height: 40px; padding: 7px 12px; border-block-end: 1px solid var(--business-rule); }
+.carbon-panel-head h2 { margin: 0; font-size: 15px; line-height: 1.3; font-weight: 650; }
+.carbon-empty { min-height: 48px; margin: 0; padding: 12px; color: var(--theme-text-muted); font-size: 13px; }
+.carbon-chart-meta { display: flex; justify-content: space-between; gap: 8px; padding: 7px 12px 0; color: var(--theme-text-muted); font-size: 12px; }
+.carbon-chart { display: grid; grid-template-columns: repeat(var(--carbon-buckets), minmax(0, 1fr)); gap: 2px; padding: 7px 12px 12px; }
+.carbon-chart-column {
+  display: grid; grid-template-rows: 142px auto; gap: 6px; min-width: 0; padding: 0; border: 0; background: transparent;
+  color: var(--theme-text-muted); font-size: 12px;
+}
+.carbon-chart-track {
+  display: flex; align-items: end; justify-content: center; min-width: 0; border-block-end: 1px solid var(--theme-chart-axis);
+  background: repeating-linear-gradient(to top, transparent, transparent calc(25% - 1px),
+    var(--theme-chart-grid) calc(25% - 1px), var(--theme-chart-grid) 25%);
+}
+.carbon-chart-track i { display: block; width: clamp(6px, 56%, 68px); background: var(--theme-chart-primary); opacity: .55; }
+.carbon-chart-column:is(:hover, [aria-pressed='true']) .carbon-chart-track i { opacity: 1; }
+.carbon-chart-column[aria-pressed='true'] { color: var(--theme-link); font-weight: 650; }
+.carbon-chart-detail { padding: 0 12px 8px; }
+.carbon-shares { display: grid; gap: 14px; padding: 12px; }
+.carbon-shares > div { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; }
+.carbon-shares span { color: var(--theme-text-muted); font-size: 13px; }
+.carbon-shares strong { font-size: 13px; font-weight: 650; }
+.carbon-shares meter { grid-column: 1 / -1; width: 100%; height: 10px; }
+.carbon-shares [data-kind='electricity'] { --carbon-meter: var(--theme-chart-primary); }
+.carbon-shares [data-kind='fuel'] { --carbon-meter: var(--theme-chart-3); }
+.carbon-shares [data-kind='other'] { --carbon-meter: var(--theme-chart-2); }
+.carbon-shares meter::-webkit-meter-bar { background: var(--theme-surface-muted); border: 0; border-radius: 0; }
+.carbon-shares meter::-webkit-meter-optimum-value { background: var(--carbon-meter); border-radius: 0; }
+.carbon-shares meter::-moz-meter-bar { background: var(--carbon-meter); border-radius: 0; }
+.carbon-filters { padding: 7px 12px; border-block-end: 1px solid var(--business-rule); color: var(--theme-text-muted); font-size: 13px; }
+.carbon-table-scroll { overflow: auto; scrollbar-color: var(--theme-scrollbar) transparent; }
+.carbon-table { width: 100%; border-collapse: collapse; text-align: start; }
+.carbon-table :is(th, td) { padding: 7px 12px; border-block-end: 1px solid var(--business-rule); text-align: start; overflow-wrap: anywhere; }
+.carbon-table thead, .carbon-table tfoot { background: var(--theme-surface-muted); color: var(--theme-text-muted); font-size: 12px; }
+.carbon-table tbody :is(th, td) { font-size: 13px; }
+.carbon-table th { font-weight: 650; }
+.carbon-table tbody th { color: var(--theme-text); }
+.carbon-table td small { display: block; margin-block-start: 2px; color: var(--theme-text-muted); font-size: 12px; }
+.carbon-table tr:last-child > * { border-block-end: 0; }
+.carbon-row-actions { min-width: max-content; }
+.carbon-link {
+  display: inline-flex; align-items: center; gap: 4px;
+  min-height: 26px; padding: 0; border: 0; background: transparent; color: var(--theme-link);
+  font-size: 13px; white-space: nowrap;
+}
+.carbon-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.carbon-budget-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 0; padding: 12px; }
+.carbon-budget-totals dt { color: var(--theme-text-muted); font-size: 13px; }
+.carbon-budget-totals dd { margin: 4px 0 0; font-size: 18px; font-weight: 650; }
+.carbon-budget-progress { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px 12px; }
+.carbon-budget-progress progress { width: min(100%, 560px); height: 12px; accent-color: var(--theme-link); }
+.carbon-budget-progress progress::-webkit-progress-bar { background: var(--theme-surface-muted); }
+.carbon-budget-progress progress::-webkit-progress-value { background: var(--theme-link); }
+.carbon-budget-progress progress:has(+ .carbon-over-budget)::-webkit-progress-value { background: var(--theme-danger); }
+.carbon-editor-note { margin: 0; color: var(--theme-text-muted); font-size: 12px; }
+.carbon-editor-option, .carbon-editor-meter, .carbon-editor-meter label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.carbon-editor-meter { justify-content: space-between; padding-block-start: 8px; border-block-start: 1px solid var(--theme-border); }
+.carbon-editor-meter label { font-size: 13px; color: var(--theme-text-muted); }
+.carbon-editor-meter input { color-scheme: inherit; }
+
+html[data-shape='flat'] :is(.carbon-panel-head, .carbon-filters) { border-color: transparent; }
+html[data-shape='flat'] .carbon-table { --business-rule: var(--theme-panel-border, var(--theme-border)); }
+
+@media (max-width: 880px) {
+  .carbon-dashboard-grid { grid-template-columns: 1fr; }
+  .carbon-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .carbon-panel-head, .carbon-empty, .carbon-filters, .carbon-table :is(th, td) { padding-inline: 8px; }
+  .carbon-table { min-width: 350px; }
+  .carbon-table-scroll[aria-label='碳排详情列表'] .carbon-table { min-width: 560px; }
+  .carbon-chart { padding-inline: 6px; gap: 1px; }
+  .carbon-chart-column { grid-template-rows: 114px auto; font-size: 10px; }
+}
+.carbon-page { grid-template-columns: minmax(0, 1fr); font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif; }
+.carbon-page svg { stroke-width: 1.5; }
+.carbon-page :is(.carbon-remark, .carbon-review-log) { font-size: 13px; line-height: 1.6; color: var(--theme-text-muted); padding: 8px 16px; margin: 0; overflow-wrap: anywhere; }
+.carbon-review-log { background: var(--theme-surface-muted); }
+.carbon-review-log summary { cursor: pointer; color: var(--theme-text); }
+.carbon-review-log p { margin: 4px 0 0; white-space: pre-wrap; }
+.carbon-review-layout { display: grid; grid-template-columns: minmax(200px, 23%) minmax(0, 1fr); }
+.carbon-source-list { border-inline-end: 1px solid var(--business-rule); }
+.carbon-source-list button { width: 100%; border: 0; padding: 16px; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; background: transparent; text-align: start; color: var(--theme-text); font-size: 13px; }
+.carbon-source-list button:hover { background: var(--theme-surface-muted); }
+.carbon-source-list button[aria-pressed="true"], .carbon-project-table tr[aria-current="true"] {
+  background: color-mix(in srgb, var(--theme-link) 8%, var(--theme-surface)); box-shadow: inset 2px 0 var(--theme-link);
+}
+.carbon-source-list small { grid-column: 1/-1; color: var(--theme-text-muted); font-size: 12px; }
+.carbon-source-list b, .carbon-panel-head h2, .carbon-project-table .carbon-link { overflow-wrap: anywhere; white-space: normal; text-align: start; }
+.carbon-page .carbon-issue { color: var(--theme-danger); }
+.carbon-ledger-table { min-width: 640px; }
+.carbon-project-table { min-width: 848px; }
+.carbon-project-table progress { display: block; width: 72px; height: 8px; accent-color: var(--theme-link); }
+.carbon-table.carbon-matrix { min-width: 912px; }
+.carbon-matrix :is(td, th) { text-align: right; padding: 4px 8px; }
+.carbon-matrix tbody :is(td, th) { font-size: 12px; }
+.carbon-matrix .carbon-link { font-size: 12px; }
+.carbon-matrix tr > th:first-child { text-align: start; position: sticky; left: 0; max-width: 128px; background: var(--theme-surface); }
+.carbon-matrix thead tr > th:first-child { background: var(--theme-surface-muted); }
+.carbon-matrix .carbon-link:not(.carbon-issue):not(:hover) { color: var(--theme-text); }
+.carbon-matrix td:last-child .carbon-link:not(.carbon-issue) { color: var(--theme-link); }
+.carbon-evidence, .carbon-source-list { min-width: 0; }
+.carbon-evidence .carbon-panel-head { padding-inline: 16px; }
+@media (max-width: 880px) {
+  .carbon-review-layout { grid-template-columns: minmax(0, 1fr); }
+  .carbon-source-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px,1fr)); border-inline-end: 0; border-bottom: 1px solid var(--business-rule); }
+  .carbon-source-list button { padding: 8px; }
+  .carbon-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 0; }
+  .carbon-tabs button { padding-inline: 4px; }
+  .carbon-evidence .carbon-panel-head, .carbon-page :is(.carbon-remark, .carbon-review-log) { padding-inline: 8px; }
+}
+.carbon-mobile-unit { display: none; }
+@media (max-width: 680px) {
+  .carbon-page :is(.carbon-project-table, .carbon-evidence .carbon-ledger-table) { display: block; min-width: 0; }
+  .carbon-page :is(.carbon-project-table, .carbon-evidence .carbon-ledger-table) thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .carbon-page :is(.carbon-project-table, .carbon-evidence .carbon-ledger-table) tbody { display: block; }
+  .carbon-page :is(.carbon-project-table, .carbon-evidence .carbon-ledger-table) tbody tr {
+    display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: center; padding: 8px; gap: 8px;
+    border-top: 1px solid var(--business-rule);
+  }
+  .carbon-page :is(.carbon-project-table, .carbon-evidence .carbon-ledger-table) tbody :is(th, td) { padding: 0; border: 0; }
+  .carbon-project-table td:first-child { grid-column: span 2; }
+  .carbon-project-table td:nth-child(3)::before { content: "目标"; }
+  .carbon-project-table td:nth-child(4)::before { content: "基线"; }
+  .carbon-project-table td:nth-child(5)::before { content: "本期排放"; }
+  .carbon-project-table td:nth-child(6)::before { content: "减排估算"; }
+  .carbon-project-table td:nth-child(7)::before { content: "完成率"; }
+  .carbon-project-table td:nth-child(8)::before { content: "得分"; }
+  .carbon-project-table td::before { display: block; color: var(--theme-text-muted); font-size: 12px; }
+  .carbon-project-table td:last-child { grid-column: 1/-1; }
+  .carbon-project-table .carbon-row-actions { justify-content: flex-end; gap: 16px; }
+  .carbon-evidence .carbon-ledger-table td:last-child { grid-column: 3; grid-row: 1; text-align: right; }
+  .carbon-evidence .carbon-ledger-table td:nth-child(4) { grid-column: 2; grid-row: 1; }
+  .carbon-evidence .carbon-ledger-table td:nth-child(2) { grid-column: 1; grid-row: 2; }
+  .carbon-evidence .carbon-ledger-table td:nth-child(3):not(:last-child) { grid-column: span 2; }
+  .carbon-mobile-unit { display: inline; }
+}

@@ -1,0 +1,228 @@
+@media screen {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) {
+    --shape-component-radius: 7px;
+    --glass-v2-radius: 11px;
+    --glass-v2-blur: 12px;
+    --glass-v2-backdrop: blur(var(--glass-v2-blur)) saturate(1.08);
+    --glass-v2-backdrop-strong: blur(calc(var(--glass-v2-blur) + 4px)) saturate(1.08);
+    --glass-v2-density: 29%;
+    --glass-v2-base: #0a0e16;
+    --glass-v2-opaque: #242c39;
+    --glass-v2-fill: color-mix(in srgb, var(--glass-v2-base) var(--glass-v2-density), transparent);
+    --glass-v2-raised: color-mix(in srgb, var(--glass-v2-base) calc(var(--glass-v2-density) + 16%), transparent);
+    --glass-v2-soft: color-mix(in srgb, var(--glass-v2-base) calc(var(--glass-v2-density) - 10%), transparent);
+    --glass-v2-row: color-mix(in srgb, var(--glass-v2-base) max(7%, calc(var(--glass-v2-density) - 19%)), transparent);
+    --glass-v2-border: #e3efff25;
+    --glass-v2-highlight: #e3efff1b;
+    --glass-v2-shadow: 0 6px 22px #080b1220;
+    --glass-v2-field: #181d26;
+    --glass-v2-ambient: color-mix(in srgb, var(--palette-bright) 12%, #414c5b);
+    --glass-v2-edge: color-mix(in srgb, var(--palette-bright) 7%, #2a3443);
+    --glass-v2-canvas: linear-gradient(132deg, var(--glass-v2-field), var(--glass-v2-ambient) 58%, var(--glass-v2-edge));
+    --glass-v2-wind-wash: linear-gradient(135deg, rgb(15 21 32 / 62%), rgb(16 26 39 / 43%));
+    --glass-v2-wall-wash: linear-gradient(132deg, rgb(15 20 29 / 71%), rgb(25 33 45 / 65%));
+    --theme-bg: var(--glass-v2-field);
+    --theme-surface: var(--glass-v2-fill);
+    --theme-surface-muted: var(--glass-v2-soft);
+    --theme-surface-raised: var(--glass-v2-raised);
+    --theme-row: var(--glass-v2-row);
+    --theme-border: var(--glass-v2-border);
+    --theme-input-border: #dbe7f33c;
+    --theme-panel-border: var(--glass-v2-border);
+    --theme-text: #eff4f9;
+    --theme-text-muted: #c5d0de;
+    --theme-text-subtle: #b7c5d5;
+    --theme-chart-grid: #bac8d235;
+    --theme-chart-axis: #c6d0dd;
+    --theme-topbar-bg: var(--glass-v2-fill);
+    --theme-topbar-border: var(--glass-v2-border);
+    --theme-topbar-hover: #e3efff18;
+    --theme-nav-bg: var(--glass-v2-fill);
+    --theme-nav-surface: #e3efff12;
+    --theme-nav-border: var(--glass-v2-border);
+    --theme-nav-divider: var(--glass-v2-border);
+    --theme-nav-heading: #f0f5fb;
+    --theme-nav-text: #d6e0ec;
+    --theme-nav-muted: #bbc9d7;
+    --theme-nav-active-bg: color-mix(in srgb, var(--palette-bright) 13%, #090e174c);
+    --theme-nav-active: #f3f7fc;
+  }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"])[data-theme="light"] {
+    --glass-v2-density: 37%;
+    --glass-v2-base: #ffffff;
+    --glass-v2-opaque: #e9edf2;
+    --glass-v2-border: #293e551f;
+    --glass-v2-highlight: #ffffff65;
+    --glass-v2-shadow: 0 7px 20px #2a486216;
+    --glass-v2-field: #e9edf2;
+    --glass-v2-ambient: color-mix(in srgb, var(--palette-color) 12%, #bccbd8);
+    --glass-v2-edge: color-mix(in srgb, var(--palette-color) 6%, #dbe3ea);
+    --glass-v2-wind-wash: linear-gradient(132deg, rgb(241 245 251 / 71%), rgb(230 237 248 / 60%));
+    --glass-v2-wall-wash: linear-gradient(132deg, rgb(239 244 250 / 81%), rgb(228 236 246 / 75%));
+    --theme-input-border: #344d6551;
+    --theme-text: #1e2e3e;
+    --theme-text-muted: #364c60;
+    --theme-text-subtle: #40576a;
+    --theme-chart-grid: #43596c36;
+    --theme-chart-axis: #3c5266;
+    --theme-topbar-hover: #334a6120;
+    --theme-nav-surface: #344b6014;
+    --theme-nav-heading: #1f3548;
+    --theme-nav-text: #30475b;
+    --theme-nav-muted: #425b70;
+    --theme-nav-active-bg: color-mix(in srgb, var(--palette-color) 13%, #ffffff4c);
+    --theme-nav-active: #1b3448;
+  }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"])[data-glass-v2-frost="low"] { --glass-v2-blur: 6px; }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"])[data-glass-v2-frost="high"] { --glass-v2-blur: 20px; }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"])[data-glass-v2-opacity="clear"] { --glass-v2-density: 21%; }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"])[data-glass-v2-opacity="solid"] { --glass-v2-density: 56%; }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]):where([data-glass-v2-background="wind"], :not([data-glass-v2-background])) {
+    --glass-v2-canvas: var(--glass-v2-wind-wash), url('/glass-v2-wind.jpg');
+  }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]):where([data-glass-v2-background="local"][data-glass-v2-wallpaper="on"]) {
+    --glass-v2-canvas: var(--glass-v2-wall-wash), var(--glass-v2-wallpaper, none);
+  }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .workbench {
+    --workspace-padding-inline: 16px;
+    --workspace-gap: 12px;
+    color: var(--theme-text);
+    background-color: var(--theme-bg);
+    background-image: var(--glass-v2-canvas);
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+  }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.topbar, .platform-nav, .run-overview, .overview-screen) {
+    -webkit-backdrop-filter: var(--glass-v2-backdrop);
+    backdrop-filter: var(--glass-v2-backdrop);
+  }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .topbar { box-shadow: inset 0 1px var(--glass-v2-highlight); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .topbar-toggle { border-color: var(--glass-v2-border); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .nav-scroll { padding-inline: 8px; }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .platform-nav :is(.nav-home, .nav-settings, .nav-group-links a)[aria-current] {
+    box-shadow: inset 0 0 0 1px var(--glass-v2-border), inset 0 1px var(--glass-v2-highlight);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .platform-nav :is(.nav-home, .nav-group-links a)[aria-current]::before {
+    width: 2px;
+    inset-block: 9px;
+    border-radius: 2px;
+  }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .run-overview { background: transparent; }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .run-content { --run-border: var(--glass-v2-border); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.run-kpis, .run-paper, .overview-screen .kpi, .overview-screen .ov-panel) {
+    background: var(--glass-v2-fill);
+    border: 1px solid var(--glass-v2-border);
+    border-radius: var(--glass-v2-radius);
+    box-shadow: var(--glass-v2-shadow);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .run-paper .run-section-head {
+    padding: 12px 20px;
+    border-block-end: 1px solid var(--glass-v2-border);
+    background: var(--glass-v2-row);
+    border-radius: var(--glass-v2-radius) var(--glass-v2-radius) 0 0;
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .run-energy-strip .run-section-head h2 { font-size: 16px; font-weight: 650; }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) :is(.run-tabs, .run-control, .run-table th) { background: var(--glass-v2-soft); }
+
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen {
+    --ov-bg: var(--glass-v2-field);
+    --ov-panel: var(--glass-v2-fill);
+    --ov-inset: var(--glass-v2-soft);
+    --ov-line: var(--glass-v2-border);
+    --ov-fg: var(--theme-text);
+    --ov-sub: var(--theme-text-muted);
+    --ov-link: var(--theme-link);
+    --blue: var(--theme-link);
+    --green: var(--theme-success);
+    --amber: var(--theme-warning);
+    --red: var(--theme-danger);
+    color-scheme: inherit;
+    background: transparent;
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.screen-title h1, .station-foot b, .kpi.blue strong, .kpi.muted:not([data-alarm-level]) strong) {
+    color: var(--theme-text);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.site-label, .updated b, .kpi-info > span, .chart-stat > span, .metric-cell > span, .level-list > div, .alarm-rank-row, .rank-num, .alarm-time) {
+    color: var(--theme-text-muted);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.metric-cell, .range-picker, .ov-control, .station-icon, .alarm-table th) {
+    background: var(--glass-v2-soft);
+    border-color: var(--glass-v2-border);
+    color: var(--theme-text-muted);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.range-picker button, .chart-source) { color: var(--theme-text-muted); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.range-picker button[aria-pressed="true"], .range-picker button:hover, .ov-control:hover) {
+    background: var(--glass-v2-raised);
+    color: var(--theme-link);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.screen-control svg, .ov-control svg, .metric-cell > span svg, .chart-stat.current strong, .station-icon svg) {
+    color: var(--theme-link);
+  }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.station-percent strong) { color: var(--theme-success); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.station-track, .rank-track, .alarm-table tbody tr:hover) { background: var(--glass-v2-soft); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen :is(.alarm-rank-row, .alarm-table th, .alarm-table td, .chart-stat) { border-color: var(--glass-v2-border); }
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .overview-screen .simulation {
+    color: var(--theme-warning);
+    background: var(--glass-v2-soft);
+    border-color: var(--glass-v2-border);
+  }
+
+  @media (max-width: 760px) {
+    :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .workbench { --workspace-padding-inline: 8px; --workspace-gap: 8px; }
+    :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]):where([data-glass-v2-background="wind"], :not([data-glass-v2-background])) .workbench {
+      background-position: center, 80% center;
+    }
+    :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) .run-paper .run-section-head { padding: 10px 12px; }
+  }
+}
+
+@media screen and (prefers-reduced-transparency: reduce), screen and (forced-colors: active) {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"])[data-theme] {
+    --glass-v2-canvas: none;
+    --glass-v2-backdrop: none;
+    --glass-v2-backdrop-strong: none;
+    --glass-v2-fill: var(--glass-v2-opaque);
+    --glass-v2-raised: var(--glass-v2-opaque);
+    --glass-v2-soft: var(--glass-v2-opaque);
+    --glass-v2-row: var(--glass-v2-opaque);
+    --glass-v2-shadow: none;
+  }
+}
+
+@media screen {
+  @supports not ((backdrop-filter: blur(8px)) or (-webkit-backdrop-filter: blur(8px))) {
+    :root:is([data-shape="glass-v2"], [data-shape="glass-v3"])[data-theme] {
+      --glass-v2-canvas: none;
+      --glass-v2-backdrop: none;
+      --glass-v2-backdrop-strong: none;
+      --glass-v2-fill: var(--glass-v2-opaque);
+      --glass-v2-raised: var(--glass-v2-opaque);
+      --glass-v2-soft: var(--glass-v2-opaque);
+      --glass-v2-row: var(--glass-v2-opaque);
+    }
+  }
+}
+
+@media print {
+  :root:is([data-shape="glass-v2"], [data-shape="glass-v3"]) {
+    --glass-v2-backdrop: none;
+    --glass-v2-backdrop-strong: none;
+    --glass-v2-fill: #fff;
+    --glass-v2-raised: #fff;
+    --glass-v2-soft: #fff;
+    --glass-v2-row: #fff;
+    --glass-v2-opaque: #fff;
+    --glass-v2-border: #777;
+    --glass-v2-highlight: transparent;
+    --glass-v2-shadow: none;
+  }
+}
