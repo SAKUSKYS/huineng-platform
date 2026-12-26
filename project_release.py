@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+import time
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
@@ -396,13 +397,54 @@ def preflight_release(project_id, release, root=ROOT, *, config=None, rollback=F
     return package
 
 
+ASSET_GRACE_SECONDS = 12 * 3600
+
+
+def previous_web_assets(package, root=ROOT):
+    """Only a verified, previously active bundle can serve open tabs after an upgrade."""
+    info = package.manifest
+    try:
+        project, base = folders(root, info["projectId"])
+        pointer = read(inside(project, "active.json"))
+        if any(pointer.get(k) != info[k] for k in ("projectId", "release", "digest")):
+            return None
+        old = pointer.get("previousAssets")
+        if not isinstance(old, dict):
+            return None
+        expires = old.get("expires")
+        if type(expires) is not int or not 0 < expires - time.time() <= ASSET_GRACE_SECONDS:
+            return None
+        release = version(old["release"])
+        if tuple(map(int, release.split("."))) >= tuple(map(int, info["release"].split("."))):
+            return None
+        previous = verify(inside(base, release), info["projectId"], release)
+        if (previous.manifest["digest"] != old["digest"] or not previous.manifest.get("lockVersion")
+                or previous.manifest["schemaVersion"] != info["schemaVersion"]
+                or previous.manifest.get("mode", "demo") != info.get("mode", "demo")):
+            return None
+        return previous.web.resolve(), expires
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+        # A pruned or damaged old release must never block a verified current release.
+        return None
+
+
 def activate_release(project_id, release, root=ROOT, *, config=None, rollback=False):
     project, _ = folders(root, project_id)
     package = preflight_release(project_id, release, root, config=config, rollback=rollback)
     active = project / "active.json"
     temp = project / f".active-{uuid4().hex}.tmp"
     try:
-        write(temp, {k: package.manifest[k] for k in ("projectId", "release", "schemaVersion", "digest")})
+        pointer = {k: package.manifest[k] for k in ("projectId", "release", "schemaVersion", "digest")}
+        if not rollback and active.exists():
+            previous = read(active)
+            old = version(previous["release"])
+            if old == release and isinstance(previous.get("previousAssets"), dict):
+                # A repeat activation is idempotent and cannot extend the grace period.
+                pointer["previousAssets"] = previous["previousAssets"]
+            elif previous.get("digest") and tuple(map(int, old.split("."))) < tuple(map(int, release.split("."))):
+                pointer["previousAssets"] = dict(release=old, digest=previous["digest"],
+                                                 expires=int(time.time()) + ASSET_GRACE_SECONDS)
+        write(temp, pointer)
         temp.replace(active)
     finally:
         temp.unlink(missing_ok=True)

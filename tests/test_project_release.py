@@ -1,9 +1,12 @@
 """Independent versions, copies and rollbacks. Only disposable workspaces are written."""
 from contextlib import redirect_stdout
+from http.client import HTTPConnection
 import io
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
+from threading import Thread
+import time
 import unittest
 from unittest.mock import patch
 
@@ -28,6 +31,71 @@ class ReleaseTests(unittest.TestCase):
         (project / "web/index.html").write_text(
             '<script id="project-modules" type="application/json">{}</script>', encoding="utf-8")
         return project
+
+    def test_open_tab_assets_survive_one_upgrade_only(self):
+        from server import HuinengServer
+
+        web = self.project / "web"
+        assets = web / "assets"
+        assets.mkdir()
+        names = ["Analysis-DnegO-ty.js", "Analysis-z4TngdFr.css", "plain.js",
+                 "config-12345678.json", "private-12345678.html"]
+        for name in names:
+            (assets / name).write_bytes(b"old")
+        (web / "old.html").write_bytes(b"old")
+        previous = releases.build_release("east", "1.0.0", self.root)
+        releases.activate_release("east", "1.0.0", self.root)
+        self.assertIsNone(releases.previous_web_assets(previous, self.root))
+        for name in names:
+            (assets / name).unlink()
+        (web / "old.html").unlink()
+        (assets / "Home-AbCdEf01.js").write_bytes(b"current")
+        package = releases.build_release("east", "1.0.1", self.root)
+        releases.activate_release("east", "1.0.1", self.root)
+        fallback = releases.previous_web_assets(package, self.root)
+        self.assertEqual(fallback[0], previous.web)
+        with patch("project_release.time.time", return_value=fallback[1] - 60):
+            releases.activate_release("east", "1.0.1", self.root)
+            self.assertEqual(releases.previous_web_assets(package, self.root), fallback)
+        self.assertIsNone(releases.previous_web_assets(previous, self.root))
+        with HuinengServer(0, self.work / "test.db", dist=package.web) as app:
+            app.previous_assets = fallback
+            thread = Thread(target=app.serve_forever, daemon=True)
+            thread.start()
+
+            def check(path, status, expected=None):
+                conn = HTTPConnection("127.0.0.1", app.server_port, timeout=4)
+                try:
+                    conn.request("GET", "/" + path)
+                    res = conn.getresponse()
+                    self.assertEqual(res.status, status, path)
+                    body = res.read()
+                    if expected is not None:
+                        self.assertEqual(body, expected)
+                finally:
+                    conn.close()
+            try:
+                check("assets/Home-AbCdEf01.js", 200, b"current")
+                for name in names[:2]:
+                    check("assets/" + name, 200, b"old")
+                for name in names[2:]:
+                    check("assets/" + name, 404)
+                check("old.html", 404)
+                check("assets/missing-abcdefgh.css", 404)
+                app.previous_assets = (fallback[0], time.time() - 1)
+                check("assets/" + names[0], 404)
+                check("assets/Home-AbCdEf01.js", 200, b"current")
+            finally:
+                app.shutdown()
+                thread.join()
+        with patch("project_release.time.time", return_value=fallback[1] + 1):
+            self.assertIsNone(releases.previous_web_assets(package, self.root))
+        releases.activate_release("east", "1.0.0", self.root, rollback=True)
+        self.assertIsNone(releases.previous_web_assets(previous, self.root))
+        releases.activate_release("east", "1.0.1", self.root)
+        (previous.web / "assets" / names[0]).write_bytes(b"tampered")
+        self.assertIsNone(releases.previous_web_assets(package, self.root))
+        self.assertEqual(releases.resolve_release("east", self.root), package)
 
     def test_copied_lock_rejects_same_version_with_different_bytes(self):
         package = releases.build_release("east", "1.0.0", self.root)

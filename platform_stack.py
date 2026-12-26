@@ -757,6 +757,8 @@ class Deployment:
         if release:
             if not dedicated:
                 raise ValueError("独立项目只能通过 start 或 run 在单独进程中运行")
+            from project_release import previous_web_assets
+            previous_assets = previous_web_assets(release, ROOT)
             HuinengServer = release_server(release.runtime)
         else:
             from server import HuinengServer
@@ -773,6 +775,7 @@ class Deployment:
                                 dist=self.frontends[target.id], instance_id=target.id, **links)
         if release:
             service.project_release = release.manifest
+            service.previous_assets = previous_assets
             if release.manifest.get('subprojects'):
                 service.project_directory = project_directory(self, target, release)
                 if hasattr(service, "enterprise_operations"):

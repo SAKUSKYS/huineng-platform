@@ -1465,7 +1465,16 @@ class Handler(health.LocalHandler):
         except (OSError, ValueError, RuntimeError):
             if path == "/" and not dist.is_dir():
                 raise RequestError(503, "找不到前端构建产物，请先生成 dist 目录。")
-            raise RequestError(404, "页面不存在。")
+            # An open tab may still import Vite chunks by their previous content hash.
+            # Never fall back for HTML, API responses, configuration or unhashed paths.
+            previous = getattr(self.server, "previous_assets", None)
+            if (not previous or time.time() >= previous[1]
+                    or not re.fullmatch(r"/assets/[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}\.(?:js|css)", path)):
+                raise RequestError(404, "页面不存在。")
+            try:
+                file_path = health.public_file(previous[0], path)
+            except (OSError, ValueError, RuntimeError):
+                raise RequestError(404, "页面不存在。") from None
         content_type = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
         if file_path.suffix in {".js", ".mjs"}:
             content_type = "text/javascript"
