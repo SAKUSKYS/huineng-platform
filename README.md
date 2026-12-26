@@ -6,6 +6,8 @@
 
 [平台架构与运行核验](https://github.com/SAKUSKYS/huineng-docs/blob/dev-20261226.4/docs/平台架构与运行核验-20261226.md) · [可选控制中心部署清单](deploy/control.example.json)
 
+[开发日志](https://github.com/SAKUSKYS/huineng-docs/blob/dev/docs/开发日志.md)
+
 ## 从分仓源码还原
 
 **公开开发快照 `dev-20261226.4`**　[下载及还原步骤](https://github.com/SAKUSKYS/huineng-platform/blob/dev-20261226.4/workspace/README.md) · [组装脚本](https://github.com/SAKUSKYS/huineng-platform/blob/dev-20261226.4/workspace/restore.py)
