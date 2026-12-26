@@ -42,9 +42,65 @@ class ExportTests(unittest.TestCase):
             activate_release(project, "1.0.0", root=self.root)
         write(self.config, self.spec)
 
+    def license_fixture(self):
+        hsl = {"LICENSE", "LICENSES/HSL-NC-1.0.md", "LICENSES/HSL-Commercial-1.0.md"}
+        platform = hsl | {"THIRD_PARTY_NOTICES.md"}
+        center = platform | {"许可文件/huineng-ops/" + name for name in platform}
+        customer = ({"许可文件/huineng-edge/" + name for name in hsl}
+                    | {"许可文件/huineng-models/" + name for name in platform}
+                    | {"src/symbols/artwork.ts", "src/symbols/qelectrotech/vt.svg"}
+                    | {"src/symbols/powsybl/" + name for name in (
+                        "2-windings-transformer-winding1.svg", "2-windings-transformer-winding2.svg",
+                        "arrow-down.svg", "breaker-closed.svg", "breaker-open.svg", "ground.svg",
+                        "load-break-switch-closed.svg", "load-break-switch-open.svg")}
+                    | {"public/noto-sans-sc-license.html", "src/symbols/powsybl/LICENSE-MPL-2.0.txt",
+                       "src/symbols/qelectrotech/NOTICE.md", "src/symbols/qelectrotech/ELEMENTS.LICENSE"})
+        excluded = {"许可文件/huineng-docs/LICENSE", "许可文件/huineng-site/LICENSE",
+                    "许可文件/huineng-platform/LICENSE", "许可文件/huineng-edge/THIRD_PARTY_NOTICES.md",
+                    "许可文件/huineng-ops/LICENSES/合同.pdf", "LICENSES/商业授权确认单.md",
+                    "src/symbols/private.ts", "src/symbols/powsybl/private.svg",
+                    "内部资料/签署件.pdf", "licensing/商业授权确认单.md", "src/symbols/qelectrotech/private.txt"}
+        for name in center | customer | excluded:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(name.encode("utf-8") + b"\r\n")
+        return center, customer, excluded
+
+    def test_license_scope_by_deployment(self):
+        center, customer, excluded = self.license_fixture()
+        provider, site, gateway = self.spec["services"][:3]
+        for mode, services, expected in (
+                ("center", [provider], center),
+                ("standalone", [site, gateway], center | customer),
+                ("local", [provider, site], center | customer)):
+            with self.subTest(mode=mode):
+                write(self.config, dict(deploymentMode=mode, services=services))
+                output = self.archive.with_name(mode + ".zip")
+                with ZipFile(export_server(output, root=self.root)) as archive:
+                    self.assertEqual(set(archive.namelist()) & (center | customer | excluded), expected)
+                    for name in expected:
+                        self.assertEqual(archive.read(name), (self.root / name).read_bytes())
+
+    def test_incomplete_or_linked_license_refuses_export(self):
+        self.license_fixture()
+        notice = self.root / "许可文件/huineng-ops/THIRD_PARTY_NOTICES.md"
+        notice.unlink()
+        with self.assertRaises(FileNotFoundError):
+            export_server(self.archive, root=self.root)
+        external = self.root.parent / "private.md"
+        external.write_bytes(b"DO_NOT_EXPORT")
+        notice.hardlink_to(external)
+        with self.assertRaises(ValueError):
+            export_server(self.archive, root=self.root)
+        self.assertFalse(self.archive.exists())
+
     def test_only_selected_releases_and_server_files(self):
         build_release("power-room", "2.0.0", root=self.root)
+        legacy_notice = "public/noto-sans-sc-license.html"
+        (self.root / "public").mkdir()
+        (self.root / legacy_notice).write_bytes(b"original notice")
         for filename in ("data/customer/station.db", "deploy/.runtime/channel.key", "gateway/latest.log",
+                         "src/symbols/artwork.ts", "src/symbols/powsybl/ground.svg",
                          "provider/site/credentials.json", "projects/power-room/web/private.js",
                          "projects/unused/active.json", "node_modules/example.js", "dist/index.html"):
             path = self.root / filename
@@ -54,6 +110,8 @@ class ExportTests(unittest.TestCase):
         installed = self.root.parent / "installed"
         with ZipFile(self.archive) as archive:
             self.assertIsNone(archive.testzip())
+            self.assertNotIn("LICENSE", archive.namelist())
+            self.assertEqual(archive.read(legacy_notice), b"original notice")
             self.assertEqual(json.loads(archive.read("deploy/local.json")), self.spec)
             for name in archive.namelist():
                 self.assertNotIn(b"DO_NOT_EXPORT", archive.read(name))
@@ -94,6 +152,7 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(self.archive.read_bytes(), b"existing")
 
     def test_seven_service_archive_with_website_and_independent_status(self):
+        center, customer, excluded = self.license_fixture()
         shutil.copytree(ROOT / "website", self.root / "website", ignore=shutil.ignore_patterns("__pycache__"))
         (self.root / "website/site/assets/private.js").write_text("private", encoding="utf-8")
         # Put the specialist first, so only the explicit demo binding can produce the correct link.
@@ -110,6 +169,7 @@ class ExportTests(unittest.TestCase):
         export_server(self.archive, root=self.root)
         installed = self.root.parent / "installed"
         with ZipFile(self.archive) as archive:
+            self.assertEqual(set(archive.namelist()) & (center | customer | excluded), center | customer)
             self.assertEqual({n for n in archive.namelist() if n.startswith("website/site/")},
                              {"website/site/" + name for name in ASSETS})
             archive.extractall(installed)

@@ -1,8 +1,12 @@
 # 汇能智能 · 综合能源监测平台
 
+**© 2026 SAKUSKY · 保留权利**　[许可范围](LICENSE) · [非商业条款](LICENSES/HSL-NC-1.0.md) · [商业条款](LICENSES/HSL-Commercial-1.0.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
+
+协作限于已授权的项目任务。非商业使用须有明确的版本声明，商业使用须另行书面授权。
+
 ## 从分仓源码还原
 
-**首次开发快照 `dev-20261226.1`**　[下载及还原步骤](workspace/README.md) · [组装脚本](workspace/restore.py)
+**含许可的开发快照 `dev-20261226.2`**　[下载及还原步骤](https://github.com/SAKUSKYS/huineng-platform/blob/dev-20261226.2/workspace/README.md) · [组装脚本](https://github.com/SAKUSKYS/huineng-platform/blob/dev-20261226.2/workspace/restore.py)
 
 完整开发目录由同一标签下的六个私有仓库组装。综合平台保留客户站前后端、四个示例项目、部署工具、自动化测试与内嵌官网。请先组装再运行下方的开发命令。
 

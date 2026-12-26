@@ -65,25 +65,33 @@ def sources(repo, allow_plain):
             yield rel
 
 
-def destination(name, rel):
+def destinations(name, rel):
     if any(part.casefold() in SKIP_DIRS for part in rel.parts[:-1]):
-        return None
+        return
     leaf = rel.name.casefold()
     if leaf != ".env.example" and any(fnmatchcase(leaf, pat) for pat in SKIP_FILES):
-        return None
+        return
     if rel == Path("REPO.md") or (rel == Path("README.md") and name not in ("platform", "site")):
-        return None
+        return
     if leaf == ".gitignore" and (name not in ("platform", "site") or len(rel.parts) > 1):
-        return None
+        return
+
+    # 仅归档仓库根级许可，组件目录中的第三方声明仍随组件保留。
+    if rel in (Path("LICENSE"), Path("THIRD_PARTY_NOTICES.md")) or rel.parts[0] == "LICENSES":
+        yield PLATFORM / "许可文件" / f"huineng-{name}" / rel
+        # 平台和独立官网还需保留 README 及许可正文使用的相对路径。
+        if name not in ("platform", "site"):
+            return
+
     if name == "platform" and rel.parts[0] == "workspace":
-        return Path(rel.name) if rel.parent == Path("workspace") and rel.name in LAUNCHERS else None
-    if name == "site":
-        return Path("huineng-website") / rel
-    if name in ("docs", "models") and rel.parts[0] == "内部资料":
-        return rel
-    if name == "docs" and rel.parts[0] != "docs":
-        return None
-    return PLATFORM / rel
+        if rel.parent == Path("workspace") and rel.name in LAUNCHERS:
+            yield Path(rel.name)
+    elif name == "site":
+        yield Path("huineng-website") / rel
+    elif name in ("docs", "models") and rel.parts[0] == "内部资料":
+        yield rel
+    elif name != "docs" or rel.parts[0] == "docs":
+        yield PLATFORM / rel
 
 
 def plan_copy(root, allow_plain):
@@ -92,15 +100,16 @@ def plan_copy(root, allow_plain):
         repo = root / f"huineng-{name}"
         before = len(plan)
         for rel in sources(repo, allow_plain):
-            dest = destination(name, rel)
-            if dest is None:
+            targets = tuple(destinations(name, rel))
+            if not targets:
                 continue
             src = repo / rel
             if not src.is_file() or linked(src) or src.resolve() != src:
                 raise ValueError(f"源文件缺失或路径包含链接：{src}")
-            if dest in plan:
-                raise ValueError(f"路径冲突：{plan[dest]} 与 {src} 都会写入 {dest}")
-            plan[dest] = src
+            for dest in targets:
+                if dest in plan:
+                    raise ValueError(f"路径冲突：{plan[dest]} 与 {src} 都会写入 {dest}")
+                plan[dest] = src
         if len(plan) == before:
             raise ValueError(f"没有可还原的文件：{repo}")
     template = PLATFORM / "deploy/demo.example.json"

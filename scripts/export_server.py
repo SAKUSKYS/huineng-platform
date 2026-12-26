@@ -1,5 +1,6 @@
 """Export a first-install ZIP containing only selected releases and server files."""
 import argparse
+from os.path import lexists
 from pathlib import Path
 import shutil
 import subprocess
@@ -38,6 +39,51 @@ style.css ticket-sla.js tickets.css tickets.html tickets.js topology.css topolog
 """.split()
 GATEWAY = "gateway/__init__.py gateway/client.py gateway/energy.py gateway/model.py gateway/protocol.py gateway/local_controls.py gateway/point_table.py gateway/publisher.py gateway/server.py gateway/outbox.py gateway/transport.py gateway/field.py gateway/field.html".split()
 CONTROL = "customer_accounts.py control/__init__.py control/server.py control/store.py control/site/index.html control/site/style.css control/site/app.js".split()
+HSL_FILES = ("LICENSE", "LICENSES/HSL-NC-1.0.md", "LICENSES/HSL-Commercial-1.0.md")
+NOTICE = "THIRD_PARTY_NOTICES.md"
+CUSTOMER_NOTICES = (
+    "public/noto-sans-sc-license.html",
+    "src/symbols/powsybl/LICENSE-MPL-2.0.txt",
+    "src/symbols/qelectrotech/NOTICE.md",
+    "src/symbols/qelectrotech/ELEMENTS.LICENSE",
+)
+SYMBOL_SOURCES = (
+    "src/symbols/artwork.ts",
+    "src/symbols/qelectrotech/vt.svg",
+    "src/symbols/powsybl/2-windings-transformer-winding1.svg",
+    "src/symbols/powsybl/2-windings-transformer-winding2.svg",
+    "src/symbols/powsybl/arrow-down.svg",
+    "src/symbols/powsybl/breaker-closed.svg",
+    "src/symbols/powsybl/breaker-open.svg",
+    "src/symbols/powsybl/ground.svg",
+    "src/symbols/powsybl/load-break-switch-closed.svg",
+    "src/symbols/powsybl/load-break-switch-open.svg",
+)
+
+
+def license_files(root, roles):
+    # Pre-HSL snapshots may have only the original third-party notices.
+    licensed = any(lexists(root / name) for name in ("LICENSE", "LICENSES", "许可文件"))
+    if licensed:
+        yield from HSL_FILES
+        yield NOTICE
+        components = ["ops"]  # Even standalone installs include supervision/config.py.
+        if "customer" in roles:
+            components.append("models")
+            yield from SYMBOL_SOURCES
+        if "gateway" in roles or "customer" in roles:
+            # Frozen customer runtimes also ship gateway/client.py and its dependencies.
+            components.append("edge")
+        for component in components:
+            base = Path("许可文件") / f"huineng-{component}"
+            for name in HSL_FILES:
+                yield base / name
+            if component != "edge":
+                yield base / NOTICE
+    if "customer" in roles:
+        for name in CUSTOMER_NOTICES:
+            if licensed or lexists(root / name):
+                yield name
 
 
 def source(root, relative):
@@ -79,6 +125,8 @@ def stage_server(root, stage, spec):
         shutil.copyfile(source(root, relative), target)
 
     roles = {entry["role"] for entry in spec["services"]}
+    for path in license_files(root, roles):
+        copy(path)
     for path in (SERVER if "provider" in roles else COMMON):
         copy(path)
     if "provider" in roles:
