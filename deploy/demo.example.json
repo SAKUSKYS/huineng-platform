@@ -19,9 +19,9 @@
     {
       "id": "customer",
       "role": "customer",
-      "name": "综合企业演示站",
+      "name": "综合能源管理站",
       "tenantId": "LOCAL-PARK",
-      "tenantName": "园区示例客户",
+      "tenantName": "园区配电",
       "port": 18731,
       "projectId": "enterprise-demo"
     },
@@ -39,7 +39,7 @@
       "role": "customer",
       "name": "配电房精细管理站",
       "tenantId": "HN-ROOM",
-      "tenantName": "汇能配电房示例客户",
+      "tenantName": "汇能配电房",
       "port": 18741,
       "db": "data/instances/room/huineng.sqlite3"
     },
@@ -57,7 +57,7 @@
       "role": "customer",
       "name": "东区屋顶光伏电站",
       "tenantId": "HN-PV",
-      "tenantName": "东区屋顶光伏电站示例客户",
+      "tenantName": "东区屋顶光伏电站",
       "port": 18751,
       "db": "data/instances/solar/huineng.sqlite3"
     },
@@ -83,7 +83,7 @@
       "role": "customer",
       "name": "园区储能电站",
       "tenantId": "HN-ESS",
-      "tenantName": "园区储能电站示例客户",
+      "tenantName": "园区储能电站",
       "port": 18761,
       "db": "data/instances/storage/huineng.sqlite3"
     },
