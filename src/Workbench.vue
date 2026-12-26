@@ -57,13 +57,9 @@ import type { Kind, Scenario } from './model'
 const { frame: authorizationBridge, bridgeKey: authorizationBridgeKey, request: requestAuthorization, retry: retryAuthorization } = usePlatformAuthorizationBridge()
 
 const { location, route, editor, live, example, pointsPage, requestedPoint, useExample, preview, doc, selected, selectedItems, past, future, revision, publishedRevision, version, loaded, loadError, saveError, failedPublish, conflict, busy, feedback, telemetry, telemetryError, telemetryCheck, scenarioPending, dirty, readonly, locked, points, pointById, alarms, alarmFeed, issues, notify, select, apply, undo, redo, addItem, updateItem, bindPoint, dropPoint, remove, duplicate, align, reload, save, setScenario, refreshTelemetry } = useWorkbench()
-const industrial = ref(document.documentElement.dataset.ui === 'industrial')
 const switchControls = provideSimulationSwitch()
 const diagramSwitches = computed(() => live.value ? doc.value.items.flatMap(item =>
   (item.kind === 'breaker' || item.kind === 'switch') && item.pointId ? [item.pointId] : []) : undefined)
-function syncAppearance() {
-  industrial.value = document.documentElement.dataset.ui === 'industrial'
-}
 const dashboardSamples = useDashboardSamples(telemetry, telemetryError)
 provide('receivedTelemetry', telemetry)
 const atRoot = () => !window.location.hash || window.location.hash === '#/'
@@ -367,13 +363,11 @@ function disableLeavingPanel(element: Element) {
 
 onMounted(() => {
   media.addEventListener('change', syncDrawerLayout)
-  window.addEventListener('huineng-appearance', syncAppearance)
   window.addEventListener('keydown', keydown)
   document.addEventListener('fullscreenchange', onFullscreenChange)
 })
 onBeforeUnmount(() => {
   media.removeEventListener('change', syncDrawerLayout)
-  window.removeEventListener('huineng-appearance', syncAppearance)
   window.removeEventListener('keydown', keydown)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   if (fullscreen.value || requestingFullscreen) void exitFullscreen()
@@ -396,8 +390,9 @@ onBeforeUnmount(() => {
           <IndentIncrease v-else :size="22" aria-hidden="true" />
         </button>
       </div>
-      <IndustrialReadings v-if="industrial && route !== 'project-hub' && canReadTelemetry() && points.length"
-        :points="points" :interrupted="telemetryClass === 'stale'" :at="telemetry?.timestamp" />
+      <IndustrialReadings v-if="!fullscreen && !display && route !== 'project-hub' && canReadTelemetry() && points.length"
+        :points="points" :valid-count="points.length - unavailablePoints" :interrupted="telemetryClass === 'stale'"
+        :at="telemetry?.delivery ? telemetry.delivery.lastReceivedAt ?? telemetry.delivery.sentAt : telemetry?.timestamp" />
       <div class="site-context">
         <a v-if="canOpen('project-hub') && menuVisible('project-hub') && !platformRouteRestriction('project-hub')" class="project-hub-switch" :href="isEnterpriseHome ? '#/project-hub?view=projects' : '#/project-hub'" :aria-current="route === 'project-hub' && (!isEnterpriseHome || location.query.get('view') === 'projects') ? 'page' : undefined"><Building2 :size="16" aria-hidden="true" />项目中心</a>
         <div v-if="route !== 'project-hub'" class="topbar-site" :title="telemetry?.delivery ? '网关 ' + telemetry.delivery.gatewayId : [stationName, acquisitionSource].filter(Boolean).join(' · ')">
@@ -609,7 +604,7 @@ onBeforeUnmount(() => {
 .station-identity { flex: 0 1 auto; max-width: min(38vw, 380px); gap: 12px; }
 @media (max-width: 840px) {
   .station-identity { max-width: none; gap: 8px; }
-  .station-identity + .site-context .topbar-site { display: none; }
+  .station-identity ~ .site-context .topbar-site { display: none; }
 }
 .project-hub-switch { display:inline-flex;flex:none;align-items:center;gap:6px;border:1px solid var(--theme-accent-border);color:var(--theme-link);font-size:14px;font-weight:600;min-height:32px;padding:0 10px;text-decoration:none;border-radius:var(--business-control-radius,3px) }
 .project-hub-switch:hover,.project-hub-switch[aria-current]{background:var(--theme-accent-soft)}
