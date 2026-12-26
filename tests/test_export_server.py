@@ -60,6 +60,12 @@ class ExportTests(unittest.TestCase):
                     "许可文件/huineng-ops/LICENSES/合同.pdf", "LICENSES/商业授权确认单.md",
                     "src/symbols/private.ts", "src/symbols/powsybl/private.svg",
                     "内部资料/签署件.pdf", "licensing/商业授权确认单.md", "src/symbols/qelectrotech/private.txt"}
+        # Review files in a restored 1.0 workspace do not change the delivery license.
+        for prefix in ("", "许可文件/huineng-ops/", "许可文件/huineng-models/", "许可文件/huineng-edge/"):
+            excluded.update(prefix + name for name in (
+                "CONTRIBUTING.md", "LICENSES/HSL-1.1-ROOT-DRAFT.md", "LICENSES/HSL-1.1-ADOPTION.md",
+                "LICENSES/HSL-NC-1.1.md", "LICENSES/HSL-Commercial-1.1.md", "LICENSES/HSL-Contributor-1.1.md",
+                "LICENSES/DEVELOPMENT-HANDOFF-HSL-1.1.md"))
         for name in center | customer | excluded:
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)

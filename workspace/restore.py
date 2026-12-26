@@ -76,8 +76,9 @@ def destinations(name, rel):
     if leaf == ".gitignore" and (name not in ("platform", "site") or len(rel.parts) > 1):
         return
 
-    # 仅归档仓库根级许可，组件目录中的第三方声明仍随组件保留。
-    if rel in (Path("LICENSE"), Path("THIRD_PARTY_NOTICES.md")) or rel.parts[0] == "LICENSES":
+    # 根级贡献指南按仓库归档，以保留各自的许可链接并避免同名文件互相覆盖。
+    if (rel in (Path("LICENSE"), Path("THIRD_PARTY_NOTICES.md"), Path("CONTRIBUTING.md"))
+            or rel.parts[0] == "LICENSES"):
         yield PLATFORM / "许可文件" / f"huineng-{name}" / rel
         # 平台和独立官网还需保留 README 及许可正文使用的相对路径。
         if name not in ("platform", "site"):

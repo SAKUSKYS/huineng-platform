@@ -50,6 +50,28 @@ class RestoreTests(unittest.TestCase):
         for dest, src in expected.items():
             self.assertEqual(dest.read_bytes(), src.read_bytes(), dest)
         self.assertFalse(any(self.output.rglob(".env")))
+        self.assertFalse(any(self.output.rglob("CONTRIBUTING.md")))
+
+    def test_contribution_guides_and_review_drafts_stay_with_each_repo(self):
+        files = ("CONTRIBUTING.md", "LICENSE", "LICENSES/HSL-NC-1.0.md",
+                 "LICENSES/HSL-NC-1.1.md", "LICENSES/HSL-1.1-ROOT-DRAFT.md",
+                 "LICENSES/HSL-Contributor-1.1.md", "LICENSES/HSL-1.1-ADOPTION.md")
+        for name in restore.REPOS:
+            for rel in files:
+                self.write(name, rel)
+        nested = self.write("edge", "gateway/CONTRIBUTING.md")
+        restore.restore(self.root, self.output, allow_plain=True)
+        for name in restore.REPOS:
+            roots = [self.platform / "许可文件" / f"huineng-{name}"]
+            if name == "platform":
+                roots.append(self.platform)
+            elif name == "site":
+                roots.append(self.output / "huineng-website")
+            for root in roots:
+                for rel in files:
+                    src = self.root / f"huineng-{name}" / rel
+                    self.assertEqual((root / rel).read_bytes(), src.read_bytes(), root / rel)
+        self.assertEqual((self.platform / "gateway/CONTRIBUTING.md").read_bytes(), nested.read_bytes())
 
     def test_snapshot_before_licenses(self):
         template = self.root / "huineng-platform/deploy/demo.example.json"

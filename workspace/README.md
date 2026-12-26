@@ -48,6 +48,8 @@ python3 -B -X utf8 sources/huineng-platform/workspace/restore.py restored
 
 平台和独立官网各自的许可文件还会保留在 `restored/汇能智能/` 和 `restored/huineng-website/` 根目录，供各自的 README 引用。`src/`、`public/` 等组件目录内的声明保留原路径。旧快照缺少的许可文件不会由脚本补写。
 
+各仓库根目录如有 `CONTRIBUTING.md`，脚本会将它与该仓库的 `LICENSE` 和 `LICENSES/` 放在一起。平台和独立官网的根目录也各保留一份。还原开发目录会保留源码随附的许可草稿，适用条款仍以对应版本的正式授权声明为准。
+
 ### 首次启动
 
 首次启动请按还原后的 `汇能智能/README.md` 中「本机开发」安装依赖、构建并初始化各站。独立官网的启动步骤见 `huineng-website/README.md`。
