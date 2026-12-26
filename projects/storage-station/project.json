@@ -1,9 +1,9 @@
 {
   "projectId": "storage-station",
-  "initialRelease": "1.13.10",
+  "initialRelease": "1.13.11",
   "name": "储能电站运营平台",
-  "frontendVersion": "0.21.9",
-  "backendVersion": "0.21.7",
+  "frontendVersion": "0.21.10",
+  "backendVersion": "0.21.8",
   "managementApi": "v1",
   "schemaVersion": "1",
   "profile": "storage",
@@ -41,7 +41,7 @@
   ],
   "inheritRelease": true,
   "sourceProject": "enterprise-demo",
-  "sourceRelease": "0.21.10",
+  "sourceRelease": "0.21.11",
   "inventory": {
     "siteId": "ESS-01",
     "name": "园区储能电站",
