@@ -28,6 +28,8 @@ NAMES = {
     "point-table": "采集模型与点表版本",
     "alarms": "告警事件", "alarm": "告警详情", "alarms/acknowledge": "确认告警",
     "alarms/notes": "告警备注", "scenario": "切换网关工况", "report-archive": "运行日报",
+    "handovers": "交接班与接班确认", "field-events": "移动值班事件订阅",
+    "workorders/photos": "工单现场照片", "inspection-records/photos": "巡检现场照片",
     "workorders": "工单", "workorders/assignment": "工单指派", "workorders/status": "工单流转",
     "workorders/notes": "工单备注", "inspections": "巡检计划", "inspections/status": "巡检启停",
     "inspections/execute": "登记巡检结果", "inspection-records": "巡检记录", "assets": "资产档案",

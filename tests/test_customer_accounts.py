@@ -175,6 +175,51 @@ class CustomerAccountTests(unittest.TestCase):
         self.assertEqual(history["records"], [dict(record, workOrderId=order["id"]), initial["record"]])
         self.assertEqual(initial["record"]["actor"], "本机运维")
 
+    def test_field_handover_photos_and_event_scope(self):
+        import base64
+        admin = self.setup_admin()
+        user = self.create_account(admin, username="shift-b", groupId="operator")
+        member = self.change_password(self.log_in(user["username"], INITIAL_PASSWORD))
+        changes = "/api/field-events?cursor="
+        cursor = self.signed(admin, "GET", changes)[1]["cursor"]
+        self.assertEqual(self.signed(admin, "GET", changes+"invalid")[0], 400)
+        with ThreadPoolExecutor(1) as pool:
+            reply = pool.submit(self.signed, admin, "GET", changes+cursor)
+            payload = dict(device="1号进线", title="检查柜门", description="巡查", priority="normal", assignee="shift-b")
+            status, order, _ = self.signed(admin, "POST", "/api/workorders", payload)
+            self.assertEqual(status, 201, order)
+            self.assertNotEqual(reply.result(timeout=4)[1]["cursor"], cursor)
+
+        handover = "/api/handovers"
+        fields = dict(requestId="shift-00000001", shift="早班", recipient="shift-b", note="复查", items=[order["id"]])
+        status, shift, _ = self.signed(admin, "POST", handover, fields)
+        self.assertEqual(status, 201, shift)
+        self.assertEqual(shift["items"][0]["device"], order["device"])
+        self.assertEqual(self.signed(admin, "POST", handover, fields)[1]["id"], shift["id"])
+        self.assertEqual(self.signed(admin, "POST", handover, dict(fields, actor="other"))[0], 400)
+        receipt = dict(id=shift["id"], receipt="核对完毕")
+        self.assertEqual(self.signed(admin, "POST", handover, receipt)[0], 403)
+        self.assertTrue(self.signed(member, "GET", handover)[1]["handovers"][0]["canAccept"])
+        self.assertEqual(self.signed(member, "POST", handover, receipt)[0], 200)
+        self.assertEqual(self.signed(member, "POST", handover, receipt)[0], 409)
+        path = "/api/workorders/photos"
+        # JPEG frame and scan headers, no EXIF.
+        raw = bytes.fromhex("ffd8ffc0000b080001000101011100ffda0008010100003f0000ffd9")
+        body = dict(id=order["id"], stage="维修前", image=base64.b64encode(raw).decode())
+        self.assertEqual(self.signed(admin, "POST", path, dict(body, image="invalid"))[0], 400)
+        self.assertEqual(self.signed(admin, "POST", path, dict(body, id="WO-999"))[0], 404)
+        status, data, _ = self.signed(admin, "POST", path, body)
+        self.assertEqual(status, 201, data)
+        self.assertEqual(self.signed(admin, "POST", path, body)[0], 200)
+        route = path+"?id="+order["id"]
+        photos = self.signed(member, "GET", route)[1]["photos"]
+        self.assertEqual(len(photos), 1)
+        self.assertEqual(photos[0]["author"], ADMIN["username"])
+        self.assertEqual(self.signed(member, "GET", route+"&photo="+photos[0]["id"])[1]["image"], body["image"])
+        self.assertEqual(self.request("GET", route)[0], 401)
+        self.assertEqual(self.signed(member, "GET", route+"&siteId=other")[0], 404)
+        self.assertEqual(self.signed(member, "GET", "/api/inspection-records/photos?id=IR-001&photo="+photos[0]["id"])[0], 404)
+
     def test_inspection_workorder_requires_record_access_and_current_site(self):
         admin = self.setup_admin()
         user = self.create_account(admin, groupId="operator", denials=["inspections.view"])

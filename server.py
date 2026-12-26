@@ -48,6 +48,7 @@ from customer_accounts import (AccountError, COOKIE_PATTERN, CURRENT_SITE_ID, Cu
 from monitoring import DailyReports, DEMAND_HISTORY_STEP, HISTORY_STEPS, HOUR, STATION, MonitoringStore, ReportError, ensure_alarm_schema
 from multi_gateway import MultiGatewayReceiver
 from notification_preferences import NotificationPreferences, PreferenceError, expected_revision, station_settings
+import field_records
 from operations import OPERATOR, OperationsError, OperationsStore
 from qweather import SiteForecasts
 from spare_parts import SpareStore
@@ -114,6 +115,8 @@ API_METHODS = {
     "/api/alarm": ("GET",),
     "/api/alarms/acknowledge": ("POST",),
     "/api/alarms/notes": ("POST",),
+    **{path: ("GET", "POST") for path in field_records.ROUTES},
+    "/api/field-events": ("GET",),
     "/api/workorders": ("GET", "POST"),
     "/api/workorders/assignment": ("POST",),
     "/api/workorders/status": ("POST",),
@@ -147,6 +150,7 @@ API_METHODS = {
 }
 EDITOR_ROUTES = {"/api/draft", "/api/publish", "/api/scenario"}
 OPERATOR_ROUTES = {
+    *field_records.ROUTES,
     "/api/alarms/acknowledge", "/api/alarms/notes", "/api/workorders",
     "/api/workorders/assignment", "/api/workorders/status", "/api/workorders/notes",
     "/api/inspections", "/api/inspections/status", "/api/inspections/execute",
@@ -179,6 +183,10 @@ BUSINESS_PERMISSIONS = {
     ("/api/alarm", "GET"): {"alarms.view"},
     ("/api/alarms/acknowledge", "POST"): {"alarms.manage"},
     ("/api/alarms/notes", "POST"): {"alarms.manage"},
+    ("/api/field-events", "GET"): {"alarms.view", "workorders.view", "inspections.view"},
+    **{(path, method): {module + (".view" if method == "GET" else ".manage")}
+       for path in field_records.ROUTES for method in ("GET", "POST")
+       for module in ("inspections" if path == field_records.VISIT_PHOTOS else "workorders",)},
     ("/api/workorders", "GET"): {"workorders.view"},
     ("/api/workorders", "POST"): {"workorders.manage"},
     ("/api/workorders/assignment", "POST"): {"workorders.manage"},
@@ -217,6 +225,7 @@ STATION_MODULES = {
     **{path: "alarms" for path in API_METHODS if path.startswith("/api/alarm")},
     **{path: "workorders" for path in API_METHODS if path.startswith("/api/workorders")},
     **{path: "inspections" for path in API_METHODS if path.startswith("/api/inspections")},
+    field_records.HANDOVERS: "workorders", field_records.VISIT_PHOTOS: "inspection-records",
     "/api/inspection-records": "inspection-records",
     "/api/live": "live", "/api/example": "example", "/api/history": "history", "/api/point-window": "history",
 }
@@ -851,6 +860,17 @@ class Handler(health.LocalHandler):
                                     if not event.get("pointId") or self.server.includes_point(event["pointId"])]
         elif path == "/api/alarm":
             result = operations.alarm(self.query_identifier(query, required=True))
+        elif path == "/api/field-events":
+            values = parse_qs(query, keep_blank_values=True)
+            if set(values) != {"cursor"} or len(values["cursor"]) != 1:
+                raise RequestError(400, "请指定事件游标。")
+            topics = [key for key, module in (("alarms", "alarms"), ("orders", "workorders"), ("plans", "inspections"))
+                      if (not account or module + ".view" in account["permissions"])
+                      and (not self.server.project_release or module in self.server.project_release["modules"])]
+            result = self.server.field_changes.wait(topics, values["cursor"][0])
+        elif path in field_records.ROUTES:
+            self.serve_field(path, query, account)
+            return
         elif path.startswith("/api/inspection"):
             self.serve_inspections(path, query, account)
             return
@@ -1425,6 +1445,29 @@ class Handler(health.LocalHandler):
             raise RequestError(400, "请输入一个有效的记录编号。")
         return values[0]
 
+    def serve_field(self, path, query, account):
+        if account is None and (not health.local_request(self) or self.server.telemetry.ingest):
+            raise RequestError(403, "请登录本站账号。")
+        body = self.read_json() if self.command == "POST" else None
+        store = self.server.operations
+        if path == field_records.HANDOVERS:
+            if query:
+                raise RequestError(400, "交接班不接受查询参数。")
+            candidates = []
+            if body is not None and "id" not in body and account:
+                candidates = [u for u in self.server.accounts.accounts()["accounts"]
+                              if u["enabled"] and {"workorders.view", "workorders.manage"}.issubset(u["permissions"])
+                              and (u["siteScope"] == "all" or CURRENT_SITE_ID in u["siteScope"])]
+            result, status = field_records.handovers(store, account, body, candidates)
+        else:
+            params = parse_qs(query, keep_blank_values=True)
+            if (body is not None and query) or any(k not in ("id", "photo") or len(v) != 1 for k, v in params.items()):
+                raise RequestError(400, "照片参数无效。")
+            code = self.query_identifier(query, required=True) if body is None else body.get("id")
+            result, status = field_records.photos(store, path, account["username"] if account else OPERATOR,
+                                                 code, body, params.get("photo", [None])[0])
+        self.send_json(result, status)
+
     def serve_operations(self, operations, path, query, account):
         if self.command == "GET":
             order_id = self.query_identifier(query)
@@ -1595,6 +1638,7 @@ class HuinengServer(health.LocalServer):
             self.inspections = InspectionStore(self.store, devices.values())
             self.operations = OperationsStore(self.store, devices.values(),
                                               alarm_source=self.monitoring if self.receiver else None)
+            self.field_changes = field_records.Changes(self.operations)
             self.reports = DailyReports(self)
             self.project_runtime = ProjectRuntime(self)
             self.site_forecasts.observer = self.project_runtime.note_link
@@ -1872,6 +1916,8 @@ class HuinengServer(health.LocalServer):
                     return self.profile == "solar" and "solar-monitoring" in modules
                 if path in EDITOR_ROUTES or path in ("/api/live", "/api/example"):
                     return False
+            if path == "/api/field-events":
+                return any(key in modules for key in ("workorders", "alarms", "inspections"))
             return STATION_MODULES.get(path) in modules
         # Older inventory projects expose only the account service and read-only monitoring.
         if path in ("/api/session", "/api/session/setup", "/api/session/login", "/api/session/logout",
