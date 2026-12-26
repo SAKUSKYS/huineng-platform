@@ -1,23 +1,30 @@
 # 东区屋顶光伏电站
 
-[光伏监控](http://127.0.0.1:18751/#/solar-monitoring) · [光伏分析](http://127.0.0.1:18751/#/solar-analysis) · [历史趋势](http://127.0.0.1:18751/#/history?point=pv1.p) · [值守屏](http://127.0.0.1:18751/#/display) · [账号管理](http://127.0.0.1:18751/#/accounts)
+[光伏监控](http://127.0.0.1:18751/#/solar-monitoring) · [光伏分析](http://127.0.0.1:18751/#/solar-analysis) · [东区历史](http://127.0.0.1:18751/#/history?point=pv1.p) · [西区历史](http://127.0.0.1:18751/#/history?point=pv2.p) · [值守屏](http://127.0.0.1:18751/#/display) · [账号管理](http://127.0.0.1:18751/#/accounts)
 
-## 核对现场数据
+## 核对双网关采集
 
-默认实例 `solar` 使用 18751 端口，绑定 [`solar-gateway` 网关](http://127.0.0.1:18755/api/delivery)。[项目清单](project.json)指定 `profile=solar`，站点编号为 `PV-01`。本站仅保留屋顶光伏逆变器的 18 个 `pv1.*` 测点。账号授权范围使用 `@current-station`，业务库为 `data/instances/solar/huineng.sqlite3`。
+双击 `启动汇能智能.bat` 后打开 18751 端口的光伏站。原项目 `solar-station` 沿用租户 `HN-PV`、实例 `solar`、站点 `PV-01` 和业务库 `data/instances/solar/huineng.sqlite3`。账号授权范围为 `@current-station`。[项目清单](project.json) 的 `inventory.bindings` 指定两台逆变器的归属，全站共 36 个测点。
 
-夜间交流输出功率可能为零。查看近 24 小时的 `pv1.p`、组件面辐照度 `pv1.irr` 和直流功率 `pv1.pdc`，可核对日照和出力变化。仿真模式下，实时与历史能量接口只显示本站的 `solarKw`。网关失联时实时值为空。
+| 网关与回执 | 设备 | 地址 | 交流额定功率 | 组件容量 | 测点 |
+| --- | --- | --- | ---: | ---: | --- |
+| [pv-east · 18755](http://127.0.0.1:18755/api/delivery) | 东区 1 号逆变器 | 1 | 120 kW | 140 kWp | `pv1.*` 18 个 |
+| [pv-west · 18756](http://127.0.0.1:18756/api/delivery) | 西区 2 号逆变器 | 1 | 100 kW | 116 kWp | `pv2.*` 18 个 |
 
-仅在 `simulation` 模式收到首帧后，历史查询才会按 5 分钟间隔展示首帧前的冷启动示例，最多覆盖最近 7 天。示例不写入采集记录，不填补首帧后的断网时段。`ingest` 模式只使用实际设备上报。
+夜间交流输出功率可能为零，请用采样时间与质量判断是否在线。可分别查看两台设备的交流功率（`.p`）、组件面辐照度（`.irr`）和直流功率（`.pdc`）。单路失联时，全站瞬时总功率缺测，另一台仍独立采集。断网与补传操作见[双网关验收](../../docs/多网关光伏联调.md)。
 
-## 独立运行与交付
+双网关仅用于本机仿真，不支持真实接入或旧版单路自动化。各路历史从首次上报开始积累。原单路历史保留在旧通道，查阅时需使用对应旧版及原网关配置。
+
+## 独立运行与复制
 
 [综合站项目中心](http://127.0.0.1:18731/#/project-hub)可查看本站运行状态和版本，打开后由光伏站独立鉴权。综合站停止时仍能直连本站。所选版本以 `projects/solar-station/active.json` 为准，运行版本用 `python -B -X utf8 platform_stack.py status --only solar` 核对。
+
+单独启动本站可用 [deploy/solar.example.json](../../deploy/solar.example.json)，与默认清单共用端口和数据目录，切换前请先停止原部署。
 
 在项目根目录使用下列命令从[光伏模板](../../templates/solar.json)复制冻结的前后端。也可将 `create solar` 换成 `create enterprise` 并添加 `--scenes solar`。
 
 ```powershell
-python -B -X utf8 scripts/site_template.py create solar east-pv --name 东区光伏站 --mode customer --tenant EAST --port 19151 --gateway-port 19155
+python -B -X utf8 scripts/site_template.py create solar east-pv --name 东区光伏站 --mode demo --tenant EAST --port 19241 --gateway-port 19245
 ```
 
-请先核对示例端口是否可用。命令只生成项目和部署示例，客户资料、账号和密钥不随模板复制。正式客户站处于待配置状态，完成网关绑定、设备点表、客户归属和权限验收后再发布启动。步骤见[项目架构与部署](../../docs/汇能项目架构与部署.md)。
+请先确认 19241、19245、19246 端口可用。命令只生成项目和部署示例，客户资料、账号和密钥不随模板复制。可追加 `--bindings bindings.json` 指定自定义设备数组，格式见[项目清单](project.json) 的 `inventory.bindings`。网关按首次出现顺序分配连续端口。步骤见[项目架构与部署](../../docs/汇能项目架构与部署.md)。

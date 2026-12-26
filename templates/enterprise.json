@@ -2,7 +2,7 @@
   "id": "enterprise",
   "name": "综合企业全功能",
   "sourceProject": "enterprise-demo",
-  "sourceRelease": "0.19.0",
+  "sourceRelease": "0.21.1",
   "home": "twin",
   "modules": [
     "twin",
@@ -51,5 +51,6 @@
     "platform-authorization",
     "editor",
     "example"
-  ]
+  ],
+  "legacyRelease": "0.19.0"
 }

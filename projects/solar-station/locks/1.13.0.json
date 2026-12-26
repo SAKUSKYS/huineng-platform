@@ -1,0 +1,12 @@
+{
+  "projectId": "solar-station",
+  "release": "1.13.0",
+  "digest": "276f06cc3c444b0705dd37620c45e3c064c4a43dc787490ca6e73c1982f5ea01",
+  "schemaVersion": "1",
+  "managementApi": "v1",
+  "frontendVersion": "0.21.0",
+  "backendVersion": "0.21.0",
+  "sourceProject": "enterprise-demo",
+  "sourceRelease": "0.21.0",
+  "sourceDigest": "297cec5cd21f5db9cb335373d48ae79533f05814044aa80e758e4903b3f9a28e"
+}

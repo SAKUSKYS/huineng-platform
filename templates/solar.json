@@ -2,7 +2,7 @@
   "id": "solar",
   "name": "光伏电站运营平台",
   "sourceProject": "solar-station",
-  "sourceRelease": "1.11.0",
+  "sourceRelease": "1.13.1",
   "home": "solar-monitoring",
   "modules": [
     "solar-monitoring",
@@ -16,7 +16,6 @@
     "data-query",
     "reports",
     "alarms",
-    "automation",
     "workorders",
     "inspections",
     "inspection-records",
@@ -34,5 +33,6 @@
     "accounts",
     "audit-records",
     "platform-authorization"
-  ]
+  ],
+  "legacyRelease": "1.11.0"
 }
