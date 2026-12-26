@@ -11,6 +11,13 @@ final class StationPolicy {
     static final String LOGIN = SESSION + "/login";
     static final String LOGOUT = SESSION + "/logout";
     static final String PASSWORD = SESSION + "/password";
+    static final String CONTROL = "/api/station-control";
+    static final String SECURITY = "/api/operation-security";
+
+    static boolean switchRoute(String path) {
+        return CONTROL.equals(path) || SECURITY.equals(path);
+    }
+
     static final String ALARMS = "/api/alarms";
     static final String ACK = ALARMS + "/acknowledge";
     static final String NOTE = ALARMS + "/notes";
@@ -27,14 +34,14 @@ final class StationPolicy {
 
     static boolean allowed(String method, String path) {
         if ("GET".equals(method)) {
-            if (SESSION.equals(path) || "/api/telemetry".equals(path) || ALARMS.equals(path)) return true;
+            if (SESSION.equals(path) || "/api/telemetry".equals(path) || ALARMS.equals(path) || CONTROL.equals(path)) return true;
             if (path == null) return false;
             if (path.startsWith(DETAIL)) return ALARM_ID.matcher(path.substring(DETAIL.length())).matches();
             Matcher history = HISTORY.matcher(path);
             return history.matches() && history.end(1) - history.start(1) <= 64;
         }
         return "POST".equals(method)
-                && (LOGIN.equals(path) || LOGOUT.equals(path) || PASSWORD.equals(path) || alarmWrite(path));
+                && (LOGIN.equals(path) || LOGOUT.equals(path) || PASSWORD.equals(path) || alarmWrite(path) || switchRoute(path));
     }
 
     static String origin(String value, boolean debug) {

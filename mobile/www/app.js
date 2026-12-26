@@ -248,6 +248,7 @@ function task(value) {
   $('entry').setAttribute('aria-busy',String(value))
 }
 function clear(resetNative = true) {
+  window.switchPanel.reset()
   epoch++
   clearTimeout(timer)
   clearTimeout(expiry)

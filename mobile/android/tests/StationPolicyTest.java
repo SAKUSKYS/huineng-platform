@@ -46,6 +46,11 @@ public final class StationPolicyTest {
         for (String suffix : new String[]{"", "-1", "1&", "../", "1234567891234567"}) {
             expect(false, "GET", "/api/alarm?id=simulation-" + suffix);
         }
+        expect(true, "GET", StationPolicy.CONTROL);
+        expect(true, "POST", StationPolicy.CONTROL);
+        expect(true, "POST", StationPolicy.SECURITY);
+        expect(false, "GET", StationPolicy.SECURITY);
+        expect(false, "POST", StationPolicy.CONTROL + "?point=out1.s");
         for (String part : new String[]{"login", "logout", "password"}) {
             expect(true, "POST", "/api/session/" + part);
             expect(false, "GET", "/api/session/" + part);

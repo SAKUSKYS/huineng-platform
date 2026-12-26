@@ -42,7 +42,7 @@ def check(live):
         classes = work / "classes"
         classes.mkdir()
         subprocess.run([java_tool("javac"), "-encoding", "UTF-8", "-d", classes, "-cp", jar,
-                        SRC / "StationPolicy.java", SRC / "StationBridge.java",
+                        SRC / "StationPolicy.java", SRC / "StationBridge.java", SRC / "SwitchRequest.java",
                         TESTS / "host/android/os/SystemClock.java",
                         TESTS / "StationPolicyTest.java", TESTS / "StationHistoryTest.java"], check=True)
         database = work / "customer.sqlite3"

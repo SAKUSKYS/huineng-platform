@@ -238,6 +238,7 @@ function devicesView() {
 
 let sheetHistory = []
 function openSheet(kind,id,row) {
+  window.switchPanel.detach()
   if (selected) {
     selected.scroll = $('sheet').scrollTop
     sheetHistory.push(selected)
@@ -253,6 +254,7 @@ function openSheet(kind,id,row) {
   $('monitor').inert = true
 }
 function closeSheet() {
+  window.switchPanel.detach()
   selected = null
   sheetHistory = []
   $('overlay').hidden = true
@@ -263,6 +265,7 @@ function closeSheet() {
   returnFocus = null
 }
 function detailBack() {
+  window.switchPanel.detach()
   if (!sheetHistory.length) return closeSheet()
   selected = sheetHistory.pop()
   $('detail').textContent = ''
@@ -296,6 +299,7 @@ function detailDevice(panel,name) {
   const times = rows.map(p=>reading(p).time).filter(t=>Number.isFinite(t))
   if (times.length) info.push(['最近采样',date(times.reduce((a,b)=>Math.max(a,b)),true)])
   panel.append(fields(info))
+  window.switchPanel.link(panel,rows)
   const tabs = el('div','device-tabs')
   const showAlarms = selected.mode === 'alarms'
   for (const [label,mode] of [['测点 '+rows.length,'points'],['告警 '+(alarmFeed.data ? related.length : '—'),'alarms']]) {
@@ -339,6 +343,7 @@ function detailPoint(panel,p) {
       changeAnalysis('compare',p.id)
     }))
   }
+  window.switchPanel.link(info,[p])
   if (p.device) info.append(deviceLink(p.device))
   const alarms = events().filter(a=>a.pointId===p.id)
   if (alarms.length) info.append(el('h3','related-title','相关告警'),list(alarms,alarmRow,''))
@@ -376,6 +381,7 @@ function toggleFavorite() {
 }
 function details() {
   const root = $('detail')
+  if (selected.kind === 'switch') return window.switchPanel.mount(root,selected.id)
   const y = $('sheet').scrollTop
   $('detailBack').hidden = sheetHistory.length === 0
   $('favorite').hidden = selected.kind !== 'point'

@@ -115,6 +115,20 @@ public final class StationHistoryTest {
             send(port, 72, StationPolicy.ACK, ack); expect(72, 403);
             send(port, 73, "/api/telemetry"); expect(73, 200);
             check(bridge.setFavorites(FAVORITE), "expected visible points");
+            send(port, 86, StationPolicy.CONTROL); expect(86, 403);
+            JSONObject command = new JSONObject().put("requestId", "a".repeat(32))
+                    .put("pointId","out1.s").put("expected",1).put("target",0)
+                    .put("reason","操作校验").put("sampleTime",System.currentTimeMillis())
+                    .put("verification",new JSONObject().put("method","password").put("password","x"));
+            SwitchRequest.validate(StationPolicy.CONTROL,command);
+            for (String key : new String[]{"expected","verification","reason","pointId","extra"}) {
+                JSONObject invalid = new JSONObject(command.toString()).put(key,"");
+                try {
+                    SwitchRequest.validate(StationPolicy.CONTROL,invalid);
+                    throw new AssertionError("bad control field accepted: "+key);
+                } catch (IllegalArgumentException | org.json.JSONException expected) { }
+            }
+            send(port, 87, StationPolicy.CONTROL,command); expect(87, 403);
             send(port, 74, StationPolicy.DETAIL + "simulation-1"); expect(74, 200);
             send(port, 75, StationPolicy.ACK, ack); expect(75, 200);
             send(port, 76, StationPolicy.NOTE, ack.put("message","检查完成")); expect(76, 200);

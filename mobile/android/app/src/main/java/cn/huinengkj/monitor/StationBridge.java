@@ -62,6 +62,8 @@ public final class StationBridge {
         Set<String> visiblePoints;
         boolean simulation;
         boolean manageAlarms;
+        boolean model;
+        boolean viewDevices, controlDevices;
         long pendingId = -1;
         final Set<String> alarmIds = new HashSet<>();
 
@@ -233,6 +235,10 @@ public final class StationBridge {
 
     private boolean mayAct(Session s, String path, JSONObject body) {
         if (!s.verified || s.favoritesKey == null || s.changing || s.pendingId >= 0) return false;
+        if (switchRoute(path)) {
+            return body != null && s.visiblePoints != null && s.visiblePoints.contains(body.optString("pointId"))
+                    && (s.controlDevices || preview(s)) && (!SECURITY.equals(path) || s.csrf != null);
+        }
         return alarmWrite(path) && (s.manageAlarms || preview(s)) && body != null
                 && s.alarmIds.contains(body.optString("id"));
     }
@@ -264,7 +270,13 @@ public final class StationBridge {
                 reply(id, 401, error("请先登录。"));
                 return;
             }
-            boolean operation = alarmWrite(path);
+            if (switchRoute(path) && !(debug && previous.verified && previous.model &&
+                    origin.matches("http://(?:127[.]0[.]0[.]1|localhost):[0-9]+") &&
+                    (previous.viewDevices || preview(previous)))) {
+                reply(id, 403, error("本站未开放本机开关操作。"));
+                return;
+            }
+            boolean operation = alarmWrite(path) || (switchRoute(path) && "POST".equals(method));
             if (operation && !mayAct(previous, path, req.optJSONObject("body"))) {
                 reply(id, 403, error("请核对操作权限和最新记录，或等待当前请求完成。"));
                 return;
@@ -305,6 +317,8 @@ public final class StationBridge {
             String second = LOGIN.equals(path) ? "password" : "newPassword";
             if (body.length() != 2 || !(body.get(first) instanceof String)
                     || !(body.get(second) instanceof String)) throw new IllegalArgumentException();
+        } else if (switchRoute(path) && "POST".equals(req.getString("method"))) {
+            SwitchRequest.validate(path, body);
         } else if (alarmWrite(path)) {
             boolean note = NOTE.equals(path);
             if (body.length() != (note ? 2 : 1) || !(body.get("id") instanceof String)
@@ -340,7 +354,7 @@ public final class StationBridge {
             conn.setRequestProperty("Origin", ticket.origin);
             conn.setRequestProperty("Accept", "application/json");
             conn.setRequestProperty("Cache-Control", "no-store");
-            if (alarmWrite(path) && preview(previous)) conn.setRequestProperty("X-Role", "operator");
+            if (switchRoute(path) || (alarmWrite(path) && preview(previous))) conn.setRequestProperty("X-Role", "operator");
             if (previous.cookie != null) conn.setRequestProperty("Cookie", previous.cookie);
             if (payload != null) {
                 if (previous.csrf != null) conn.setRequestProperty("X-CSRF-Token", previous.csrf);
@@ -361,7 +375,7 @@ public final class StationBridge {
             // An empty or HTML error page must never turn a denial into an offline response.
             if (status == 401) {
                 data = error(LOGIN.equals(path) ? "登录名或密码不正确。" : "会话已失效，请重新登录。");
-            } else if (status == 403) {
+            } else if (status == 403 && !switchRoute(path)) {
                 data = error("当前账号无权访问该功能。");
             } else if (rejectedFeed) {
                 data = error("站点未接受测点请求，请稍后重试。");
@@ -399,24 +413,30 @@ public final class StationBridge {
                         next = new Session(ticket.origin);
                     } else if (rejectedFeed) {
                         next.visiblePoints = null;
-                        next.simulation = false;
+                        next.simulation = next.model = false;
                     } else if (status == 200 && path.startsWith(SESSION)) {
                         next.verified = true;
                         next.favoritesKey = favoritesKey(next.origin, data);
                         next.manageAlarms = false;
-                        next.simulation = false;
+                        next.simulation = next.model = next.viewDevices = next.controlDevices = false;
                         next.alarmIds.clear();
                         JSONObject user = data.optJSONObject("user");
                         JSONArray permissions = user == null ? null : user.optJSONArray("permissions");
                         if (next.csrf != null && permissions != null && !user.optBoolean("sso")) {
                             for (int i = 0; i < permissions.length(); i++) {
                                 if ("alarms.manage".equals(permissions.optString(i))) next.manageAlarms = true;
+                                if ("devices.view".equals(permissions.optString(i))) next.viewDevices = true;
+                                if ("devices.control".equals(permissions.optString(i))) next.controlDevices = true;
                             }
                         }
                         next.visiblePoints = null;
                     } else if (status == 200 && TELEMETRY.equals(path) && next.favoritesKey != null) {
                         next.visiblePoints = visiblePoints(data.optJSONArray("points"));
                         next.simulation = next.visiblePoints != null && "simulation".equals(data.optString("source"));
+                        JSONObject link = data.optJSONObject("delivery");
+                        next.model = next.simulation && link != null && "simulation".equals(link.optString("mode"))
+                                && !link.optString("gatewayId").isEmpty()
+                                && (link.optJSONArray("channels") == null || link.getJSONArray("channels").length() == 0);
                     } else if (ALARMS.equals(path)) {
                         next.alarmIds.clear();
                         JSONArray alarms = data.optJSONArray("events");
@@ -430,7 +450,7 @@ public final class StationBridge {
                     active = next;
                 }
                 if (ticket.pendingId == id && payload != null) ticket.pendingId = -1;
-                if (payload != null && !alarmWrite(path)) ticket.changing = false;
+                if (payload != null && path.startsWith(SESSION)) ticket.changing = false;
                 reply(id, status, data);
                 return;
             }
@@ -447,7 +467,7 @@ public final class StationBridge {
                 Arrays.fill(payload, (byte) 0);
                 synchronized (this) {
                     if (ticket.pendingId == id) ticket.pendingId = -1;
-                    if (!alarmWrite(path)) ticket.changing = false;
+                    if (path.startsWith(SESSION)) ticket.changing = false;
                 }
             }
             if (conn != null) conn.disconnect();
