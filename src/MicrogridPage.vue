@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceBadge } from './readingEvidence'
 import './business-page.css'
 import './microgrid.css'
 import { computed, ref } from 'vue'
@@ -113,7 +114,7 @@ function exportReport() {
   <main class="business-page microgrid-page" aria-labelledby="microgrid-title">
     <header class="microgrid-heading">
       <h1 id="microgrid-title">{{ analysis ? '微网分析' : '微电网' }}</h1>
-      <div class="microgrid-context"><span v-if="siteAvailable" class="microgrid-source">{{ demo ? source : '微网遥测未接入' }}</span></div>
+      <div v-if="siteAvailable && (!demo || sourceBadge(source))" class="microgrid-context"><span class="microgrid-source">{{ demo ? sourceBadge(source) : '微网遥测未接入' }}</span></div>
     </header>
 
     <p v-if="!siteAvailable" class="business-surface microgrid-empty" role="status">所选站点暂无可显示的微网数据。</p>

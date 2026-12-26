@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceBadge } from './readingEvidence'
 import { computed, ref, watch } from 'vue'
 import { Activity, Download, Gauge, Sun, Zap } from 'lucide-vue-next'
 import CompareChart from './CompareChart.vue'
@@ -224,8 +225,8 @@ function exportRows() {
   </RenewableBoard>
   <div v-else class="solar-content pv-plant">
     <div class="pv-status">
-      <span><Activity :size="16" />{{ source }} · {{ multiple ? scopeName : device?.code.toUpperCase() }}
-        <b v-if="gateway?.source && gateway.source !== source" :class="{ 'pv-ok': aggregate && active.length === devices.length }">{{ gateway.source }}</b>
+      <span><Activity :size="16" />{{ [sourceBadge(source), multiple ? scopeName : device?.code.toUpperCase()].filter(Boolean).join(' · ') }}
+        <b v-if="gateway?.source && sourceBadge(gateway.source) && gateway.source !== source" :class="{ 'pv-ok': aggregate && active.length === devices.length }">{{ gateway.source }}</b>
         <template v-if="reported"> · {{ siteDateTime(reported, true).slice(5) }} 北京时间</template>
       </span>
       <span v-if="rating.dc && rating.ac">直流 {{ rating.dc }} kWp · 交流 {{ rating.ac }} kW<template v-if="rating.tilt"> · 正南 {{ rating.tilt }}°</template></span>

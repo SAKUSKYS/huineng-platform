@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceBadge } from './readingEvidence'
 import SearchHit from './SearchHit.vue'
 import './business-page.css'
 import './power-quality.css'
@@ -52,7 +53,7 @@ const sourcePoints = computed(() => bound.value && !props.telemetryError && (!de
 const stationReading = computed(() => powerQualityStation(sourcePoints.value, props.timestamp, delivery.value?.mode === 'ingest', Boolean(delivery.value)))
 const stationStatus = computed(() => {
   if (!hasCurrentStationAccess()) return '站点访问受限'
-  if (delivery.value && bound.value) return '1 号进线 · ' + sourceLabel.value
+  if (delivery.value && bound.value) return ['1 号进线', sourceBadge(sourceLabel.value)].filter(Boolean).join(' · ')
   if (!received?.value && !hasArchiveContext.value) return '当前采集站'
   return !device.value ? '设备档案' : !bound.value ? '待接入' : stationReading.value.time !== null ? '已关联本机采集源' : '暂无有效采集数据'
 })

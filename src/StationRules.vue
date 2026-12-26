@@ -173,7 +173,7 @@ async function submit(change: StationMutation) {
     <p v-if="unavailable" class="automation-info">{{ unavailable }}</p>
     <template v-else>
       <div class="station-toolbar">
-        <span v-if="snapshot">{{ sourceLabel(delivery, source) }} · {{ rules.length }} / 100 条{{ canManage ? '' : ' · 只读' }}</span>
+        <span v-if="snapshot"><template v-if="mode !== 'simulation'">{{ sourceLabel(delivery, source) }} · </template>{{ rules.length }} / 100 条{{ canManage ? '' : ' · 只读' }}</span>
         <span v-else>{{ loading ? '正在读取站端规则…' : '站端规则不可用' }}</span>
         <div class="automation-buttons">
           <button type="button" class="button outline" :disabled="busy || loading" @click="load"><RefreshCw :size="14" />刷新</button>

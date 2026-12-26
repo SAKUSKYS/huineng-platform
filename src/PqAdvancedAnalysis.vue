@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceBadge } from './readingEvidence'
 import './pq-reports.css'
 import { computed, ref } from 'vue'
 import { Download, Printer } from 'lucide-vue-next'
@@ -116,7 +117,7 @@ function print() { window.print() }
 <template>
   <section class="pq-advanced" :class="{ 'pq-print-report': kind === 'assessment' }" :aria-label="title">
     <header class="pq-advanced-head">
-      <div><h2>{{ title }}</h2><p>{{ source }}<template v-if="model"> · {{ model }}</template></p></div>
+      <div><h2>{{ title }}</h2><p v-if="model || sourceBadge(source)">{{ [sourceBadge(source), model].filter(Boolean).join(' · ') }}</p></div>
       <div class="pq-advanced-actions">
         <div v-if="reportWindow && !unsupportedHarmonics" class="business-segments" role="group" aria-label="报告统计窗口">
           <button v-for="entry in pqReportPeriods" :key="entry.id" type="button" :aria-pressed="period === entry.id" @click="period = entry.id">

@@ -120,7 +120,7 @@ function snapshot() {
   <section class="se-board" aria-label="电气监盘">
     <div class="se-toolbar">
       <div class="se-summary">
-        <strong :title="station + ' · ' + delivery.gatewayId">{{ source }}</strong>
+        <strong v-if="delivery.mode === 'ingest'" :title="station + ' · ' + delivery.gatewayId">{{ source }}</strong>
         <span v-if="!delivery.sentAt" role="status">等待网关上报</span>
         <span v-else-if="!valid" class="se-warning" role="status">采集中断 · 上次上报 {{ siteDateTime(delivery.sentAt, true) }}</span>
         <span v-else :title="siteDateTime(delivery.sentAt, true)">更新于 {{ siteDateTime(delivery.sentAt, true).slice(11) }}</span>

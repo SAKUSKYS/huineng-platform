@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceBadge } from './readingEvidence'
 import SearchHit from './SearchHit.vue'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { ArrowRight, ArrowUpRight, Download, Plus, Search, Sun, X } from 'lucide-vue-next'
@@ -442,7 +443,7 @@ onBeforeUnmount(() => controller.abort())
                     </component>
                     <span v-if="!associations.get(asset.id)?.valid.length">采集不可用</span>
                     <span v-else-if="associations.get(asset.id)?.alarms.length" class="asset-workspace-attention">越限 {{ associations.get(asset.id)?.alarms.length }} 点</span>
-                    <span v-else>{{ readingSource }} · {{ associations.get(asset.id)?.valid.length }} 点有效</span>
+                    <span v-else><template v-if="sourceBadge(readingSource)">{{ readingSource }} · </template>{{ associations.get(asset.id)?.valid.length }} 点有效</span>
                   </small>
                   <small v-else><span><SearchHit :text="deviceName(asset)" :query="keyword" /></span></small>
                 </td>

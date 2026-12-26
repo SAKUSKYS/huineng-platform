@@ -18,7 +18,7 @@ const slot = computed(() => slots[selected.value ?? current.value])
 <template>
   <section class="business-surface microgrid-panel ess-schedule">
     <header class="microgrid-panel-header">
-      <h2>日内充放电计划 <small>网关生成 · 北京时间</small></h2>
+      <h2>日内充放电计划 <small>北京时间</small></h2>
       <button v-if="!display" type="button" class="microgrid-link" @click="$emit('trial')">策略试算 <ArrowUpRight :size="14" /></button>
     </header>
     <div class="ess-lane">

@@ -86,7 +86,7 @@ const syncLabel = computed(() => {
   if (pending.value) return '正在读取五分钟有功历史'
   if (stale.value) return '刷新失败，保留上次数据'
   if (failures.value.length) return '部分回路历史暂不可用'
-  return (snapshot.value?.reads.get(current.value.id)?.source === 'ingest' ? '网关采集' : '网关生成功率') + ' · 北京时间'
+  return snapshot.value?.reads.get(current.value.id)?.source === 'ingest' ? '网关采集 · 北京时间' : '北京时间'
 })
 
 function selectDate(value: string, slot?: DemandSlot | null) {

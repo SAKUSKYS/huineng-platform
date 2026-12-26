@@ -190,7 +190,7 @@ async function inspect(id: string) {
             <span class="inventory-status" :data-status="siteStatus.kind">{{ siteStatus.text }}</span>
           </header>
           <div class="inventory-summary"><span>区域 <b>{{ active.areas.length }}</b></span><span>设备与网关 <b>{{ rows.length }}</b></span><span>在线 <b>{{ online }}</b></span><span>待接入 <b>{{ pending }}</b></span></div>
-          <p class="inventory-boundary">{{ liveSite ? (demo ? '网关生成测点' : '本机采集服务') : '设备已建档 · 采集待接入' }}</p>
+          <p v-if="!liveSite || !demo" class="inventory-boundary">{{ liveSite ? '本机采集服务' : '设备已建档 · 采集待接入' }}</p>
           <AssetSiteWeather v-if="!preview" :site-id="active.id" :demo="demo" />
         </section>
 

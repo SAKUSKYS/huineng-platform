@@ -261,7 +261,7 @@ function viewTrend(event: MonitoringEvent) {
       <template v-if="delivery && !demo && tab === 'equipment'">
         <div class="station-monitor-toolbar">
           <strong>1 号进线</strong>
-          <span>{{ delivery.mode === 'simulation' ? '网关生成' : '设备上报' }}</span>
+          <span v-if="delivery.mode === 'ingest'">设备上报</span>
           <span v-if="!delivery.sentAt">等待网关上报</span>
           <span v-else-if="!delivery.connected || received?.scenario === 'offline'">采集中断，暂无有效读数</span>
           <span v-else>上报于 {{ siteDateTime(delivery.sentAt) }}</span>
@@ -275,7 +275,7 @@ function viewTrend(event: MonitoringEvent) {
       <section v-if="gateway && tab === 'safety' && gatewayDevices.length" class="business-surface station-monitor-panel">
         <header class="station-monitor-panel-head">
           <h2>测温与电能质量</h2>
-          <span class="station-monitor-source">{{ delivery?.mode === 'simulation' ? '网关生成' : '设备上报' }}</span>
+          <span v-if="delivery?.mode === 'ingest'" class="station-monitor-source">设备上报</span>
         </header>
         <div class="station-monitor-table-scroll" role="region" aria-label="电气安全读数" tabindex="0">
           <table class="station-monitor-table station-gateway-table">

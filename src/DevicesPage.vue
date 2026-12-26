@@ -7,7 +7,7 @@ import type { Delivery, Point } from './model'
 import { formatValue } from './useWorkbench'
 import { energyHighlights, highlightName } from './pointDisplay'
 import { deviceCode } from './deviceData'
-import { deviceHealth, healthLabel, isLivePoint, lastReading, reasonLabel, type DeviceHealth } from './readingEvidence'
+import { deviceHealth, healthLabel, isLivePoint, lastReading, reasonLabel, sourceBadge, type DeviceHealth } from './readingEvidence'
 import { reasonCounts, useReadingRows } from './useReadingRows'
 import { siteDateTime } from './energyCalendar'
 import { followLink, routeHref, updateRouteQuery, useMonitorQuery } from './navigation'
@@ -151,7 +151,7 @@ function setSort(key: typeof sortKey.value) {
       <div v-if="timestamp" class="device-summary" aria-label="设备状态统计">
         <span v-for="s of summary" :key="s.id"><i :class="s.id + '-dot'" />{{ healthLabel[s.id] }} <b>{{ s.count }}</b></span>
         <span v-if="alarmCount"><i class="alarm-dot" />越限测点 <b>{{ alarmCount }}</b></span>
-        <span :title="delivery?.gatewayId">{{ origin }}</span>
+        <span v-if="sourceBadge(origin)" :title="delivery?.gatewayId">{{ origin }}</span>
       </div>
     </header>
 

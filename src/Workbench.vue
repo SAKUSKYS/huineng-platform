@@ -30,7 +30,7 @@ import LoadAnalysisPage from './LoadAnalysisPage.vue'
 import Overview from './Overview.vue'
 import PlatformNav from './PlatformNav.vue'
 import PointsPage from './PointsPage.vue'
-import { isLivePoint, sourceLabel } from './readingEvidence'
+import { isLivePoint, sourceBadge, sourceLabel } from './readingEvidence'
 import ReportPage from './ReportPage.vue'
 import TariffsPage from './TariffsPage.vue'
 import WorkOrdersPage from './WorkOrdersPage.vue'
@@ -147,7 +147,7 @@ const saveState = computed(() => {
   return '草稿已保存'
 })
 const unavailablePoints = computed(() => points.value.reduce((n,p) => n + Number(!isLivePoint(p)),0))
-const acquisitionSource = computed(() => sourceLabel(telemetry.value?.delivery, telemetry.value?.source))
+const acquisitionSource = computed(() => sourceBadge(sourceLabel(telemetry.value?.delivery, telemetry.value?.source)))
 const telemetryState = computed(() => {
   if (telemetryError.value) return '连接中断'
   if (!telemetry.value) return '连接中'
@@ -400,9 +400,10 @@ onBeforeUnmount(() => {
         :points="points" :interrupted="telemetryClass === 'stale'" :at="telemetry?.timestamp" />
       <div class="site-context">
         <a v-if="canOpen('project-hub') && menuVisible('project-hub') && !platformRouteRestriction('project-hub')" class="project-hub-switch" :href="isEnterpriseHome ? '#/project-hub?view=projects' : '#/project-hub'" :aria-current="route === 'project-hub' && (!isEnterpriseHome || location.query.get('view') === 'projects') ? 'page' : undefined"><Building2 :size="16" aria-hidden="true" />项目中心</a>
-        <div v-if="route !== 'project-hub'" class="topbar-site" :title="telemetry?.delivery ? '网关 ' + telemetry.delivery.gatewayId : stationName + ' · ' + acquisitionSource">
+        <div v-if="route !== 'project-hub'" class="topbar-site" :title="telemetry?.delivery ? '网关 ' + telemetry.delivery.gatewayId : [stationName, acquisitionSource].filter(Boolean).join(' · ')">
           <Building2 :size="18" aria-hidden="true" />
-          <span class="site-name">{{ stationName }}</span><span class="site-simulation">{{ acquisitionSource }}</span>
+          <span class="site-name">{{ stationName }}</span>
+          <span v-if="acquisitionSource" class="site-simulation">{{ acquisitionSource }}</span>
         </div>
         <span v-if="route !== 'project-hub' && canReadTelemetry()" class="topbar-health" :class="telemetryClass" :title="unavailablePoints ? telemetryState + ' · ' + unavailablePoints + ' 个测点失效' : telemetryState" role="status"><i aria-hidden="true" /><span>{{ telemetryState }}</span></span>
         <MessageInbox v-if="route !== 'project-hub' && hasCurrentStationAccess() && allows('alarms.view', 'workorders.view', 'inspections.view')" />
@@ -560,8 +561,10 @@ onBeforeUnmount(() => {
 
       <footer class="statusbar">
         <div class="status-left">
-          <span class="simulation"><Activity :size="14" />{{ acquisitionSource }}</span>
-          <span class="status-divider"></span>
+          <template v-if="acquisitionSource">
+            <span class="simulation"><Activity :size="14" />{{ acquisitionSource }}</span>
+            <span class="status-divider"></span>
+          </template>
           <span class="data-health" :class="telemetryClass"><i class="quality-dot" :class="telemetryClass" />{{ telemetryState }}</span>
           <div v-if="editor && allows('drawings.edit') && telemetry?.delivery?.mode !== 'ingest'" class="scenario-chooser" aria-label="运行工况">
             <button v-for="scenario in scenarios" :key="scenario.id" type="button" :aria-pressed="telemetry?.scenario === scenario.id" :disabled="scenarioPending" @click="setScenario(scenario.id)">{{ scenario.name }}</button>

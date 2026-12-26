@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceBadge } from './readingEvidence'
 import './solar-workspace.css'
 import { computed } from 'vue'
 import { ArrowLeft, ArrowRight, RotateCw } from 'lucide-vue-next'
@@ -140,7 +141,7 @@ const bindingLabel = (deviceId: string | null) => deviceId ? deviceNames.value.g
             <label v-if="selectedDemo">运行参数<select :value="selectedMeasure.id" @change="updateRouteQuery({ metric: ($event.target as HTMLSelectElement).value })">
               <option v-for="item in measures" :key="item.id" :value="item.id">{{ item.name }}</option>
             </select></label>
-            <span class="solar-source" :data-demo="synthetic">{{ sourceLabel }}<template v-if="frame && !selectedAsset"> · {{ solarTime(frame.timestamp) }} 北京时间</template></span>
+            <span v-if="sourceBadge(sourceLabel) || (frame && !selectedAsset)" class="solar-source" :data-demo="synthetic">{{ [sourceBadge(sourceLabel), frame && !selectedAsset ? solarTime(frame.timestamp) + ' 北京时间' : ''].filter(Boolean).join(' · ') }}</span>
           </div>
         </header>
         <CompareChart v-if="frame && (!requested || selectedDemo)" :series="series" :hours="24" :unit="selectedDemo ? selectedMeasure.unit : 'kW'" :window="chartRange"

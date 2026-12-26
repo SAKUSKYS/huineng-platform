@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceBadge } from './readingEvidence'
 import './overview-energy-strip.css'
 import { computed } from 'vue'
 import OverviewEnergyTrend from './OverviewEnergyTrend.vue'
@@ -30,7 +31,7 @@ const panels = computed(() => Number(props.solar) + Number(props.storage) + Numb
     <header class="run-section-head">
       <div>
         <h2 id="run-energy-title">{{ solar || storage ? '光储运行' : '园区并网' }}</h2>
-        <span class="run-energy-source">园区配电站 · {{ source }}<template v-if="frame"> · <time :datetime="new Date(time).toISOString()">{{ solarTime(time) }}</time> 北京时间</template></span>
+        <span class="run-energy-source">园区配电站<template v-if="sourceBadge(source)"> · {{ sourceBadge(source) }}</template><template v-if="frame"> · <time :datetime="new Date(time).toISOString()">{{ solarTime(time) }}</time> 北京时间</template></span>
       </div>
       <span v-if="frame && (solar || grid)" class="run-energy-source run-energy-window">近 24 小时 · {{ solarTime(trendStart) }} 至 {{ solarTime(time) }}</span>
     </header>

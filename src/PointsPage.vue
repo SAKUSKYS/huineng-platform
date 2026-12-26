@@ -14,7 +14,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { ArrowDown, ArrowUp, ArrowUpDown, Boxes, ChevronDown, ChevronRight, Crosshair, PanelLeftClose, PanelLeftOpen, Search, Server } from 'lucide-vue-next'
 import { pointOrder, readPreferences } from './observingPreferences'
 import type { Delivery, Doc, Point, StaleReason } from './model'
-import { lastReading, reasonLabel } from './readingEvidence'
+import { lastReading, reasonLabel, sourceBadge } from './readingEvidence'
 import { reasonCounts, useReadingRows } from './useReadingRows'
 import ReadingSample from './ReadingSample.vue'
 import { findPointItem, formatValue, qualityText } from './useWorkbench'
@@ -220,8 +220,8 @@ function canLocate(point: Point) {
         <button v-if="pointSort && customOrder" type="button" @click="updateRouteQuery({ sort:null, dir:null })">恢复偏好排序</button>
         <span v-if="!pointSort && prefs.priority==='abnormal'">异常优先</span>
         <span v-if="!pointSort && prefs.priority==='pinned'">关注置顶 · {{ visiblePoints.filter(isPinned).length }}</span>
-        <span v-if="telemetryError" role="status">{{ timestamp ? origin + ' · ' : '' }}采集连接中断</span>
-        <span v-else-if="timestamp" :title="delivery?.gatewayId">{{ origin }} · 快照 {{ siteDateTime(timestamp, true).slice(11) }}</span>
+        <span v-if="telemetryError" role="status">{{ timestamp && sourceBadge(origin) ? origin + ' · ' : '' }}采集连接中断</span>
+        <span v-else-if="timestamp" :title="delivery?.gatewayId"><template v-if="sourceBadge(origin)">{{ origin }} · </template>快照 {{ siteDateTime(timestamp, true).slice(11) }}</span>
         <button v-if="current && !showing && !narrow" type="button" @click="inspect(current)">测点速览</button>
         <button v-if="exactPoint" type="button" @click="updateRouteQuery({ point: null })">取消测点筛选</button>
       </div>

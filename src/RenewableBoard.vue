@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceBadge } from './readingEvidence'
 import { computed } from 'vue'
 import { Activity, BatteryCharging, ChartNoAxesCombined, CircuitBoard, Gauge, Sun, Zap } from 'lucide-vue-next'
 import { pointNumber } from './pointDisplay'
@@ -46,7 +47,7 @@ const flow = computed(() => [[props.solar ? '光伏阵列' : '电池组','pdc'],
   <div class="board-space">
     <div class="board">
       <section class="panel scene">
-        <h2><Zap/>{{ solar?'光伏发电功率流':'储能充放电功率流' }}<small>{{ source }}<template v-if="time"> · {{ siteDateTime(time,true).slice(11) }} 北京时间</template></small></h2>
+        <h2><Zap/>{{ solar?'光伏发电功率流':'储能充放电功率流' }}<small v-if="time || sourceBadge(source)">{{ [sourceBadge(source), time ? siteDateTime(time,true).slice(11) + ' 北京时间' : ''].filter(Boolean).join(' · ') }}</small></h2>
         <div class="flow-stage" :class="{'pv-machine':solar}">
           <RenewableFlow :solar="!!solar" :direction="direction" :soc="read('soc')"/>
         </div>

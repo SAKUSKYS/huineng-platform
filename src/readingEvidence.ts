@@ -42,6 +42,12 @@ export function reasonLabel(reason: StaleReason | null): string {
   return reason == null ? '有效' : Object.hasOwn(reasons, reason) ? reasons[reason] : reasons.unknown
 }
 
+// Keep provenance in details and exports. Routine headers only need status changes.
+export function sourceBadge(label: string): string {
+  if (label === '网关生成') return ''
+  return label === '网关生成 · 历史读取失败' ? '历史读取失败' : label
+}
+
 export function sourceLabel(delivery?: Delivery, source?: string): string {
   const mode = delivery?.mode ?? source
   if (mode === 'ingest') return '设备上报'

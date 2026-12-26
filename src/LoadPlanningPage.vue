@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceBadge } from './readingEvidence'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { DemandResponsePage } from './asyncPages'
 import { Download, RefreshCw, SquarePen } from 'lucide-vue-next'
@@ -44,7 +45,7 @@ const status = computed(() => {
   if (stale.value) return '刷新失败，保留上次数据'
   if (failures.value.length) return '历史读取失败，请重试'
   if (!feed.value) return '正在读取回路目录'
-  return source.value + ' · 截至 ' + siteDateTime(latest.value).slice(5) + ' 北京时间'
+  return [sourceBadge(source.value), '截至 ' + siteDateTime(latest.value).slice(5) + ' 北京时间'].filter(Boolean).join(' · ')
 })
 const userScope = computed(() => {
   const user = session.value?.mode === 'demo' ? 'demo' : session.value?.user?.id && 'user:' + session.value.user.id

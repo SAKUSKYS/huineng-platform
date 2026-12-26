@@ -143,8 +143,7 @@ onUnmounted(() => {
 <template>
   <main class="business-page enterprise-overview">
     <header class="enterprise-heading">
-      <div><h1>{{ analysis ? '多站分析' : '企业总览' }}</h1><span v-if="snapshot && sites.length" class="site-state" :class="{ abnormal: available.length < sites.length }">{{ available.length }} / {{ sites.length }} 站在线</span>
-        <span v-if="available.some(s => s.source === 'simulation')">网关生成</span></div>
+      <div><h1>{{ analysis ? '多站分析' : '企业总览' }}</h1><span v-if="snapshot && sites.length" class="site-state" :class="{ abnormal: available.length < sites.length }">{{ available.length }} / {{ sites.length }} 站在线</span></div>
       <div>
         <span v-if="snapshot">{{ last }} 更新</span>
         <a v-if="canAnalyze" class="button" :href="analysis ? '#/project-hub' : '#/project-hub?view=analysis'">

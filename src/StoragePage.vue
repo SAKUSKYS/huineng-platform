@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceBadge } from './readingEvidence'
 import './business-page.css'
 import './microgrid.css'
 import './storage.css'
@@ -114,7 +115,7 @@ const switchState = computed(() => read('s') == null ? '开关未上报' : read(
       <h1 id="storage-title">{{ display ? '储能值守屏' : analysis ? '储能分析' : '储能监控' }}</h1>
       <div class="microgrid-context">
         <span v-if="display">{{ demo ? stationName : liveStationName }}</span>
-        <span>{{ gateway?.source ?? '等待储能网关上报' }}</span>
+        <span v-if="!gateway || sourceBadge(gateway.source)">{{ gateway?.source ?? '等待储能网关上报' }}</span>
         <span v-if="now">{{ siteDateTime(now, true).slice(5) }} 北京时间</span>
       </div>
     </header>

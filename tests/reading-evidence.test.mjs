@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 const vite = await createServer({ configFile: false, appType: 'custom',
   optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, ws: false, watch: null } })
 const { isLivePoint, lastReading, readingReason, equipmentSummary, deviceHealth, invalidateFrame, nextDeadline,
-  expireReadings } = await vite.ssrLoadModule('/src/readingEvidence.ts')
+  expireReadings, sourceLabel, sourceBadge } = await vite.ssrLoadModule('/src/readingEvidence.ts')
 await vite.close()
 
 const t = 1700000000000
@@ -15,6 +15,15 @@ const current = { ...power, id: 'in.i', time: t + 24000, value: 110.5, quality: 
 const silent = { ...power, id: 'out.p', value: null, quality: 'stale', staleReason: 'missing',
   lastValid: { time: t + 1000, value: 12 } }
 const frame = { delivery, points: [power, current, silent], energy: { loadKw: 22 } }
+
+test('routine views omit the generation badge without discarding data origin or interruptions', () => {
+  const generated = sourceLabel({ mode: 'simulation' })
+  assert.equal(generated, '网关生成')
+  assert.equal(sourceBadge(generated), '')
+  assert.equal(sourceBadge(generated + ' · 历史读取失败'), '历史读取失败')
+  assert.equal(sourceBadge(sourceLabel({ mode: 'ingest' })), '设备上报')
+  for (const state of ['等待网关首次上报', '网关上报中断', '本地测算', '未绑定']) assert.equal(sourceBadge(state), state)
+})
 
 test('source timestamps and zero survive the two independent deadlines', () => {
   assert.equal(nextDeadline(frame), t + 30000)
