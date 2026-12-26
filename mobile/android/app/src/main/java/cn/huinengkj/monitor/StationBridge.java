@@ -1,0 +1,361 @@
+package cn.huinengkj.monitor;
+
+import android.content.SharedPreferences;
+import android.os.SystemClock;
+import android.webkit.JavascriptInterface;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpCookie;
+import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+import javax.net.ssl.SSLException;
+
+import static cn.huinengkj.monitor.StationPolicy.*;
+
+public final class StationBridge {
+    private static final int MAX_RESPONSE = 2 * 1024 * 1024;
+    private static final int DEADLINE_MS = 15000;
+    private final boolean debug;
+    private final Consumer<String> deliver;
+    private final SharedPreferences preferences;
+    private final Consumer<Boolean> scan;
+    private final ThreadPoolExecutor workers = new ThreadPoolExecutor(
+            4, 4, 20, TimeUnit.SECONDS, new ArrayBlockingQueue<>(8));
+    private volatile Session active;
+    private volatile boolean closed;
+
+    // A new identity invalidates older requests even when returning to the same host and port.
+    private static final class Session {
+        final String origin;
+        final String cookie;
+        final String csrf;
+        final long expires;
+        boolean changing;
+        boolean verified;
+
+        Session(String origin) {
+            this(origin, null, null, Long.MAX_VALUE);
+        }
+
+        Session(String origin, String cookie, String csrf, long expires) {
+            this.origin = origin;
+            this.cookie = cookie;
+            this.csrf = csrf;
+            this.expires = expires;
+        }
+    }
+
+    StationBridge(boolean debug, Consumer<String> deliver, SharedPreferences preferences,
+                  Consumer<Boolean> scan) {
+        this.debug = debug;
+        this.deliver = deliver;
+        this.preferences = preferences;
+        this.scan = scan;
+        workers.allowCoreThreadTimeOut(true);
+    }
+
+    @JavascriptInterface
+    public boolean isDebugBuild() {
+        return debug;
+    }
+
+    @JavascriptInterface
+    public void scanSite() {
+        if (!closed) scan.accept(false);
+    }
+
+    @JavascriptInterface
+    public void scanSiteImage() {
+        if (!closed) scan.accept(true);
+    }
+
+    private static String stationRecord(String address, String name, boolean debug) throws JSONException {
+        if (address == null || name == null || name.length() > 80 || name.trim().isEmpty()
+                || !name.matches("[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+")) throw new IllegalArgumentException();
+        return new JSONObject().put("origin", origin(address, debug)).put("name", name.trim()).toString();
+    }
+
+    @JavascriptInterface
+    public synchronized String savedStation() {
+        if (closed) return "";
+        try {
+            String record = preferences.getString("station", null);
+            if (record == null) return "";
+            JSONObject site = new JSONObject(record);
+            return stationRecord(site.getString("origin"), site.getString("name"), debug);
+        } catch (IllegalArgumentException | JSONException | ClassCastException invalid) {
+            return "";
+        }
+    }
+
+    @JavascriptInterface
+    public synchronized boolean saveStation(String address, String name) {
+        if (closed || active == null || !active.verified || active.changing
+                || active.expires <= SystemClock.elapsedRealtime() || address == null) return false;
+        try {
+            if (!active.origin.equals(origin(address, debug))) return false;
+            String record = stationRecord(active.origin, name, debug);
+            return preferences.edit().putString("station", record).commit();
+        } catch (IllegalArgumentException | JSONException invalid) {
+            return false;
+        }
+    }
+
+    @JavascriptInterface
+    public synchronized boolean forgetStation() {
+        active = null;
+        return !closed && preferences.edit().remove("station").commit();
+    }
+
+    @JavascriptInterface
+    public synchronized void clearSession() {
+        active = null;
+    }
+
+    synchronized void close() {
+        closed = true;
+        active = null;
+        workers.shutdownNow();
+    }
+
+    @JavascriptInterface
+    public synchronized void request(String input) {
+        if (closed || input == null || input.length() > 16384) return;
+        long id = -1;
+        try {
+            JSONObject req = new JSONObject(input);
+            Object number = req.get("id");
+            if (!(number instanceof Number)) return;
+            id = ((Number) number).longValue();
+            if (id < 0 || id > 9007199254740991L || ((Number) number).doubleValue() != id) return;
+            String path = req.getString("path");
+            String method = req.getString("method");
+            if (!allowed(method, path)) throw new IllegalArgumentException();
+            String origin = origin(req.getString("origin"), debug);
+            byte[] payload = payload(path, req);
+            if (active == null || !origin.equals(active.origin) || active.expires <= SystemClock.elapsedRealtime()) {
+                active = new Session(origin);
+            }
+            Session previous = active;
+            boolean logout = LOGOUT.equals(path);
+            if (previous.changing && !logout) {
+                fail(id, "正在更新登录状态，请稍后重试。");
+                return;
+            }
+            if (PASSWORD.equals(path) && previous.csrf == null) {
+                reply(id, 401, error("请先登录。"));
+                return;
+            }
+            if (payload != null) {
+                // Invalidate outstanding reads before sending a mutation. Logout clears even offline.
+                active = logout ? new Session(origin)
+                        : new Session(origin, previous.cookie, previous.csrf, previous.expires);
+                active.changing = true;
+            }
+            Session ticket = active;
+            long requestId = id;
+            long until = SystemClock.elapsedRealtime() + DEADLINE_MS;
+            try {
+                workers.execute(() -> exchange(requestId, ticket, previous, path, payload, until));
+            } catch (RejectedExecutionException busy) {
+                ticket.changing = false;
+                if (payload != null) Arrays.fill(payload, (byte) 0);
+                fail(id, "请求过多，请稍后重试。");
+            }
+        } catch (IllegalArgumentException | JSONException badInput) {
+            if (id >= 0) fail(id, "请检查站点地址、请求路径和参数。");
+        }
+    }
+
+    private static byte[] payload(String path, JSONObject req) throws JSONException {
+        boolean empty = req.isNull("body");
+        JSONObject body = empty ? new JSONObject() : req.getJSONObject("body");
+        if (LOGIN.equals(path) || PASSWORD.equals(path)) {
+            String first = LOGIN.equals(path) ? "username" : "currentPassword";
+            String second = LOGIN.equals(path) ? "password" : "newPassword";
+            if (body.length() != 2 || !(body.get(first) instanceof String)
+                    || !(body.get(second) instanceof String)) throw new IllegalArgumentException();
+        } else if (body.length() != 0) {
+            throw new IllegalArgumentException();
+        } else if (!LOGOUT.equals(path)) {
+            return null;
+        }
+        return body.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private void exchange(long id, Session ticket, Session previous, String path,
+                          byte[] payload, long until) {
+        HttpURLConnection conn = null;
+        String failure = "无法连接站点，请检查地址和网络。";
+        try {
+            // A queued logout revokes only its captured token, even if the user switched sites.
+            boolean logout = LOGOUT.equals(path);
+            if (active != ticket && !logout) {
+                fail(id, "站点或登录状态已变更。");
+                return;
+            }
+            conn = (HttpURLConnection) new URL(ticket.origin + path).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setUseCaches(false);
+            conn.setConnectTimeout(Math.min(6000, remaining(until)));
+            conn.setReadTimeout(Math.min(8000, remaining(until)));
+            conn.setRequestMethod(payload == null ? "GET" : "POST");
+            conn.setRequestProperty("Origin", ticket.origin);
+            conn.setRequestProperty("Accept", "application/json");
+            conn.setRequestProperty("Cache-Control", "no-store");
+            if (previous.cookie != null) conn.setRequestProperty("Cookie", previous.cookie);
+            if (payload != null) {
+                if (previous.csrf != null) conn.setRequestProperty("X-CSRF-Token", previous.csrf);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                conn.setFixedLengthStreamingMode(payload.length);
+                try (OutputStream output = conn.getOutputStream()) {
+                    output.write(payload);
+                }
+            }
+            int status = conn.getResponseCode();
+            if (status >= 300 && status < 400) {
+                fail(id, "站点发生跳转，请直接填写最终站点地址。");
+                return;
+            }
+            String type = conn.getContentType();
+            if (type == null || !"application/json".equalsIgnoreCase(type.split(";", 2)[0].trim())) {
+                fail(id, "站点未返回客户平台数据，请核对地址。");
+                return;
+            }
+            JSONObject data;
+            try (InputStream stream = status >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
+                if (stream == null) throw new IOException();
+                data = read(stream, until);
+            }
+            Object csrf = data.remove("csrfToken");
+            Session next = ticket;
+            if (status == 200 && path.startsWith(SESSION) && !LOGOUT.equals(path)) {
+                String mode = data.getString("mode");
+                if ("authenticated".equals(mode)) {
+                    if (!(csrf instanceof String) || !validToken((String) csrf)) throw new JSONException("csrf");
+                    next = authenticated(conn, previous, (String) csrf, SESSION.equals(path));
+                } else if (SESSION.equals(path) && ("login".equals(mode) || "demo".equals(mode))) {
+                    if (ticket.cookie != null) next = new Session(ticket.origin);
+                } else {
+                    throw new JSONException("mode");
+                }
+            }
+            synchronized (this) {
+                if (active != ticket && !logout) {
+                    fail(id, "站点或登录状态已变更。");
+                    return;
+                }
+                if (!logout) {
+                    if (status == 200 && path.startsWith(SESSION)) next.verified = true;
+                    active = next;
+                }
+                ticket.changing = false;
+                reply(id, status, data);
+                return;
+            }
+        } catch (SocketTimeoutException timeout) {
+            failure = "连接超时，请检查站点网络。";
+        } catch (SSLException badCertificate) {
+            failure = "无法建立安全连接，请检查站点证书。";
+        } catch (JSONException | StackOverflowError invalid) {
+            failure = "站点返回的数据或登录状态无效。";
+        } catch (IOException | RuntimeException unavailable) {
+            // Never return exception messages, response bodies, cookies or passwords to logcat.
+        } finally {
+            if (payload != null) {
+                Arrays.fill(payload, (byte) 0);
+                synchronized (this) { ticket.changing = false; }
+            }
+            if (conn != null) conn.disconnect();
+        }
+        fail(id, failure);
+    }
+
+    private static boolean validToken(String value) {
+        return value.matches("[A-Za-z0-9_-]{43}");
+    }
+
+    private static Session authenticated(HttpURLConnection conn, Session previous, String csrf,
+                                         boolean refresh) throws JSONException {
+        for (Map.Entry<String, List<String>> header : conn.getHeaderFields().entrySet()) {
+            if (!"Set-Cookie".equalsIgnoreCase(header.getKey())) continue;
+            for (String value : header.getValue()) {
+                for (HttpCookie cookie : HttpCookie.parse(value)) {
+                    if (!cookie.getName().matches("(?:hn\\.[A-Za-z0-9_-]{1,64}\\.)?huineng_session_api")) continue;
+                    if (!validToken(cookie.getValue()) || !"/api".equals(cookie.getPath())
+                            || cookie.getDomain() != null || cookie.getMaxAge() <= 0
+                            || (cookie.getSecure() && !previous.origin.startsWith("https://"))) {
+                        throw new JSONException("cookie");
+                    }
+                    long ttl = Math.min(cookie.getMaxAge(), 86400) * 1000L;
+                    return new Session(previous.origin, cookie.getName() + "=" + cookie.getValue(),
+                            csrf, SystemClock.elapsedRealtime() + ttl);
+                }
+            }
+        }
+        if (refresh && previous.cookie != null && csrf.equals(previous.csrf)) return previous;
+        throw new JSONException("session");
+    }
+
+    private static int remaining(long until) throws SocketTimeoutException {
+        long left = until - SystemClock.elapsedRealtime();
+        if (left <= 0) throw new SocketTimeoutException();
+        return (int) left;
+    }
+
+    private static JSONObject read(InputStream stream, long until) throws IOException, JSONException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] chunk = new byte[8192];
+        int n;
+        while ((n = stream.read(chunk)) != -1) {
+            remaining(until);
+            if (bytes.size() + n > MAX_RESPONSE) throw new IOException();
+            bytes.write(chunk, 0, n);
+        }
+        return new JSONObject(bytes.toString("UTF-8"));
+    }
+
+    private static JSONObject error(String message) {
+        try {
+            return new JSONObject().put("error", message);
+        } catch (JSONException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    private void fail(long id, String message) {
+        reply(id, 0, error(message));
+    }
+
+    private void reply(long id, int status, JSONObject data) {
+        if (closed) return;
+        String quoted = quote(data.toString());
+        deliver.accept("window.onHuinengResponse(" + id + "," + status + ",JSON.parse(" + quoted + "))");
+    }
+
+    private static String quote(String text) {
+        return JSONObject.quote(text).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+    }
+
+    void scanResult(String text, String error) {
+        if (!closed) deliver.accept("window.onHuinengScan(" + quote(text) + "," + quote(error) + ")");
+    }
+}

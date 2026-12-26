@@ -6,7 +6,7 @@
 
 [平台架构与运行核验](https://github.com/SAKUSKYS/huineng-docs/blob/dev-20261226.4/docs/平台架构与运行核验-20261226.md) · [可选控制中心部署清单](deploy/control.example.json)
 
-[开发日志](https://github.com/SAKUSKYS/huineng-docs/blob/dev/docs/开发日志.md)
+[Android 客户端与站点码](mobile/README.md) · [开发日志](https://github.com/SAKUSKYS/huineng-docs/blob/dev/docs/开发日志.md)
 
 ## 从分仓源码还原
 

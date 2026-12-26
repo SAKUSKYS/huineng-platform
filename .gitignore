@@ -68,3 +68,13 @@ Thumbs.db
 /public/twin-tiles/
 /scripts/render-twin.mjs
 /docs/
+
+# Android 本机工具与签名材料
+/mobile/android/.gradle/
+/mobile/android/local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.dpapi

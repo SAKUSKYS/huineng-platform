@@ -1,0 +1,1401 @@
+{
+  "telemetry": {
+    "source": "simulation",
+    "timestamp": 1798288730600,
+    "scenario": "normal",
+    "site": {
+      "id": "ROOM-01",
+      "name": "1号配电房",
+      "projectId": "power-room",
+      "release": "2.14.2"
+    },
+    "delivery": {
+      "gatewayId": "room-gateway",
+      "mode": "simulation",
+      "staleMs": 8000,
+      "connected": true,
+      "sentAt": 1798288730600,
+      "frames": 51771,
+      "lastReceivedAt": 1798288730610
+    },
+    "points": [
+      {
+        "id": "in1.u",
+        "name": "线电压",
+        "device": "1号进线",
+        "unit": "V",
+        "value": 398.4,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.i",
+        "name": "电流",
+        "device": "1号进线",
+        "unit": "A",
+        "value": 61.5,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.p",
+        "name": "有功功率",
+        "device": "1号进线",
+        "unit": "kW",
+        "value": 37.9,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.s",
+        "name": "开关状态",
+        "device": "1号进线",
+        "unit": "",
+        "value": 1,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.i",
+        "name": "电流",
+        "device": "动力回路",
+        "unit": "A",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.s",
+        "name": "开关状态",
+        "device": "动力回路",
+        "unit": "",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.i",
+        "name": "电流",
+        "device": "照明回路",
+        "unit": "A",
+        "value": 23.8,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.s",
+        "name": "开关状态",
+        "device": "照明回路",
+        "unit": "",
+        "value": 1,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.i",
+        "name": "电流",
+        "device": "空调回路",
+        "unit": "A",
+        "value": 37.7,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.s",
+        "name": "开关状态",
+        "device": "空调回路",
+        "unit": "",
+        "value": 1,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.ia",
+        "name": "Ia",
+        "device": "1号进线",
+        "unit": "A",
+        "value": 64.7,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.ib",
+        "name": "Ib",
+        "device": "1号进线",
+        "unit": "A",
+        "value": 59.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.ic",
+        "name": "Ic",
+        "device": "1号进线",
+        "unit": "A",
+        "value": 60.9,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.ia",
+        "name": "Ia",
+        "device": "动力回路",
+        "unit": "A",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.ib",
+        "name": "Ib",
+        "device": "动力回路",
+        "unit": "A",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.ic",
+        "name": "Ic",
+        "device": "动力回路",
+        "unit": "A",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.p",
+        "name": "有功功率",
+        "device": "动力回路",
+        "unit": "kW",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.ia",
+        "name": "Ia",
+        "device": "照明回路",
+        "unit": "A",
+        "value": 25.5,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.ib",
+        "name": "Ib",
+        "device": "照明回路",
+        "unit": "A",
+        "value": 22.5,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.ic",
+        "name": "Ic",
+        "device": "照明回路",
+        "unit": "A",
+        "value": 23.5,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.p",
+        "name": "有功功率",
+        "device": "照明回路",
+        "unit": "kW",
+        "value": 15.8,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.ia",
+        "name": "Ia",
+        "device": "空调回路",
+        "unit": "A",
+        "value": 39.2,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.ib",
+        "name": "Ib",
+        "device": "空调回路",
+        "unit": "A",
+        "value": 36.5,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.ic",
+        "name": "Ic",
+        "device": "空调回路",
+        "unit": "A",
+        "value": 37.4,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.p",
+        "name": "有功功率",
+        "device": "空调回路",
+        "unit": "kW",
+        "value": 22.1,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.ia",
+        "name": "Ia",
+        "device": "低压备用出线",
+        "unit": "A",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.ib",
+        "name": "Ib",
+        "device": "低压备用出线",
+        "unit": "A",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.ic",
+        "name": "Ic",
+        "device": "低压备用出线",
+        "unit": "A",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.p",
+        "name": "有功功率",
+        "device": "低压备用出线",
+        "unit": "kW",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.s",
+        "name": "开关状态",
+        "device": "低压备用出线",
+        "unit": "",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-in.ia",
+        "name": "Ia",
+        "device": "10 kV 进线柜",
+        "unit": "A",
+        "value": 2.59,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-in.ib",
+        "name": "Ib",
+        "device": "10 kV 进线柜",
+        "unit": "A",
+        "value": 2.36,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-in.ic",
+        "name": "Ic",
+        "device": "10 kV 进线柜",
+        "unit": "A",
+        "value": 2.44,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-in.s",
+        "name": "开关状态",
+        "device": "10 kV 进线柜",
+        "unit": "",
+        "value": 1,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-pt.uab",
+        "name": "Uab",
+        "device": "10 kV PT 柜",
+        "unit": "kV",
+        "value": 9.99,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-pt.ubc",
+        "name": "Ubc",
+        "device": "10 kV PT 柜",
+        "unit": "kV",
+        "value": 9.95,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-pt.uca",
+        "name": "Uca",
+        "device": "10 kV PT 柜",
+        "unit": "kV",
+        "value": 9.97,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-t1.ia",
+        "name": "Ia",
+        "device": "1号主变馈线柜",
+        "unit": "A",
+        "value": 2.59,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-t1.ib",
+        "name": "Ib",
+        "device": "1号主变馈线柜",
+        "unit": "A",
+        "value": 2.36,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-t1.ic",
+        "name": "Ic",
+        "device": "1号主变馈线柜",
+        "unit": "A",
+        "value": 2.44,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-t1.s",
+        "name": "开关状态",
+        "device": "1号主变馈线柜",
+        "unit": "",
+        "value": 1,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-spare.ia",
+        "name": "Ia",
+        "device": "10 kV 备用出线柜",
+        "unit": "A",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-spare.ib",
+        "name": "Ib",
+        "device": "10 kV 备用出线柜",
+        "unit": "A",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-spare.ic",
+        "name": "Ic",
+        "device": "10 kV 备用出线柜",
+        "unit": "A",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-spare.s",
+        "name": "开关状态",
+        "device": "10 kV 备用出线柜",
+        "unit": "",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.ua",
+        "name": "A 相电压",
+        "device": "1号进线",
+        "unit": "V",
+        "value": 229.27,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.ub",
+        "name": "B 相电压",
+        "device": "1号进线",
+        "unit": "V",
+        "value": 230.45,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.uc",
+        "name": "C 相电压",
+        "device": "1号进线",
+        "unit": "V",
+        "value": 230.33,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.vab",
+        "name": "AB 线电压",
+        "device": "1号进线",
+        "unit": "V",
+        "value": 398.13,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.vbc",
+        "name": "BC 线电压",
+        "device": "1号进线",
+        "unit": "V",
+        "value": 399.05,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.vca",
+        "name": "CA 线电压",
+        "device": "1号进线",
+        "unit": "V",
+        "value": 398.03,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.q",
+        "name": "无功功率",
+        "device": "1号进线",
+        "unit": "kvar",
+        "value": 19.094,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.kva",
+        "name": "视在功率",
+        "device": "1号进线",
+        "unit": "kVA",
+        "value": 42.438,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.pf",
+        "name": "功率因数",
+        "device": "1号进线",
+        "unit": "",
+        "value": 0.893,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.f",
+        "name": "频率",
+        "device": "1号进线",
+        "unit": "Hz",
+        "value": 49.987,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.temp",
+        "name": "设备温度",
+        "device": "1号进线",
+        "unit": "℃",
+        "value": 30.9,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.thdu",
+        "name": "电压总谐波畸变率",
+        "device": "1号进线",
+        "unit": "%",
+        "value": 1.54,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.thdi",
+        "name": "电流总谐波畸变率",
+        "device": "1号进线",
+        "unit": "%",
+        "value": 4.23,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.unbu",
+        "name": "三相电压不平衡度",
+        "device": "1号进线",
+        "unit": "%",
+        "value": 0.32,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "in1.unbi",
+        "name": "三相电流不平衡度",
+        "device": "1号进线",
+        "unit": "%",
+        "value": 5.15,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.ua",
+        "name": "A 相电压",
+        "device": "动力回路",
+        "unit": "V",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.ub",
+        "name": "B 相电压",
+        "device": "动力回路",
+        "unit": "V",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.uc",
+        "name": "C 相电压",
+        "device": "动力回路",
+        "unit": "V",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.vab",
+        "name": "AB 线电压",
+        "device": "动力回路",
+        "unit": "V",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.vbc",
+        "name": "BC 线电压",
+        "device": "动力回路",
+        "unit": "V",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.vca",
+        "name": "CA 线电压",
+        "device": "动力回路",
+        "unit": "V",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.q",
+        "name": "无功功率",
+        "device": "动力回路",
+        "unit": "kvar",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.kva",
+        "name": "视在功率",
+        "device": "动力回路",
+        "unit": "kVA",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.pf",
+        "name": "功率因数",
+        "device": "动力回路",
+        "unit": "",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.f",
+        "name": "频率",
+        "device": "动力回路",
+        "unit": "Hz",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.temp",
+        "name": "设备温度",
+        "device": "动力回路",
+        "unit": "℃",
+        "value": 27.1,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.thdu",
+        "name": "电压总谐波畸变率",
+        "device": "动力回路",
+        "unit": "%",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.thdi",
+        "name": "电流总谐波畸变率",
+        "device": "动力回路",
+        "unit": "%",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.unbu",
+        "name": "三相电压不平衡度",
+        "device": "动力回路",
+        "unit": "%",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out1.unbi",
+        "name": "三相电流不平衡度",
+        "device": "动力回路",
+        "unit": "%",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.ua",
+        "name": "A 相电压",
+        "device": "照明回路",
+        "unit": "V",
+        "value": 229.3,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.ub",
+        "name": "B 相电压",
+        "device": "照明回路",
+        "unit": "V",
+        "value": 230.43,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.uc",
+        "name": "C 相电压",
+        "device": "照明回路",
+        "unit": "V",
+        "value": 230.32,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.vab",
+        "name": "AB 线电压",
+        "device": "照明回路",
+        "unit": "V",
+        "value": 398.14,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.vbc",
+        "name": "BC 线电压",
+        "device": "照明回路",
+        "unit": "V",
+        "value": 399.02,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.vca",
+        "name": "CA 线电压",
+        "device": "照明回路",
+        "unit": "V",
+        "value": 398.04,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.q",
+        "name": "无功功率",
+        "device": "照明回路",
+        "unit": "kvar",
+        "value": 4.481,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.kva",
+        "name": "视在功率",
+        "device": "照明回路",
+        "unit": "kVA",
+        "value": 16.423,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.pf",
+        "name": "功率因数",
+        "device": "照明回路",
+        "unit": "",
+        "value": 0.962,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.f",
+        "name": "频率",
+        "device": "照明回路",
+        "unit": "Hz",
+        "value": 49.987,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.temp",
+        "name": "设备温度",
+        "device": "照明回路",
+        "unit": "℃",
+        "value": 30.7,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.thdu",
+        "name": "电压总谐波畸变率",
+        "device": "照明回路",
+        "unit": "%",
+        "value": 1.66,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.thdi",
+        "name": "电流总谐波畸变率",
+        "device": "照明回路",
+        "unit": "%",
+        "value": 12.61,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.unbu",
+        "name": "三相电压不平衡度",
+        "device": "照明回路",
+        "unit": "%",
+        "value": 0.31,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out2.unbi",
+        "name": "三相电流不平衡度",
+        "device": "照明回路",
+        "unit": "%",
+        "value": 6.99,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.ua",
+        "name": "A 相电压",
+        "device": "空调回路",
+        "unit": "V",
+        "value": 229.3,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.ub",
+        "name": "B 相电压",
+        "device": "空调回路",
+        "unit": "V",
+        "value": 230.43,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.uc",
+        "name": "C 相电压",
+        "device": "空调回路",
+        "unit": "V",
+        "value": 230.32,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.vab",
+        "name": "AB 线电压",
+        "device": "空调回路",
+        "unit": "V",
+        "value": 398.14,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.vbc",
+        "name": "BC 线电压",
+        "device": "空调回路",
+        "unit": "V",
+        "value": 399.02,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.vca",
+        "name": "CA 线电压",
+        "device": "空调回路",
+        "unit": "V",
+        "value": 398.04,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.q",
+        "name": "无功功率",
+        "device": "空调回路",
+        "unit": "kvar",
+        "value": 13.725,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.kva",
+        "name": "视在功率",
+        "device": "空调回路",
+        "unit": "kVA",
+        "value": 26.015,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.pf",
+        "name": "功率因数",
+        "device": "空调回路",
+        "unit": "",
+        "value": 0.85,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.f",
+        "name": "频率",
+        "device": "空调回路",
+        "unit": "Hz",
+        "value": 49.987,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.temp",
+        "name": "设备温度",
+        "device": "空调回路",
+        "unit": "℃",
+        "value": 32.7,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.thdu",
+        "name": "电压总谐波畸变率",
+        "device": "空调回路",
+        "unit": "%",
+        "value": 1.6,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.thdi",
+        "name": "电流总谐波畸变率",
+        "device": "空调回路",
+        "unit": "%",
+        "value": 7.66,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.unbu",
+        "name": "三相电压不平衡度",
+        "device": "空调回路",
+        "unit": "%",
+        "value": 0.31,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out3.unbi",
+        "name": "三相电流不平衡度",
+        "device": "空调回路",
+        "unit": "%",
+        "value": 3.98,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.ua",
+        "name": "A 相电压",
+        "device": "低压备用出线",
+        "unit": "V",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.ub",
+        "name": "B 相电压",
+        "device": "低压备用出线",
+        "unit": "V",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.uc",
+        "name": "C 相电压",
+        "device": "低压备用出线",
+        "unit": "V",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.vab",
+        "name": "AB 线电压",
+        "device": "低压备用出线",
+        "unit": "V",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.vbc",
+        "name": "BC 线电压",
+        "device": "低压备用出线",
+        "unit": "V",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.vca",
+        "name": "CA 线电压",
+        "device": "低压备用出线",
+        "unit": "V",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.q",
+        "name": "无功功率",
+        "device": "低压备用出线",
+        "unit": "kvar",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.kva",
+        "name": "视在功率",
+        "device": "低压备用出线",
+        "unit": "kVA",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.pf",
+        "name": "功率因数",
+        "device": "低压备用出线",
+        "unit": "",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.f",
+        "name": "频率",
+        "device": "低压备用出线",
+        "unit": "Hz",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.temp",
+        "name": "设备温度",
+        "device": "低压备用出线",
+        "unit": "℃",
+        "value": 24.2,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.thdu",
+        "name": "电压总谐波畸变率",
+        "device": "低压备用出线",
+        "unit": "%",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.thdi",
+        "name": "电流总谐波畸变率",
+        "device": "低压备用出线",
+        "unit": "%",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.unbu",
+        "name": "三相电压不平衡度",
+        "device": "低压备用出线",
+        "unit": "%",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.unbi",
+        "name": "三相电流不平衡度",
+        "device": "低压备用出线",
+        "unit": "%",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "out4.i",
+        "name": "电流",
+        "device": "低压备用出线",
+        "unit": "A",
+        "value": 0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-in.i",
+        "name": "电流",
+        "device": "10 kV 进线柜",
+        "unit": "A",
+        "value": 2.46,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-in.p",
+        "name": "有功功率",
+        "device": "10 kV 进线柜",
+        "unit": "kW",
+        "value": 37.9,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-in.q",
+        "name": "无功功率",
+        "device": "10 kV 进线柜",
+        "unit": "kvar",
+        "value": 19.094,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-in.kva",
+        "name": "视在功率",
+        "device": "10 kV 进线柜",
+        "unit": "kVA",
+        "value": 42.438,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-in.pf",
+        "name": "功率因数",
+        "device": "10 kV 进线柜",
+        "unit": "",
+        "value": 0.893,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-in.f",
+        "name": "频率",
+        "device": "10 kV 进线柜",
+        "unit": "Hz",
+        "value": 49.987,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-in.temp",
+        "name": "设备温度",
+        "device": "10 kV 进线柜",
+        "unit": "℃",
+        "value": 27.3,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-in.thdi",
+        "name": "电流总谐波畸变率",
+        "device": "10 kV 进线柜",
+        "unit": "%",
+        "value": 4.23,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-t1.i",
+        "name": "电流",
+        "device": "1号主变馈线柜",
+        "unit": "A",
+        "value": 2.46,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-t1.p",
+        "name": "有功功率",
+        "device": "1号主变馈线柜",
+        "unit": "kW",
+        "value": 37.9,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-t1.q",
+        "name": "无功功率",
+        "device": "1号主变馈线柜",
+        "unit": "kvar",
+        "value": 19.094,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-t1.kva",
+        "name": "视在功率",
+        "device": "1号主变馈线柜",
+        "unit": "kVA",
+        "value": 42.438,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-t1.pf",
+        "name": "功率因数",
+        "device": "1号主变馈线柜",
+        "unit": "",
+        "value": 0.893,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-t1.f",
+        "name": "频率",
+        "device": "1号主变馈线柜",
+        "unit": "Hz",
+        "value": 49.987,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-t1.temp",
+        "name": "设备温度",
+        "device": "1号主变馈线柜",
+        "unit": "℃",
+        "value": 27.3,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-t1.thdi",
+        "name": "电流总谐波畸变率",
+        "device": "1号主变馈线柜",
+        "unit": "%",
+        "value": 4.23,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-spare.i",
+        "name": "电流",
+        "device": "10 kV 备用出线柜",
+        "unit": "A",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-spare.p",
+        "name": "有功功率",
+        "device": "10 kV 备用出线柜",
+        "unit": "kW",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-spare.q",
+        "name": "无功功率",
+        "device": "10 kV 备用出线柜",
+        "unit": "kvar",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-spare.kva",
+        "name": "视在功率",
+        "device": "10 kV 备用出线柜",
+        "unit": "kVA",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-spare.pf",
+        "name": "功率因数",
+        "device": "10 kV 备用出线柜",
+        "unit": "",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-spare.f",
+        "name": "频率",
+        "device": "10 kV 备用出线柜",
+        "unit": "Hz",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-spare.temp",
+        "name": "设备温度",
+        "device": "10 kV 备用出线柜",
+        "unit": "℃",
+        "value": 23.2,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-spare.thdi",
+        "name": "电流总谐波畸变率",
+        "device": "10 kV 备用出线柜",
+        "unit": "%",
+        "value": 0.0,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-pt.f",
+        "name": "频率",
+        "device": "10 kV PT 柜",
+        "unit": "Hz",
+        "value": 49.987,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-pt.temp",
+        "name": "设备温度",
+        "device": "10 kV PT 柜",
+        "unit": "℃",
+        "value": 25.2,
+        "quality": "good",
+        "time": 1798288730600
+      },
+      {
+        "id": "hv-pt.thdu",
+        "name": "电压总谐波畸变率",
+        "device": "10 kV PT 柜",
+        "unit": "%",
+        "value": 1.18,
+        "quality": "good",
+        "time": 1798288730600
+      }
+    ]
+  },
+  "alarms": {
+    "source": "simulation",
+    "events": [
+      {
+        "id": "simulation-4",
+        "message": "站级通信中断，测点停止更新",
+        "device": "1号配电房",
+        "level": 3,
+        "start": 1798114134188,
+        "end": 1798286025245,
+        "acknowledgedAt": null,
+        "pointId": null
+      },
+      {
+        "id": "simulation-3",
+        "message": "站级通信中断，测点停止更新",
+        "device": "1号配电房",
+        "level": 3,
+        "start": 1798037754441,
+        "end": 1798076919457,
+        "acknowledgedAt": null,
+        "pointId": null
+      },
+      {
+        "id": "simulation-2",
+        "message": "站级通信中断，测点停止更新",
+        "device": "1号配电房",
+        "level": 3,
+        "start": 1797952099658,
+        "end": 1798014765934,
+        "acknowledgedAt": null,
+        "pointId": null
+      },
+      {
+        "id": "simulation-1",
+        "message": "站级通信中断，测点停止更新",
+        "device": "1号配电房",
+        "level": 3,
+        "start": 1797828758828,
+        "end": 1797949270788,
+        "acknowledgedAt": null,
+        "pointId": null
+      }
+    ]
+  }
+}
