@@ -120,6 +120,35 @@ class FieldRehearsalTests(unittest.TestCase):
         with self.assertRaises(rf.CheckFailed):
             rf.check_interruption(dict(data, points=data["points"][:-1]), old, new, held)
 
+    def test_intervals_match_only_interrupted_points_down_to_the_millisecond(self):
+        minute = 16 * 3_600_000  # Midnight at UTC+8.
+        base = (minute + 1456, {"p": 5, "q": 0})
+        restored = (base[0] + rf.FRESH_MS + 450, {"p": 2, "q": 0})
+        pair = [base[0], restored[0]]
+        row = dict(count=1, longest=pair, latest=[pair])
+        info = dict(byPoint={"p": row}, thresholdMs=rf.FRESH_MS, incomplete=[])
+        points = [dict(point="p", minutes="1"), dict(point="q", minutes="2")]
+        ch = dict(source="ingest", gatewayId="check-edge", observedFrom=minute, points=points, intervals=info)
+        data = dict(end=minute + rf.MINUTE, channels=[ch])
+        with patch.object(rf, "request", return_value=data) as request:
+            def check():
+                rf.check_intervals(1, base, restored, {"p"})
+
+            check()
+            request.assert_called_once_with(1, "/api/history-quality?date=1970-01-02")
+            off = [pair[0], pair[1] + 1]
+            for target, change in (
+                (row, dict(count=2)), (row, dict(longest=off)), (row, dict(latest=[off])),
+                (info, dict(byPoint={})), (info, dict(byPoint={"p": row, "q": row})),
+                (info, dict(incomplete=["q"])), (info, dict(thresholdMs=rf.FRESH_MS + 1)),
+                (ch, dict(intervals=None)), (ch, dict(points=points[:1])), (ch, dict(gatewayId="other")),
+                (points[0], dict(minutes="0")), (data, dict(end=minute)),
+            ):
+                with self.subTest(change=change), patch.dict(target, change), self.assertRaises(rf.CheckFailed):
+                    check()
+            with self.assertRaises(rf.CheckFailed):
+                rf.check_intervals(1, (minute - 1, base[1]), restored, {"p"})
+
     def test_summary_keeps_zero_values_and_first_extremum(self):
         values = [(5, 1), (6, 0), (7, 1), (8, 0)]
         stats = dict(firstAt=5, lastAt=8, avg=.5, min=0, max=1, minAt=6, maxAt=5, count=4, backfillCount=3)

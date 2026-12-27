@@ -210,7 +210,41 @@ def check_interruption(payload, base, expected, held):
             "备用出线零值或进线有效测点缺失")
 
 
+def check_intervals(port, base, restored, held):
+    minute = restored[0] - restored[0] % MINUTE
+    require(minute <= base[0] <= restored[0] - FRESH_MS, "停报未在同一分钟内完成，请检查系统时钟和进程负载")
+    data = request(port, "/api/history-quality?date=" + stamp(minute)[:10])
+    require(data["end"] >= minute + MINUTE and len(data["channels"]) == 1, "恢复分钟未闭合或通道不符")
+    ch = data["channels"][0]
+    require(ch["gatewayId"] == "check-edge" and ch["source"] == "ingest" and
+            ch["observedFrom"] is not None and ch["observedFrom"] <= minute, "恢复分钟来源不符")
+    idx = (minute - ch["observedFrom"]) // MINUTE
+    points = ch["points"]
+    require(len(points) == len(restored[1]) and {p["point"] for p in points} == set(restored[1]) and
+            all(p["minutes"][idx:idx+1] in ("1", "2") for p in points), "恢复分钟存在整分钟缺测")
+    info = ch.get("intervals")
+    require(info and info["thresholdMs"] == FRESH_MS and info["incomplete"] == [], "采样明细不完整或阈值不符")
+    require(set(info["byPoint"]) == held, "长间隔涉及的测点与停报范围不符")
+    pair = [base[0], restored[0]]
+    for row in info["byPoint"].values():
+        require(row["count"] == 1 and row["longest"] == pair and row["latest"] == [pair],
+                "长间隔次数或采样时间与现场记录不符")
+
+
 def interrupt_meter(port, field_port, config, report, processes, readings, offline, fresh, drained):
+    def through_boundary(boundary):
+        # Keep the rest of the station supplied while waiting for a closed minute.
+        while readings[-1][0] < boundary:
+            time.sleep(2)
+            record = collect(field_port, config)
+            require(0 < record[0] - readings[-1][0] <= 5000, "等待分钟闭合期间采样不连续")
+            readings.append(record)
+            wait_for(lambda: fresh(record) and drained(), "恢复后连续采样未签收", processes)
+
+    # If startup took longer than usual, start the interruption in the next minute.
+    now = now_ms()
+    if now % MINUTE > MINUTE - FRESH_MS - 10_000:
+        through_boundary(now - now % MINUTE + MINUTE)
     # The gateway remains connected. Omit one entire meter and one point on a
     # second device. Keep publishing the real zero on the spare feeder.
     base = collect(field_port, config)
@@ -251,6 +285,10 @@ def interrupt_meter(port, field_port, config, report, processes, readings, offli
     report["results"].update(interruptionMs=restored[0] - base[0], recoveredPoints=len(restored[1]),
                              recoveredAt=stamp(restored[0]), interruptionHistoryChecks=4)
     checkpoint(report, "设备恢复", f"间隔 {(restored[0]-base[0])/1000:.1f} 秒，{len(restored[1])} 个测点恢复，4 项历史统计一致")
+    through_boundary(restored[0] - restored[0] % MINUTE + MINUTE)
+    check_intervals(port, base, restored, held)
+    report["results"].update(intervalPoints=len(held), intervalMinute=stamp(restored[0])[:16])
+    checkpoint(report, "间隔追溯", f"{stamp(restored[0])[11:16]} 分钟内有采样，{len(held)} 个停报点的间隔起止均与现场一致")
 
 
 def exercise(directory, report, full):
@@ -371,7 +409,7 @@ def exercise(directory, report, full):
 
 
 def rehearse(full):
-    report = dict(version=2, mode="minute" if full else "quick", passed=False, started=stamp(now_ms()),
+    report = dict(version=3, mode="minute" if full else "quick", passed=False, started=stamp(now_ms()),
                   steps=[], results={})
     started = time.monotonic()
     try:
