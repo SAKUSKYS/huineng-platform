@@ -1,0 +1,65 @@
+.bill { min-width:0; font-variant-numeric:tabular-nums; padding-bottom:16px }
+.bill-layout,.inputs,.results { display:grid; gap:var(--business-section-gap); align-items:start; min-width:0 }
+.bill-layout { grid-template-columns:minmax(0,1.25fr) minmax(356px,1fr) }
+.bill-bar,.period,.tools,header,footer { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px }
+.bill-bar { padding-bottom:10px }
+.tools { gap:6px; margin-left:auto }
+.period { gap:4px }
+button,input { min-width:0; min-height:34px; padding:4px 9px; color:var(--energy-text); font:inherit; background:var(--energy-panel); border:1px solid var(--energy-border); border-radius:var(--business-control-radius) }
+button { display:inline-flex; justify-content:center; align-items:center; gap:5px; cursor:pointer }
+button:disabled,fieldset:disabled button { opacity:.5; cursor:default }
+button:hover:not(:disabled),button[aria-pressed=true] { color:var(--energy-accent); border-color:var(--energy-accent-border); background:var(--energy-hover) }
+button.primary:not(:disabled) { color:var(--theme-on-accent); background:var(--theme-accent); border-color:var(--theme-accent) }
+input:not([type=month]) { width:100%; background:var(--energy-bg); text-align:right }
+input::placeholder { color:var(--energy-soft); font-size:12px }
+input:focus-visible,button:focus-visible { outline:2px solid var(--theme-focus); outline-offset:1px }
+.business-surface { min-width:0; overflow:hidden }
+header { justify-content:space-between; background:var(--energy-row); border-bottom:1px solid var(--energy-rule); padding:9px 12px }
+h2 { margin:0; font-size:15px; font-weight:650 }
+header span,footer,.labels,.fields span,.headline span,small,[role=status] { color:var(--energy-soft); font-size:12px }
+footer { line-height:1.6; padding:9px 12px; border-top:1px solid var(--energy-rule) }
+fieldset { padding:10px 12px; margin:0; min-width:0; border:0 }
+.band { display:grid; grid-template-columns:48px repeat(2,minmax(0,1fr)) minmax(0,.92fr); gap:9px; align-items:center; text-align:right }
+.band + .band { margin-top:6px }
+.band > :first-child, th:first-child { text-align:left }
+.band:last-child { padding-top:7px; border-top:1px solid var(--energy-rule) }
+.band output,td,dd,strong,th { overflow-wrap:anywhere; min-width:0 }
+.modes { display:flex; gap:4px; flex-wrap:wrap }
+.modes button { flex:1; white-space:nowrap }
+.fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr)); gap:10px }
+.modes + .fields { margin-top:10px }
+.fields label { display:grid; gap:5px }
+.required { color:var(--energy-text) }
+.headline { display:grid; grid-template-columns:1.1fr 1fr; padding:16px 12px; gap:10px }
+.headline strong { display:block; margin-top:5px; font-size:clamp(19px,2cqi,28px); font-weight:650 }
+.headline div:first-child strong,summary,.chosen { color:var(--energy-accent) }
+.message { background:var(--theme-warning-soft); color:var(--energy-warning); padding:8px 12px; margin-bottom:6px }
+.quiet { color:var(--energy-soft); background:var(--energy-row) }
+dl { margin:0; padding:0 12px }
+dl div { display:flex; justify-content:space-between; gap:8px; align-items:baseline; border-top:1px solid var(--energy-rule); padding:8px 0 }
+dt { color:var(--energy-soft); flex-shrink:0 }
+dd { margin:0; text-align:right; font-weight:600 }
+.balance { font-size:15px; padding-block:11px }
+.higher,.mismatch { color:var(--energy-warning) }
+.lower,.match { color:var(--energy-success) }
+table { width:100%; table-layout:fixed; border-collapse:collapse }
+th,td { font-weight:500; text-align:right; padding:8px 12px; border-bottom:1px solid var(--energy-rule) }
+thead th { font-size:12px; color:var(--energy-soft) }
+.chosen { background:var(--energy-hover) }
+summary { cursor:pointer; padding:10px 12px; border-top:1px solid var(--energy-rule) }
+@container (max-width: 850px) {
+  .bill-layout { grid-template-columns:100% }
+  .tools { margin-left:0 }
+}
+@container (max-width: 500px) {
+  .bill-bar,.period { gap:5px }
+  .band { gap:4px; grid-template-columns:32px 1fr 1fr .9fr }
+  fieldset,th,td,header,footer { padding:8px }
+  button,input { padding:4px 5px; font-size:12px }
+  .fields,.modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px }
+  .fields span,.labels { font-size:11px }
+  .bill { font-size:12px }
+  dt { flex-shrink:1 }
+  dt small { display:block }
+  .headline { padding:12px 8px }
+}
