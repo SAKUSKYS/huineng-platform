@@ -44,6 +44,15 @@
 .shift-form :is(input,select) { font-size: 13px; width: 100%; }
 .tariff-shift p { color: var(--energy-soft); font-size: 12px; line-height: 1.6; padding: 8px 12px; }
 .shift-form + p { padding-top: 0; }
+.work-hours { margin: 0 12px; color: var(--energy-soft); font-size: 12px; }
+.work-hours summary { cursor: pointer; line-height: 1.8; color: var(--energy-accent); }
+.work-hours summary span { margin-left: 6px; color: var(--energy-soft); }
+.week, .work-range { display: grid; align-items: center; gap: 4px; margin-block: 7px; }
+.week { grid-template-columns: repeat(7,minmax(0,1fr)); }
+.week button { min-height: 32px; padding: 0; color: inherit; background: transparent; border: 1px solid var(--energy-border); border-radius: var(--business-control-radius); }
+.week button[aria-pressed=true] { background: var(--energy-hover); color: var(--energy-accent); border-color: var(--energy-accent-border); }
+.work-range { grid-template-columns: auto repeat(2,minmax(0,1fr)); gap: 8px; }
+.work-range > * { min-width: 0; }
 .spread { padding: 10px 12px; border-top: 1px solid var(--energy-rule); justify-content: space-between; }
 .tariff-shift b { color: var(--energy-text); }
 .tariff-shift .gain { color: var(--energy-success); }

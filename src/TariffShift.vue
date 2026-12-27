@@ -6,7 +6,7 @@ import { siteDateTime, siteDayStart } from './energyCalendar'
 import { demandWindow } from './demandAnalysis'
 import type { HistorySample } from './useMonitoringFeed'
 import type { ComparisonBook } from './tariffComparison'
-import { shiftCsv, shiftError, shiftPlan, shiftWindows, type ShiftTerms } from './tariffShift'
+import { shiftCsv, shiftError, shiftPlan, shiftWindows, shiftWeek, shiftSchedule, scheduleLabel, quarterLabel, type ShiftTerms } from './tariffShift'
 
 const props = defineProps<{
   samples: HistorySample[]; hours: EnergyHours; span: Span; book: ComparisonBook
@@ -16,6 +16,9 @@ const side = ref<keyof ComparisonBook>('current')
 const mode = ref<ShiftTerms['mode']>('spread')
 const defaults = () => ({ ratio: '20', power: '', limit: '', unitCost: '0' })
 const form = reactive(defaults())
+const schedule = reactive(shiftSchedule())
+const ranges = [['out','移出'],['into','移入']] as const
+const boundaries = [[0,'开始'],[1,'结束']] as const
 const fields = [
   ['ratio', '可移比例 / %', '0 至 100'],
   ['power', '可移功率 / kW', '按比例'],
@@ -26,7 +29,7 @@ const decimal = (v: string) => /^(?:\d+\.?\d*|\.\d+)$/.test(v.trim()) ? Number(v
 const optional = (v: string) => v.trim() === '' ? null : decimal(v)
 const terms = computed<ShiftTerms>(() => ({
   ratio: decimal(form.ratio), power: optional(form.power), limit: optional(form.limit),
-  unitCost: decimal(form.unitCost), mode: mode.value,
+  unitCost: decimal(form.unitCost), mode: mode.value, schedule,
 }))
 const windows = computed(() => shiftWindows(props.samples, props.hours, props.span, props.book, side.value))
 const error = computed(() => !windows.value ? '采样时间重复或乱序，请刷新历史' : shiftError(terms.value))
@@ -47,9 +50,9 @@ const sourceLabel = computed(() => props.source + (replay.value ? ' · 含离线
 const reason = computed(() => {
   const day = active.value
   if (!day?.slots.length) return '当天没有完整的正向用电窗口'
-  const prices = day.slots.map(r => r.price)
-  if (Math.max(...prices) - Math.min(...prices) <= terms.value.unitCost + 1e-9) return '当天最大价差未超过移峰成本'
-  if (mode.value === 'peak-valley' && (!day.slots.some(s => s.peak) || !day.slots.some(s => s.valley))) return '当天缺少可配对的峰谷窗口'
+  if (!day.enabled) return '当日未安排作业'
+  if (day.spread === null) return '指定作业时段内缺少可配对的窗口'
+  if (day.spread <= terms.value.unitCost + 1e-9) return '当天最大价差未超过移峰成本'
   return '现有负荷及移入上限下，没有可节省电费的组合'
 })
 const money = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -61,6 +64,7 @@ watch(() => [props.point, props.hours, side.value], () => { date.value = '' })
 watch(() => active.value?.date, () => { selected.value = undefined })
 function reset() {
   Object.assign(form, defaults())
+  Object.assign(schedule, shiftSchedule())
   mode.value = 'spread'
   date.value = ''
 }
@@ -100,9 +104,25 @@ function download() {
             <input v-model="form[key]" type="text" inputmode="decimal" :placeholder="hint" maxlength="14" />
           </label>
         </div>
+        <details class="work-hours">
+          <summary>作业时段 <span>{{ scheduleLabel(schedule) }}</span></summary>
+          <div role="group" aria-label="每周作业日" class="week">
+            <button v-for="(name,i) in shiftWeek" :key="name" :aria-label="'周'+name" :aria-pressed="schedule.weekdays[i]"
+              @click="schedule.weekdays[i] = !schedule.weekdays[i]">{{ name }}</button>
+          </div>
+          <div v-for="[key,label] in ranges" :key="key" class="work-range">
+            <span>{{ label }}</span>
+            <select v-for="[i,suffix] in boundaries" :key="i" v-model.number="schedule[key][i]" :aria-label="label+suffix">
+              <option v-for="n in (96+i)" :key="n" :value="n-1">{{ quarterLabel(n-1) }}</option>
+            </select>
+          </div>
+          <small>允许跨零点，按北京时间同一自然日配对。</small>
+        </details>
         <p v-if="error" class="warn" role="alert">{{ error }}</p>
         <p>以窗口最低负荷计可移比例。移入后不超过当日观测峰值及设定上限。</p>
-        <div class="spread"><span>价差收益 <b>{{ fmt(plan?.gross) }}</b></span><span>移峰成本 <b>{{ fmt(plan?.cost) }}</b></span></div>
+        <div class="spread"><span>价差收益 <b>{{ fmt(plan?.gross) }}</b></span><span>移峰成本 <b>{{ fmt(plan?.cost) }}</b></span>
+          <span v-if="plan?.breakEven != null">已配对电量盈亏平衡成本 <b>{{ plan.breakEven.toFixed(4) }} 元/kWh</b></span>
+        </div>
       </section>
       <section class="business-surface">
         <header>

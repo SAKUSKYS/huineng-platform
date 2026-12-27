@@ -4,7 +4,7 @@ import { createServer } from 'vite'
 
 const vite = await createServer({configFile:false,appType:'custom',optimizeDeps:{noDiscovery:true,include:[]},
   server:{middlewareMode:true,ws:false,watch:null}})
-const { shiftWindows, shiftPlan, shiftError, shiftCsv } = await vite.ssrLoadModule('/src/tariffShift.ts')
+const { shiftWindows, shiftPlan, shiftError, shiftCsv, shiftSchedule } = await vite.ssrLoadModule('/src/tariffShift.ts')
 const { fromStation } = await vite.ssrLoadModule('/src/tariffComparison.ts')
 const { defaultPlan, siteDayStart } = await vite.ssrLoadModule('/src/energyCalendar.ts')
 const { reportCsv } = await vite.ssrLoadModule('/src/energy.ts')
@@ -130,4 +130,36 @@ test('invalid or blank numeric constraints do not silently become zero', () => {
     assert.ok(shiftError({...terms,...changes}))
     assert.equal(shiftPlan(read(),{...terms,...changes}),null)
   }
+})
+
+test('Friday-only schedule constrains transfer candidates, not daily totals, peak or baseline fees', () => {
+  const week = series(i => i%288 <= 7*12 || i%288 > 21*12 ? 10 : i%288 === 14*12 ? 180 : 80,day,7*288)
+  const windows = read(week,book,'current',168)
+  const schedule = {weekdays:[false,false,false,false,true,false,false],out:[40,48],into:[92,4]}
+  const t = {...terms,schedule,power:5}
+  const plan = shiftPlan(windows,t)
+  const base = shiftPlan(windows,terms)
+  close(plan.before,base.before)
+  assert.equal(plan.count,672)
+  close(plan.moved,10)
+  close(plan.breakEven,.55)
+  assert.equal(plan.days[0].pairs.length,8)
+  assert.ok(plan.days[0].peak>80)
+  for (const p of plan.days[0].pairs) {
+    assert.ok(p.from.start>=day+600*minute && p.from.end<=day+720*minute)
+    assert.ok(p.to.start>=day && p.to.end<=day+1440*minute)
+    assert.ok(p.to.start>=day+1380*minute || p.to.end<=day+60*minute)
+  }
+  assert.ok(plan.days.slice(1).every(d => !d.enabled && d.net===0 && d.before>0))
+  const csv = reportCsv(shiftCsv(plan,t,'current',{start:day,end:week.at(-1).time},'in1.p','上报历史'))
+  assert.match(csv,/周五.*10:00–12:00.*23:00–01:00.*盈亏平衡成本/)
+})
+
+test('invalid schedule cannot yield savings and empty profitable set has no break-even value', () => {
+  for (const patch of [{weekdays:Array(7).fill(false)},{out:[0,0]},{into:[96,4]},{out:[-1,2]},{into:[0,97]},{out:[.5,2]}]) {
+    assert.equal(shiftPlan(read(),{...terms,schedule:{...shiftSchedule(),...patch}}),null)
+  }
+  const plan = shiftPlan(read(),{...terms,schedule:{...shiftSchedule(),out:[0,4],into:[40,48]}})
+  assert.equal(plan.breakEven,null)
+  assert.equal(plan.net,0)
 })

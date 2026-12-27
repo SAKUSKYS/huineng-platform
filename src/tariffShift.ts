@@ -1,5 +1,5 @@
 import { calculateEnergy, HOUR, powerIntervals, type EnergyHours, type Span } from './energy'
-import { siteDate, siteDateTime } from './energyCalendar'
+import { siteDate, siteDateTime, siteDayStart } from './energyCalendar'
 import { demandSampleStep, demandWindow } from './demandAnalysis'
 import { compareTariffs, type ComparisonBook, type Segment } from './tariffComparison'
 import type { HistorySample } from './useMonitoringFeed'
@@ -7,14 +7,37 @@ import type { HistorySample } from './useMonitoringFeed'
 type Side = keyof ComparisonBook
 type Interval = ReturnType<typeof powerIntervals>[number]
 type Mode = 'spread' | 'peak-valley'
+type Hours = [number, number]
+type Schedule = { weekdays: boolean[]; out: Hours; into: Hours }
+export const shiftSchedule = (): Schedule => ({ weekdays: Array(7).fill(true), out: [0,96], into: [0,96] })
+export const shiftWeek = ['一','二','三','四','五','六','日']
+export const quarterLabel = (n: number) => String(Math.floor(n / 4)).padStart(2, '0') + ':' + String(n % 4 * 15).padStart(2,'0')
+export function scheduleLabel(s: Schedule) {
+  const days = shiftWeek.filter((_,i) => s.weekdays[i])
+  const parts = [days.length === 7 ? '每天' : days.length ? '周' + days.join('、') : '未选日期']
+  for (const [label, [a,b]] of [['出',s.out],['入',s.into]] as const) {
+    if (a !== 0 || b !== 96) parts.push(label + ' ' + quarterLabel(a) + '–' + quarterLabel(b))
+  }
+  if (parts.length === 1) parts.push('全天')
+  return parts.join(' · ')
+}
 export interface ShiftTerms {
   ratio: number
   power: number | null
   limit: number | null
   unitCost: number
   mode: Mode
+  schedule?: Schedule
 }
 export function shiftError(t: ShiftTerms) {
+  if (t.schedule) {
+    const s = t.schedule
+    if (s.weekdays.length !== 7 || !s.weekdays.some(Boolean)) return '请至少选择一个作业日'
+    for (const [label,[a,b]] of [['移出',s.out],['移入',s.into]] as const) {
+      if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || a >= 96 || b < 0 || b > 96 || a === b)
+        return label + '时段无效，全天请选择 00:00 至 24:00'
+    }
+  }
   if (!Number.isFinite(t.ratio) || t.ratio <= 0 || t.ratio > 100) return '可移比例须大于 0 且不超过 100%'
   for (const [label, n] of [['可移功率', t.power], ['移入上限', t.limit]] as const) {
     if (n !== null && (!Number.isFinite(n) || n <= 0 || n > 1e7)) return label + '须大于 0 且不超过 1000 万 kW'
@@ -91,9 +114,18 @@ function matchDay(day: Day, t: ShiftTerms) {
   const peak = slots.length ? Math.max(...slots.map(r => r.kw)) : null
   const limit = peak === null ? null : Math.min(peak, t.limit ?? Infinity)
   const power = t.power ?? Infinity
-  const sources = slots.filter(r => t.mode === 'spread' || r.peak)
+  // Exclude only transfer candidates. Original fees and the daily ceiling
+  // still include every valid quarter, even on non-working days.
+  const schedule = t.schedule ?? shiftSchedule()
+  const midnight = siteDayStart(day.date)!
+  const enabled = schedule.weekdays[(new Date(day.date + 'T00:00:00Z').getUTCDay() + 6) % 7]
+  function within(r: Slot, [a,b]: Hours) {
+    const i = (r.start - midnight) / demandWindow
+    return enabled && (a < b ? i >= a && i < b : i >= a || i < b)
+  }
+  const sources = slots.filter(r => within(r,schedule.out) && (t.mode === 'spread' || r.peak))
     .sort((a,b) => b.price - a.price || b.kw - a.kw || a.start - b.start)
-  const sinks = slots.filter(r => t.mode === 'spread' || r.valley)
+  const sinks = slots.filter(r => within(r,schedule.into) && (t.mode === 'spread' || r.valley))
     .sort((a,b) => a.price - b.price || a.kw - b.kw || a.start - b.start)
   const pairs: Pair[] = []
   let i = 0, j = 0, moved = 0, gross = 0
@@ -119,7 +151,8 @@ function matchDay(day: Day, t: ShiftTerms) {
   const before = slots.reduce((sum,r) => sum + r.bill, 0)
   const cost = moved * t.unitCost
   const afterPeak = slots.length ? Math.max(...slots.map(r => r.kw + r.delta)) : null
-  return { date: day.date, total: day.total, reverse: day.reverse, slots, pairs, moved,
+  return { date: day.date, total: day.total, reverse: day.reverse, slots, pairs, moved, enabled,
+    spread: sources.length && sinks.length ? sources[0].price - sinks[0].price : null,
     peak, afterPeak, limit, before, after: before - gross + cost, gross, cost, net: gross - cost }
 }
 
@@ -135,16 +168,20 @@ export function shiftPlan(windows: Day[], terms: ShiftTerms) {
   const cents = (v: number) => Math.round(v * 100)
   const net = cents(gross) - cents(cost)
   return { days, total, count, reverse, missing: total - count - reverse, moved,
+    breakEven: moved ? gross / moved : null,
     before: count ? cents(before) / 100 : null, after: count ? (cents(before) - net) / 100 : null,
     gross: count ? cents(gross) / 100 : null, cost: count ? cents(cost) / 100 : null, net: count ? net / 100 : null }
 }
 
 export function shiftCsv(plan: NonNullable<ReturnType<typeof shiftPlan>>, terms: ShiftTerms, side: Side, span: Span, point: string, source: string) {
   const stamp = (t: number) => siteDateTime(t, true)
+  const s = terms.schedule ?? shiftSchedule()
   return [
     ['日内移峰测算 · 北京时间', point, source, side === 'current' ? '当前电价' : '备选电价', stamp(span.start), stamp(span.end)],
     ['移峰范围', terms.mode === 'spread' ? '全部价差' : '尖峰及峰至谷及深谷', '可移比例 %', terms.ratio, '可移功率 kW', terms.power,
       '移入上限 kW', terms.limit ?? '日内观测峰值', '单位成本 元/kWh', terms.unitCost],
+    ['作业时段', scheduleLabel(s), '移出', s.out.map(quarterLabel).join('–'), '移入', s.into.map(quarterLabel).join('–'),
+      '已配对电量盈亏平衡成本 元/kWh',plan.breakEven],
     ['仅完整正向窗口 · 每段等功率 · 不跨日 · 不计基本电费及力调 · 移入不抬高当日观测峰值 · 原费、价差收益与成本分别汇总至分'],
     ['纳入窗口', '缺测', '含反送', '移峰 kWh', '原电量费 元', '价差收益 元', '移峰成本 元', '调整后含成本 元', '净节省 元'],
     [plan.count, plan.missing, plan.reverse, plan.moved, plan.before, plan.gross, plan.cost, plan.after, plan.net],
