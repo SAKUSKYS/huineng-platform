@@ -32,6 +32,10 @@ class ArchiveDocumentsTests(unittest.TestCase):
         anchors = {row["id"] for row in entries}
         self.assertEqual(len(anchors), len(entries))
         self.assertIn("doc-gateway-2", anchors)
+        self.assertIn("doc-pvgateways", anchors)
+        self.assertIn('href="#doc-pvgateways"', by_id["gateway"]["html"])
+        self.assertIn("pv-west", by_id["pvgateways"]["html"])
+        self.assertIn("pv-east", by_id["pvgateways"]["html"])
         self.assertIn("doc-progress20261221", anchors)
         for doc in docs:
             key, body = doc["id"], doc["html"]
