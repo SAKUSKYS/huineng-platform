@@ -116,6 +116,14 @@ def exercise(root, ingress=None):
         sample = station()
         assert sample["linkStatus"] == "online" and sample["gateway"]["status"] == "healthy", sample
         assert sample["devices"] == 9 and sample["release"]
+        assert "diagnostics" not in sample["gateway"]
+        config = field / "deploy/field.link.local.json"
+        dump(config, dict(json.loads(config.read_text(encoding="utf-8")), includeGatewayDiagnostics=True))
+        contact()
+        sample = station()
+        diagnostics = sample["gateway"]["diagnostics"]
+        assert diagnostics["delivered"] > 0 and diagnostics["attempts"] >= diagnostics["delivered"]
+        assert "field" not in diagnostics and "error" not in str(diagnostics)
         print("管理已联络，客户站与网关均正常。", flush=True)
         stack(center, "stop")
         before = tick()
@@ -134,10 +142,12 @@ def exercise(root, ingress=None):
         contact()
         stopped = station()
         assert stopped["linkStatus"] == "online" and stopped["gateway"]["status"] == "down"
+        assert "diagnostics" not in stopped["gateway"]
         stack(field, "start", "--only", "field-gateway")
         tick()
         contact()
         assert station()["gateway"]["status"] == "healthy"
+        assert station()["gateway"]["diagnostics"]["delivered"] > 0
         print("中心重启保留最近联络，网关单独停机、恢复均识别。", flush=True)
     finally:
         try:

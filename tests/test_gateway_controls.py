@@ -153,6 +153,8 @@ class GatewayControls(unittest.TestCase):
         expected["out1.temp"] = round(expected["out1.temp"] * 1.1 - 1, 6)
         self.assertEqual({p: v for p, (_, v) in frame["samples"].items()}, expected)
         self.assertEqual(self.station.receiver.committed()["delivery"]["pointTableVersion"], 1)
+        self.assertEqual(self.gateway.publisher.status()["pointTable"],
+                         dict(version=1, conflict=False, acknowledgedVersion=1))
         self.assertEqual(PointTable(self.db, "meter", "park").execute(dict(action="status"), now_ms()), version)
         with self.assertRaises(ValueError):
             PointTable(self.db, "meter", "another")
@@ -290,6 +292,8 @@ class GatewayControls(unittest.TestCase):
         with patch.dict(MEASURES, temp=("设备温度", "K")), GatewayServer(0, **options) as changed:
             state = changed.point_table.execute(dict(action="status"), now_ms())
             self.assertIn("conflict", state)
+            self.assertEqual(changed.publisher.status()["pointTable"],
+                             dict(version=1, conflict=True, acknowledgedVersion=None))
             self.assertEqual(state["history"][0]["schemas"], original)
             frame = changed.publisher._sample("normal")
             self.assertNotIn("pointTableVersion", frame)
@@ -300,7 +304,20 @@ class GatewayControls(unittest.TestCase):
             self.assertEqual(conflict["status"], 409)
             new = changed.point_table.execute(publish(2), now_ms())
             self.assertNotIn("conflict", new)
+            self.assertEqual(changed.publisher.status()["pointTable"],
+                             dict(version=3, conflict=False, acknowledgedVersion=None))
             self.assertNotEqual(new["history"][0]["schemas"], original)
+
+    def test_point_table_readback_tracks_receipts_not_edits(self):
+        with GatewayServer(0, instance_id="meter", customer_id="park", secret=self.key,
+                           point_table_path=self.db, customer_port=1) as gateway:
+            sender = gateway.publisher
+            frame = sender._sample("normal")
+            gateway.point_table.execute(publish(), now_ms())
+            with patch.object(sender, "_post", return_value=dict(ok=True, sentAt=frame["sentAt"])):
+                sender._post_live(frame)
+            self.assertEqual(sender.status()["pointTable"],
+                             dict(version=1, conflict=False, acknowledgedVersion=0))
 
     def test_prelaunch_demo_history_never_applies_current_table(self):
         self.pair()

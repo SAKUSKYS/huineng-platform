@@ -27,6 +27,8 @@ STATUSES = ("healthy", "degraded", "unknown", "down")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{32,128}")
 REPORT_KEYS = {"status", "projectId", "release", "devices", "onlineDevices", "lastSampleAt", "gateway"}
 GATEWAY_KEYS = {"id", "mode", "status", "connected", "lastDeliveredAt"}
+UPLOAD_COUNTS = ("attempts", "delivered", "failures")
+QUEUE_COUNTS = ("pending", "replayed", "expired", "retries", "bytes")
 
 
 def now_ms():
@@ -134,6 +136,51 @@ def validate_mobile(value, now_ms):
     return value
 
 
+def validate_gateway_diagnostics(value, now, mode):
+    """Aggregate, bounded counters only. No addresses, point names, errors or commands."""
+    def counter(n):
+        require(type(n) is int and 0 <= n <= 2**53 - 1)
+
+    exact(value, {*UPLOAD_COUNTS, "intervalMs", "lastAttemptAt", "pointTable", "outbox"})
+    require(type(value["intervalMs"]) is int and 1 <= value["intervalMs"] < 8000)
+    for key in UPLOAD_COUNTS:
+        counter(value[key])
+    require(value["delivered"] <= value["attempts"])
+    timestamp(value["lastAttemptAt"], now)
+    table = value["pointTable"]
+    if table is not None:
+        require(mode == "simulation")
+        exact(table, {"version", "conflict", "acknowledgedVersion"})
+        counter(table["version"])
+        require(type(table["conflict"]) is bool)
+        if table["acknowledgedVersion"] is not None:
+            counter(table["acknowledgedVersion"])
+    queue = value["outbox"]
+    if queue is not None:
+        exact(queue, {*QUEUE_COUNTS, "oldestAt", "lastReplayAt", "healthy", "paused"})
+        for key in QUEUE_COUNTS:
+            counter(queue[key])
+        require(type(queue["healthy"]) is bool and type(queue["paused"]) is bool)
+        timestamp(queue["lastReplayAt"], now)
+        timestamp(queue["oldestAt"], now)
+        require((queue["pending"] == 0) == (queue["oldestAt"] is None))
+    return value
+
+
+def gateway_diagnostics(delivery):
+    table = delivery.get("pointTable")
+    if table is not None:
+        require(isinstance(table, dict))
+        table = {k: table.get(k) for k in ("version", "conflict", "acknowledgedVersion")}
+    queue = delivery.get("outbox")
+    if queue is not None:
+        require(isinstance(queue, dict))
+        queue = {k: queue.get(k) for k in (*QUEUE_COUNTS, "oldestAt", "lastReplayAt", "healthy", "paused")}
+    summary = {k: delivery.get(k) for k in (*UPLOAD_COUNTS, "intervalMs", "lastAttemptAt")}
+    summary.update(pointTable=table, outbox=queue)
+    return validate_gateway_diagnostics(summary, now_ms(), delivery["mode"])
+
+
 def local_status(target, role, timeout):
     health = get_local(target["port"], "/api/service-health", timeout)
     if health is None:
@@ -158,6 +205,8 @@ def gateway_report(customer, gateway, timeout):
             last = timestamp(delivery.get("lastDeliveredAt"), now_ms())
             require(last is not None or not delivery["connected"])
             result.update(connected=delivery["connected"], lastDeliveredAt=last)
+            # An older or incomplete delivery response still reports basic health.
+            result["diagnostics"] = gateway_diagnostics(delivery)
         except ValueError:
             pass
     if result["connected"] is not True and status == "healthy":
@@ -236,9 +285,10 @@ def validate_site(item, *, sender):
     require(isinstance(item, dict))
     props = {"id", "tenantId", "projectId", "gateway"}
     props.update(("port", "center") if sender else ("name", "tenantName"))
-    if sender and "includeMobile" in item:
-        require(type(item["includeMobile"]) is bool)
-        props.add("includeMobile")
+    for flag in ("includeMobile", "includeGatewayDiagnostics"):
+        if sender and flag in item:
+            require(type(item[flag]) is bool)
+            props.add(flag)
     exact(item, props | (item.keys() & {"tokenEnv", "tokenFile", "intervalSeconds"}))
     validate_instance_id(item["id"])
     validate_instance_id(item["tenantId"])
@@ -282,7 +332,12 @@ def validate_report(report, site, sent_at):
     if expected is None:
         require(gateway is None)
     else:
-        exact(gateway, GATEWAY_KEYS)
+        if isinstance(gateway, dict) and "diagnostics" in gateway:
+            exact(gateway, GATEWAY_KEYS | {"diagnostics"})
+            require(gateway["status"] != "down" and gateway["connected"] is not None)
+            validate_gateway_diagnostics(gateway["diagnostics"], sent_at, expected["mode"])
+        else:
+            exact(gateway, GATEWAY_KEYS)
         require(gateway["id"] == expected["id"] and gateway["mode"] == expected["mode"])
         require(gateway["status"] in STATUSES)
         require(gateway["connected"] is None or type(gateway["connected"]) is bool)
@@ -467,6 +522,7 @@ class SiteLink:
         self.interval = validate_site(item, sender=True)
         # Keep sending the original strict schema until the central receiver is upgraded.
         self._include_mobile = item.get("includeMobile", False)
+        self._include_diagnostics = item.get("includeGatewayDiagnostics", False)
         center_origin(item["center"])
         self._token = secret(item, path.parent)
         self._origin = item["center"]
@@ -478,6 +534,8 @@ class SiteLink:
         report = probe(self._customer, self._gateway, strict=True)
         if not self._include_mobile:
             report.pop("mobile", None)
+        if report["gateway"] and not self._include_diagnostics:
+            report["gateway"].pop("diagnostics", None)
         data = dict(self._ids, sentAt=now_ms(), report=report)
         validate_message(data, dict(self._ids, gateway=self._gateway), now_ms())
         post(self._origin, self._token, data)

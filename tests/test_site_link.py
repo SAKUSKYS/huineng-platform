@@ -206,6 +206,60 @@ class SiteLinkTest(unittest.TestCase):
         customer.data["/api/service-health"]["mobile"]["user"]="private"
         self.assertNotIn("mobile", link.probe(dict(id="field-room",port=customer.server_port)))
 
+    def test_gateway_diagnostics_opt_in_strict_and_persistent(self):
+        center = self.server()
+        customer = self.server(**{
+            "/api/service-health": dict(role="customer", instanceId="field-room", status="healthy"),
+            "/api/management/v1/manifest": dict(role="customer", instanceId="field-room", managementApi="v1",
+                                                mode="release", projectId="power-room", release="1.0.1")})
+        now = link.now_ms()
+        queue = dict(pending=4, oldestAt=now-1000, lastReplayAt=None, replayed=0, retries=1,
+                     expired=0, bytes=1024, healthy=True, paused=False)
+        stats = dict(attempts=6, delivered=5, failures=1, intervalMs=1000, lastAttemptAt=now,
+                     pointTable=None, outbox=queue)
+        delivery = dict(stats, gatewayId="field-gateway", customerId="field-room", mode="ingest",
+                        connected=True, lastDeliveredAt=now, field={"url": "PRIVATE"},
+                        outbox=dict(queue, error="PRIVATE", pointReview=dict(name="PRIVATE")))
+        gateway = self.server(**{
+            "/api/service-health": dict(role="gateway", instanceId="field-gateway", status="healthy"),
+            "/api/delivery": delivery})
+        config = dict(self.identity, port=customer.server_port, gateway=dict(self.gateway, port=gateway.server_port),
+                      tokenEnv="HN_LINK_QA_ONE", center="http://127.0.0.1:"+str(center.server_port))
+        self.write(self.sender, config)
+        link.SiteLink(self.sender).send()
+        self.assertNotIn("diagnostics", self.receiver.snapshot()[0]["report"]["gateway"])
+        self.write(self.sender, dict(config, includeGatewayDiagnostics=True))
+        link.SiteLink(self.sender).send()
+        stored = link.Receiver(self.config, {"provider"}).snapshot()[0]["report"]["gateway"]
+        self.assertEqual(stored["diagnostics"], stats)
+        self.assertNotIn("PRIVATE", self.cache.read_text(encoding="utf-8"))
+        self.assertEqual(gateway.reads, ["/api/service-health", "/api/delivery"]*2)
+        for extra in [dict(field="private"), dict(intervalMs=True), dict(delivered=7),
+                      dict(failures=-1), dict(attempts=2**53), dict(lastAttemptAt=now+100000),
+                      dict(outbox=dict(queue, error="private")), dict(outbox=dict(queue, pending=False)),
+                      dict(outbox=dict(queue, oldestAt=None)), dict(outbox=dict(queue, healthy=1)),
+                      dict(pointTable=dict(version=1, conflict=False, acknowledgedVersion=1))]:
+            bad = dict(self.report, gateway=dict(stored, diagnostics=dict(stats, **extra)))
+            self.assertEqual(self.receive(dict(self.data, sentAt=link.now_ms(), report=bad)), 400)
+        # Invalid local stats are omitted without suppressing regular health.
+        delivery["failures"] = -1
+        link.SiteLink(self.sender).send()
+        self.assertNotIn("diagnostics", self.receiver.snapshot()[0]["report"]["gateway"])
+        self.write(self.sender, dict(config, includeGatewayDiagnostics="true"))
+        with self.assertRaises(ValueError):
+            link.SiteLink(self.sender)
+
+    def test_point_table_summary_excludes_configuration_and_actor(self):
+        table = dict(version=5, conflict=False, acknowledgedVersion=4)
+        stats = link.gateway_diagnostics(dict(mode="simulation", intervalMs=2000, lastAttemptAt=None,
+            attempts=0, delivered=0, failures=0, pointTable=dict(table, actor="PRIVATE", entries=[])))
+        self.assertEqual(stats["pointTable"], table)
+        self.assertIsNone(stats["outbox"])
+        for extra in [dict(version=True), dict(conflict=0), dict(acknowledgedVersion=-1), dict(entries=[])]:
+            with self.assertRaises(ValueError):
+                link.validate_gateway_diagnostics(dict(stats, pointTable=dict(table, **extra)),
+                                                  link.now_ms(), "simulation")
+
     def test_loopback_sender_bound_identity_no_redirect_or_payload_leaks(self):
         center = self.server()
         customer = self.server(**{
