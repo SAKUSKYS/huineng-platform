@@ -51,6 +51,12 @@ try {
   const [port] = await Promise.race([once(stdout,'line'),ended])
   assert.match(port,/^\d+$/)
   const origin = 'http://127.0.0.1:' + port
+  const signalResponse = await fetch(origin + '/api/point-signal?point=in1.u')
+  assert.equal(signalResponse.status, 200)
+  const signal = await signalResponse.json()
+  assert.equal(signal.largestStep.delta, -398)
+  assert.equal(signal.longestFlat.ms, 2000)
+  assert.equal(signal.samples, 4)
   const base = vite.resolvedUrls.local[0] + '#/alarms'
   const page = await browser.newPage({ reducedMotion:'reduce', viewport:{ width:1440,height:960 } })
   page.setDefaultTimeout(9000)

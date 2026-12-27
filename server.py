@@ -94,7 +94,8 @@ STATION_CONTROL = "/api/station-control"
 POINT_TABLE = "/api/point-table"
 HISTORY_STATISTICS = "/api/history-statistics"
 HISTORY_QUALITY = "/api/history-quality"
-HISTORY_ROUTES = ("/api/history", "/api/point-window", "/api/energy-history", HISTORY_STATISTICS, HISTORY_QUALITY)
+POINT_SIGNAL = "/api/point-signal"
+HISTORY_ROUTES = ("/api/history", "/api/point-window", "/api/energy-history", HISTORY_STATISTICS, HISTORY_QUALITY, POINT_SIGNAL)
 DEMO_TOOLS = (STATION_CONTROL, POINT_TABLE)
 RELEASE_FIELDS = {
     "projectId": r"[a-z][a-z0-9-]{0,47}",
@@ -281,7 +282,7 @@ STATION_MODULES = {
     field_records.HANDOVERS: "workorders", field_records.VISIT_PHOTOS: "inspection-records",
     "/api/inspection-records": "inspection-records",
     "/api/live": "live", "/api/example": "example", "/api/history": "history", "/api/point-window": "history",
-    HISTORY_STATISTICS: "history", HISTORY_QUALITY: "history",
+    HISTORY_STATISTICS: "history", HISTORY_QUALITY: "history", POINT_SIGNAL: "history",
 }
 RENEWABLE_DEVICES = {"solar": "pv1", "storage": "ess1"}
 ENERGY_POINTS = {"solarKw": "pv1.p", "batteryKw": "ess1.p", "soc": "ess1.soc"}
@@ -917,6 +918,8 @@ class Handler(health.LocalHandler):
             result = self.history_statistics(query)
         elif path == HISTORY_QUALITY:
             result = self.history_quality(query)
+        elif path == POINT_SIGNAL:
+            result = self.point_signal(query)
         elif path in ALARM_ANALYSIS:
             result = self.read_alarm_capture(path, query)
         elif path == "/api/history":
@@ -1490,6 +1493,25 @@ class Handler(health.LocalHandler):
                 return scene
             unit = MEASURES[point.split(".")[1]][1]
             return alarm_capture.read(db, store, alarm_id, point, trigger, unit, now_ms())
+
+    def point_signal(self, query):
+        if not self.server.receiver:
+            raise RequestError(409, "本站未开启网关推送。")
+        if "Transfer-Encoding" in self.headers or self.headers.get_all("Content-Length", []) not in ([], ["0"]):
+            raise RequestError(400, "采样诊断不接受请求体。")
+        try:
+            args = parse_qs(query, strict_parsing=True, keep_blank_values=True, max_num_fields=1)
+            point = args["point"][0]
+            if not point:
+                raise ValueError()
+        except (KeyError,ValueError):
+            raise RequestError(400, "请选择一个测点。") from None
+        source = self.server.monitoring
+        stores = list(source.stores.values()) if self.server.multi_gateway else [source]
+        try:
+            return history_statistics.signal(stores, self.server.store.point_ids, point, now_ms())
+        except KeyError:
+            raise RequestError(404, "本站未找到该测点。") from None
 
     def history_quality(self, query):
         if not self.server.receiver:
@@ -2329,7 +2351,7 @@ class HuinengServer(health.LocalServer):
                 continue
             if path in station_watch.ROUTES and not self.watch.enabled(path):
                 continue
-            if path in (SECURITY, HISTORY_STATISTICS, HISTORY_QUALITY) and not self.receiver:
+            if path in (SECURITY, HISTORY_STATISTICS, HISTORY_QUALITY, POINT_SIGNAL) and not self.receiver:
                 continue
             if path in FEEDER_ROUTES and not self.has_feeders():
                 continue
@@ -2417,7 +2439,7 @@ class HuinengServer(health.LocalServer):
             return True
         if path == "/api/alarms":
             return "alarms" in modules
-        return path in ("/api/history", HISTORY_STATISTICS, HISTORY_QUALITY) and "history" in modules
+        return path in ("/api/history", HISTORY_STATISTICS, HISTORY_QUALITY, POINT_SIGNAL) and "history" in modules
 
     def management_manifest(self):
         # Only the running process knows which release was loaded. Never look up

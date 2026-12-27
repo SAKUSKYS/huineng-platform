@@ -4,6 +4,7 @@ from bisect import bisect_left
 from datetime import date
 from functools import lru_cache
 from itertools import groupby, pairwise
+import json
 from math import fsum
 from struct import Struct
 
@@ -409,6 +410,72 @@ def _quality_rows(points, observed, end, slots, fresh):
     for row in rows.values():
         row["minutes"] = row["minutes"].decode("ascii")
     return list(rows.values())
+
+
+def signal(stores, scope, point, now):
+    """Recent live frames only. Device-to-frame lag includes collection delay."""
+    owners = [s for s in stores if point in scope and point in s._review_points()]
+    if len(owners) != 1:
+        raise KeyError(point)
+    store = owners[0]
+    start = now - 5 * MINUTE
+    with store.read() as db:
+        db.execute("BEGIN")
+        gateway, received = db.execute("SELECT gateway,received_at FROM received_stream WHERE id=?",
+                                       (store.stream,)).fetchone()
+        path = '$."' + point + '"'
+        rows = db.execute("""SELECT sent,json_extract(samples,?) FROM received_recent
+            CROSS JOIN received_frame USING(stream,sent)
+            WHERE stream=? AND sent BETWEEN ? AND ? ORDER BY sent DESC LIMIT 3001""",
+                          (path, store.stream, start, now)).fetchall()
+        versions = [r[0] for r in db.execute("""SELECT sent FROM received_table_version
+            WHERE stream=? AND sent BETWEEN ? AND ? ORDER BY sent""", (store.stream,start,now))]
+    result = dict(point=point, source=store.mode, gatewayId=gateway, lastReceivedAt=received,
+                  generatedAt=now, start=start, frames=min(len(rows),3000), truncated=len(rows)>3000,
+                  stale=True, samples=0, missing=0, repeated=0, backwards=0, gaps=0, changeCount=0,
+                  longestFlat=None, largestStep=None, maxLag=None, latest=None)
+    last = sent_before = flat = None
+    for sent, raw in reversed(rows[:3000]):
+        if sent_before is not None and (sent-sent_before >= store.stale_ms or
+                bisect_left(versions,sent+1) != bisect_left(versions,sent_before+1)):
+            if sent-sent_before >= store.stale_ms:
+                result["gaps"] += 1
+            last = flat = None
+        sent_before = sent
+        result["stale"] = True
+        if raw is None:
+            result["missing"] += 1
+            last = flat = None
+            continue
+        at, value = (sent, raw) if store.mode == "simulation" else json.loads(raw)
+        lag = sent-at
+        if result["maxLag"] is None or abs(lag) > abs(result["maxLag"]["ms"]):
+            result["maxLag"] = dict(sent=sent, at=at, ms=lag)
+        if lag < 0 or lag >= FRESH_MS:
+            result["missing"] += 1
+            last = flat = None
+            continue
+        result["latest"] = dict(time=at,value=value)
+        result["stale"] = now-sent >= store.stale_ms or now-at >= FRESH_MS
+        if last and at == last[0]:
+            result["repeated"] += 1
+            continue
+        if last and at < last[0]:
+            result["backwards"] += 1
+            last = flat = None
+        result["samples"] += 1
+        if last and last[1] != value:
+            result["changeCount"] += 1
+            delta = value - last[1]
+            if result["largestStep"] is None or abs(delta) > abs(result["largestStep"]["delta"]):
+                result["largestStep"] = dict(start=last[0], end=at, before=last[1], after=value, delta=delta)
+            flat = None
+        if flat is None:
+            flat = at
+        elif not result["longestFlat"] or at-flat > result["longestFlat"]["ms"]:
+            result["longestFlat"] = dict(start=flat, end=at, value=value, ms=at-flat)
+        last = (at,value)
+    return result
 
 
 def quality(stores, scope, day, now):

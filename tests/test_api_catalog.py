@@ -135,7 +135,7 @@ class ApiCatalogTests(unittest.TestCase):
         data = self.get(app, **role)
         self.verify(data, {path: methods for path, methods in API_METHODS.items()
                            if path not in (STATION_NOTIFICATIONS, ENTERPRISE_NOTIFICATIONS, STATION_RULES, SECURITY,
-                                           HISTORY_STATISTICS, HISTORY_QUALITY, "/api/alarm-capture",
+                                           HISTORY_STATISTICS, HISTORY_QUALITY, "/api/point-signal", "/api/alarm-capture",
                                            "/api/circuit-diagnostics", "/api/feeder-review", "/api/alarm-captures",
                                            "/api/alarm-scene", "/api/calculated-points",
                                            *WATCH_ROUTES, *DEMO_TOOLS)})

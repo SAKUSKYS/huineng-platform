@@ -74,6 +74,29 @@ class AlarmCaptureApiTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.call(path, status)
 
+    def test_signal_uses_online_samples_not_repeated_timestamps(self):
+        app = self.start()
+        url = "/api/point-signal?point=" + POINT
+        for lag, value in [(200,4),(2200,4),(200,4),(100,8)]:
+            self.clock += 2000
+            self.push({POINT:[self.clock-lag, value]})
+        data = self.call(url)
+        self.assertEqual((data["samples"],data["repeated"],data["frames"]), (3,1,4))
+        self.assertEqual(data["longestFlat"]["ms"],4000)
+        self.assertEqual(data["largestStep"]["delta"],4)
+        self.assertEqual(data["maxLag"]["ms"],2200)
+        self.clock += 2_000
+        self.push({"out1.p":[self.clock,4]})
+        self.assertTrue(self.call(url)["stale"])
+        self.clock += 35_000
+        self.push({POINT:[self.clock, 50]})
+        self.assertEqual(self.call(url)["largestStep"]["delta"],4)
+        self.assertEqual(self.call(url)["gaps"],1)
+        self.call(url+"&point=out1.p",400)
+        self.call(url,400,body="{}")
+        with patch.object(app.store,"point_ids",frozenset(["out1.p"])):
+            self.call(url,404)
+
     def test_feeder_review_requires_bounded_interval_and_signed_readings(self):
         self.start()
         url = "/api/feeder-review"

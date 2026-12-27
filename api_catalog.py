@@ -34,6 +34,7 @@ NAMES = {
     "metering": "用能计量台账", "metering/meters": "表计建档",
     "metering/readings": "登记抄表与换表", "metering/bills": "用能账单归档",
     "history-statistics": "测点历史统计", "history-quality": "分钟采集质量",
+    "point-signal": "测点时标与连续性诊断",
     "station-rules": "站端值守规则与事件",
     "station-control": "出线分合闸", "operation-security": "操作验证与模板同步",
     "notification-templates": "通知模板库", "notification-templates/published": "已发布通知模板",
@@ -87,6 +88,8 @@ READS = {
     "project-runtime": "project startedAt checkedAt serverTime intervalMs storageOk components timeline events",
     "point-window": "start end stepMs points", "telemetry": "timestamp source scenario points", "history": "point unit source samples",
     "history-quality": "start end generatedAt channels",
+    "point-signal": ("point source gatewayId lastReceivedAt generatedAt start frames truncated stale samples missing "
+                     "repeated backwards gaps changeCount longestFlat largestStep maxLag latest"),
     "alarm-captures": "generatedAt days items nextBefore",
     "feeder-review": "generatedAt start end days template truncated partial devices events",
     "circuit-diagnostics": ("device name gatewayId source start end generatedAt days lastReceivedAt stale "
@@ -161,9 +164,11 @@ def params_for(key, points):
         return [param("camera", "通道编码"), param("at", "回看采样时间（毫秒）")]
     if key == "history-quality":
         return [param("date", "查询日期 YYYY-MM-DD（北京时间）")]
-    if key in ("history", "history-statistics"):
+    if key in ("history", "history-statistics", "point-signal"):
         first = next((key for key in ("in1.p", "pv1.p", "ess1.p") if key in points), points[0] if points else "")
         point = param("point", "测点编码", first, points, True)
+        if key == "point-signal":
+            return [point]
         if key == "history-statistics":
             return [point, param("days", "统计天数", "30", ["1", "7", "30", "90", "365"]),
                     param("date", "结束日期 YYYY-MM-DD（北京时间）"),
@@ -369,6 +374,8 @@ def describe(path, method, points, provider=False):
                         "多网关站的 site.bindings 为设备绑定，delivery.channels 按网关列出时效，points[].gatewayId 标识来源。")
     if key == "point-window" and action:
         item["note"] = "按测点返回最近五分钟实测最小值、最大值、均值、有效样本数、开关变位和十秒趋势。空档不补值。"
+    if key == "point-signal" and action:
+        item.update(access="历史分析", note="最近五分钟在线帧。时标差含采集延迟。新时标恒值与重复心跳分别统计，配置变更或通信间断时断开比较。")
     if key == "history-quality" and action:
         item["note"] = ("近 31 天内的单个北京时间自然日，默认今天。start 为零点，end 为已结束分钟的右边界（不含），单位毫秒。"
                         "channels 按网关返回来源、当前连接状态及最近收帧时间。observedFrom 为该日观察起点，"
