@@ -55,7 +55,7 @@ function submit() {
       <label class="ops-field">组件宽度<select v-model="form.width" aria-label="组件宽度">
         <option v-for="(text, width) in widthLabels" :key="width" :value="width">{{ text }}</option>
       </select></label>
-      <label class="ops-field ops-full">组件标题<input v-model="form.title" maxlength="40" placeholder="留空时使用测点名称" /></label>
+      <label class="ops-field ops-full">组件标题<input v-model="form.title" maxlength="80" placeholder="留空时使用测点名称" /></label>
 
       <div v-if="form.kind === 'ranking'" class="ops-full dashboard-ranking-choice">
         <label class="ops-field">搜索排行测点<input v-model="search" type="search" /></label>
