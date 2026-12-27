@@ -81,6 +81,8 @@ STATION_POLICY = "/internal/station-notifications"
 STATION_RULES = "/api/station-rules"
 STATION_CONTROL = "/api/station-control"
 POINT_TABLE = "/api/point-table"
+HISTORY_STATISTICS = "/api/history-statistics"
+HISTORY_ROUTES = ("/api/history", "/api/point-window", "/api/energy-history", HISTORY_STATISTICS)
 DEMO_TOOLS = (STATION_CONTROL, POINT_TABLE)
 RELEASE_FIELDS = {
     "projectId": r"[a-z][a-z0-9-]{0,47}",
@@ -106,9 +108,7 @@ API_METHODS = {
     PROJECT_RUNTIME: ("GET",),
     EDGE_COLLECTION: ("GET", "POST"),
     CATALOG: ("GET",),
-    "/api/history": ("GET",),
-    "/api/point-window": ("GET",),
-    "/api/energy-history": ("GET",),
+    **{path: ("GET",) for path in HISTORY_ROUTES},
     STATION_RULES: ("GET", "POST"),
     STATION_CONTROL: ("GET", "POST"),
     SECURITY: ("GET", "POST"),
@@ -173,9 +173,7 @@ BUSINESS_PERMISSIONS = {
     **{(path, method): {"alarms.view", "notifications.manage"}
        for path in POLICY_ROUTES for method in API_METHODS[path]},
     **{(REPORT_ARCHIVE, method): {"analysis.view"} for method in API_METHODS[REPORT_ARCHIVE]},
-    ("/api/point-window", "GET"): {"analysis.view", "monitor.view", "devices.view"},
-    ("/api/history", "GET"): {"analysis.view", "monitor.view", "devices.view"},
-    ("/api/energy-history", "GET"): {"analysis.view", "monitor.view", "devices.view"},
+    **{(path, "GET"): {"analysis.view", "monitor.view", "devices.view"} for path in HISTORY_ROUTES},
     (STATION_RULES, "GET"): {"alarms.view"},
     (STATION_RULES, "POST"): {"alarms.configure"},
     (STATION_CONTROL, "GET"): {"devices.view"},
@@ -233,6 +231,7 @@ STATION_MODULES = {
     field_records.HANDOVERS: "workorders", field_records.VISIT_PHOTOS: "inspection-records",
     "/api/inspection-records": "inspection-records",
     "/api/live": "live", "/api/example": "example", "/api/history": "history", "/api/point-window": "history",
+    HISTORY_STATISTICS: "history",
 }
 RENEWABLE_DEVICES = {"solar": "pv1", "storage": "ess1"}
 ENERGY_POINTS = {"solarKw": "pv1.p", "batteryKw": "ess1.p", "soc": "ess1.soc"}
@@ -826,6 +825,8 @@ class Handler(health.LocalHandler):
             end = now_ms()
             result = (self.server.monitoring.point_window(end, self.server.includes_point) if self.server.receiver
                       else dict(start=end - 300_000, end=end, stepMs=10_000, points={}))
+        elif path == HISTORY_STATISTICS:
+            result = self.history_statistics(query)
         elif path == "/api/history":
             params = parse_qs(query)
             point_values = params.get("point", [])
@@ -1140,7 +1141,7 @@ class Handler(health.LocalHandler):
             if policy:
                 if not policy.active:
                     raise RequestError(403, "本站授权已停用或过期。", "policy_inactive")
-                if path in ("/api/history", "/api/point-window", "/api/energy-history", REPORT_ARCHIVE) and "analysis" not in policy.modules:
+                if (path in HISTORY_ROUTES or path == REPORT_ARCHIVE) and "analysis" not in policy.modules:
                     raise RequestError(403, "本站未开通历史分析。", "module_denied")
                 account = policy.limit(account)
             if unified and self.command != "GET":
@@ -1149,7 +1150,7 @@ class Handler(health.LocalHandler):
             if (path in (ENTERPRISE_OPERATIONS, STATION_CONTROL) or path in POLICY_ROUTES) and not allowed.issubset(account["permissions"]):
                 raise RequestError(403, "当前账号缺少所需的功能权限。")
             # Keep pre-upgrade display and device-only accounts out of history.
-            if self.server.project_inventory and path in ("/api/history", "/api/point-window", "/api/energy-history"):
+            if self.server.project_inventory and path in HISTORY_ROUTES:
                 allowed = {"analysis.view"}
             if self.server.legacy_inventory and path == "/api/telemetry":
                 allowed = {"monitor.view", "devices.view", "analysis.view", "alarms.view"}
@@ -1253,6 +1254,29 @@ class Handler(health.LocalHandler):
         # Routing is asynchronous. A read must never drain the queue or hold a write lock.
         server.station_dispatch.attach(result["events"])
         self.send_json(dict(result, canManage=writable))
+
+    def history_statistics(self, query):
+        if not self.server.receiver:
+            raise RequestError(409, "网关推送未启用，暂无测点统计。")
+        if "Transfer-Encoding" in self.headers or self.headers.get_all("Content-Length", []) not in ([], ["0"]):
+            raise RequestError(400, "测点统计查询不接受请求体。")
+        try:
+            params = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
+        except ValueError:
+            raise RequestError(400, "测点统计查询参数无效。") from None
+        if params.keys() - {"point", "days", "date"} or any(len(v) != 1 for v in params.values()):
+            raise RequestError(400, "仅支持测点、天数和结束日期，各限一次。")
+        point = params.get("point", [""])[0]
+        if point not in self.server.point_ids or not self.server.includes_point(point):
+            raise RequestError(400, "请选择一个有效的测点。")
+        days = params.get("days", ["30"])[0]
+        if days not in {"1", "7", "30", "90", "365"}:
+            raise RequestError(400, "统计天数须为 1、7、30、90 或 365。")
+        unit = MEASURES[point.split(".")[1]][1]
+        try:
+            return self.server.monitoring.history_statistics(point, unit, int(days), params.get("date", [None])[0], now_ms())
+        except ValueError as error:
+            raise RequestError(400, str(error)) from None
 
     def serve_reports(self, query, account):
         self.require_same_origin(mandatory=self.command != "GET")
@@ -1920,7 +1944,7 @@ class HuinengServer(health.LocalServer):
     def api_catalog(self):
         routes = {}
         for path, methods in API_METHODS.items():
-            if path == SECURITY and not self.receiver:
+            if path in (SECURITY, HISTORY_STATISTICS) and not self.receiver:
                 continue
             if path in DEMO_TOOLS and not self.demo_tool_available(path):
                 continue
@@ -1992,7 +2016,7 @@ class HuinengServer(health.LocalServer):
             return True
         if path == "/api/alarms":
             return "alarms" in modules
-        return path == "/api/history" and "history" in modules
+        return path in ("/api/history", HISTORY_STATISTICS) and "history" in modules
 
     def management_manifest(self):
         # Only the running process knows which release was loaded. Never look up

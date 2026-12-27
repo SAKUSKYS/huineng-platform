@@ -57,6 +57,9 @@ class ChannelSamples:
             raise ValueError("测点不属于本站。")
         return self.by_point[point]
 
+    def history_statistics(self, point, unit, days, date, now):
+        return self._owner(point).history_statistics(point, unit, days, date, now)
+
     def history(self, point, unit, hours, timestamp, **options):
         owner = self._owner(point)
         result = owner.history(point, unit, hours, timestamp, **options)

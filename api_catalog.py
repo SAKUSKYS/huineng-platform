@@ -21,6 +21,7 @@ NAMES = {
     "edge-collection": "现场采集", "internal/edge-link": "网关上报链路",
     "internal/telemetry-backfill": "离线补传签收", "internal/telemetry-probe": "网关连接校验",
     "point-window": "近五分钟测点统计", "telemetry": "实时测点", "history": "测点历史", "energy-history": "微网能量历史",
+    "history-statistics": "测点历史统计",
     "station-rules": "站端值守规则与事件",
     "station-control": "出线分合闸", "operation-security": "操作验证与模板同步",
     "notification-templates": "通知模板库", "notification-templates/published": "已发布通知模板",
@@ -63,6 +64,7 @@ READS = {
     "edge-collection": "gatewayId mode canSimulate intervalMs serverTime connected outbox backfill",
     "project-runtime": "project startedAt checkedAt serverTime intervalMs storageOk components timeline events",
     "point-window": "start end stepMs points", "telemetry": "timestamp source scenario points", "history": "point unit source samples",
+    "history-statistics": "point unit source gatewayId days stepMs start end generatedAt lastReceivedAt stale summary buckets",
     "energy-history": "samples", "alarms": "source events", "alarm": "id device pointId message level start end acknowledgedAt workOrderId records",
     "report-archive": "stationName source today minDate maxDate canManage items points schedule", "project-directory": "sites",
     "enterprise-operations": "timestamp sites", "live": "version doc", "example": "name items wires",
@@ -86,7 +88,7 @@ DETAIL_FIELDS = {
     "inspection-records": "id planId planName device checklist dueAt executedAt result note actor workOrderId",
 }
 DATA_ROUTES = {"internal/simulation-switch", "internal/point-table", "point-window", "internal/telemetry-probe", "edge-collection", "internal/edge-link", "internal/telemetry-backfill",
-               "internal/demo-history", "ingest", "telemetry", "history", "energy-history", "alarms", "alarm", "scenario", "internal/telemetry",
+               "internal/demo-history", "ingest", "telemetry", "history", "history-statistics", "energy-history", "alarms", "alarm", "scenario", "internal/telemetry",
                "site-weather", "site-solar", "report-archive", "enterprise-operations", "internal/station-summary"}
 SERVICE_ROUTES = {"health", "service-health", "service-inventory", "management/v1/manifest", "project-runtime",
                   "api-catalog", "service-status", "service-status/check", "architecture", "topology", "map-config",
@@ -101,9 +103,13 @@ def param(key, label, default="", options=None, required=False):
 
 
 def params_for(key, points):
-    if key == "history":
+    if key in ("history", "history-statistics"):
         first = next((key for key in ("in1.p", "pv1.p", "ess1.p") if key in points), points[0] if points else "")
-        return [param("point", "测点编码", first, points, True),
+        point = param("point", "测点编码", first, points, True)
+        if key == "history-statistics":
+            return [point, param("days", "统计天数", "30", ["1", "7", "30", "90", "365"]),
+                    param("date", "结束日期 YYYY-MM-DD（北京时间）")]
+        return [point,
                 param("hours", "范围（小时）", "1", ["1", "6", "24", "168"]),
                 param("resolution", "分辨率", options=["5m"]), param("end", "结束时间（毫秒时间戳）"),
                 param("recent", "最近 5 分钟逐帧（仅 1 小时）", options=["1"])]
@@ -216,6 +222,12 @@ def describe(path, method, points, provider=False):
                         "多网关站的 site.bindings 为设备绑定，delivery.channels 按网关列出时效，points[].gatewayId 标识来源。")
     if key == "point-window" and action:
         item["note"] = "按测点返回最近五分钟实测最小值、最大值、均值、有效样本数、开关变位和十秒趋势。空档不补值。"
+    if key == "history-statistics" and action:
+        item["note"] = ("北京时间，含结束日期，默认截至今天。1 天按分钟返回（近 31 天），7 或 30 天按小时、"
+                        "90 或 365 天按日返回（近 400 天）。start 含、end 不含，时间戳单位为毫秒。"
+                        "summary 和 buckets 含有效样本数 count、其中补传数 backfillCount、样本均值 avg、"
+                        "极值 min/max 及其时刻 minAt/maxAt、首末采样 firstAt/lastAt。缺测时样本数为 0，数值为空。"
+                        "stale 表示当前测点失效，lastReceivedAt 为网关最近实时接收时刻。")
     if key == "edge-collection" and action:
         item["note"] = ("backfill 下的 frames 为签收帧数，ranges[].counts 为每批读数统计。pointReview 和 lastGapReview "
                         "分别记录最近核对和最近过期批次，缺省表示无记录。details 最多 20 条，时间为毫秒。"

@@ -11,7 +11,7 @@ from unittest.mock import patch
 from api_catalog import CATALOG, NAMES, catalog
 from provider.server import ProviderServer, ROUTES
 from operation_security import SECURITY
-from server import API_METHODS, HOST, Handler, HuinengServer, STATION_NOTIFICATIONS, ENTERPRISE_NOTIFICATIONS, REPORT_ARCHIVE, STATION_RULES, DEMO_TOOLS
+from server import API_METHODS, HOST, Handler, HuinengServer, STATION_NOTIFICATIONS, ENTERPRISE_NOTIFICATIONS, REPORT_ARCHIVE, STATION_RULES, DEMO_TOOLS, HISTORY_STATISTICS
 
 
 class ApiCatalogTests(unittest.TestCase):
@@ -133,7 +133,8 @@ class ApiCatalogTests(unittest.TestCase):
         self.get(app, CATALOG + "?instance=other", status=400, **role)
         data = self.get(app, **role)
         self.verify(data, {path: methods for path, methods in API_METHODS.items()
-                           if path not in (STATION_NOTIFICATIONS, ENTERPRISE_NOTIFICATIONS, STATION_RULES, SECURITY, *DEMO_TOOLS)})
+                           if path not in (STATION_NOTIFICATIONS, ENTERPRISE_NOTIFICATIONS, STATION_RULES, SECURITY,
+                                           HISTORY_STATISTICS, *DEMO_TOOLS)})
         self.assertNotIn(str(self.root), json.dumps(data))
         with patch.object(app.identity, "resolve", return_value=(None, (dict(
                 administrator=False, siteScope="all", mustChangePassword=False), "csrf"))):
@@ -157,6 +158,13 @@ class ApiCatalogTests(unittest.TestCase):
         self.assertEqual(param["default"], "pv1.p")
         self.assertTrue(all(point.startswith("pv1.") for point in param["options"]))
         self.assertEqual(set(param["options"]), server.store.point_ids)
+        statistics = paths[HISTORY_STATISTICS]
+        self.assertTrue(statistics["callable"])
+        self.assertEqual(statistics["group"], "采集数据")
+        self.assertEqual(statistics["params"][0], param)
+        self.assertEqual(statistics["params"][1]["options"], ["1", "7", "30", "90", "365"])
+        self.assertEqual(statistics["params"][2]["key"], "date")
+        self.assertIn("backfillCount", statistics["note"])
 
     def test_deployment_without_gateway_never_starts_local_data(self):
         with patch("server.sampled_values", side_effect=AssertionError("platform generated a sample")):
@@ -165,6 +173,7 @@ class ApiCatalogTests(unittest.TestCase):
             self.assertEqual(snapshot["scenario"], "offline")
             self.assertTrue(all(p["value"] is None and p["quality"] == "stale" for p in snapshot["points"]))
             self.get(app, "/api/history?point=in1.p", status=409)
+            self.get(app, HISTORY_STATISTICS + "?point=in1.p", status=409)
             self.get(app, "/api/alarms", status=409)
             site, = self.get(app, "/api/service-inventory")["sites"]
             self.assertTrue(site["devices"])
