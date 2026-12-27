@@ -108,6 +108,12 @@ class SpareStore:
             return dict(self.part(db, part_id))
 
     def move(self, body, actor):
+        with self.documents.write() as db:
+            db.row_factory = sqlite3.Row
+            return self.move_in_transaction(db, body, actor, retry=True)
+
+    def move_in_transaction(self, db, body, actor, *, retry=False):
+        """Append a stock movement in the caller's write transaction."""
         local_site(body)
         part_id = identifier(body.get('partId'), '备件标识无效。')
         movement_id = identifier(body.get('id'), '流水标识无效。')
@@ -117,30 +123,28 @@ class SpareStore:
         quantity = integer(body.get('quantity'), 1, MAX_BALANCE, '数量须为正整数。')
         reason = text(body.get('reason', ''), '业务说明', 120)
         when = timestamp()
-        with self.documents.write() as db:
-            db.row_factory = sqlite3.Row
-            part = self.part(db, part_id)
-            current = db.execute(f'SELECT {MOVEMENT_COLUMNS}, actorId FROM spare_movement WHERE id = ? AND siteId = ?',
-                                 (movement_id, CURRENT_SITE_ID)).fetchone()
-            if current:
-                fields = ('partId', 'direction', 'quantity', 'reason', 'actorId')
-                if tuple(current[field] for field in fields) != (part_id, direction, quantity, reason, actor['id']):
-                    raise AccountError('此流水标识已使用。', 409)
-                result = dict(current)
-                result.pop('actorId')
-                return result
-            balance = part['balance'] + (quantity if direction == 'in' else -quantity)
-            if balance < 0:
-                raise AccountError('库存不足，无法出库。', 409)
-            if balance > MAX_BALANCE:
-                raise AccountError('结存超过允许范围。', 409)
-            db.execute('UPDATE spare_part SET balance = ? WHERE id = ? AND siteId = ?', (balance, part_id, CURRENT_SITE_ID))
-            db.execute('''INSERT INTO spare_movement
-                          (id, siteId, partId, direction, quantity, balance, reason, actorId, actorName, createdAt)
-                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                       (movement_id, CURRENT_SITE_ID, part_id, direction, quantity, balance, reason, actor['id'], actor['name'], when))
-            kind = '入库' if direction == 'in' else '出库'
-            CustomerAccounts.audit(db, 'operation', 'spare.move', actor, target_id=part_id, target_label=part['name'],
-                                   detail=f'{kind} {quantity} {part["unit"]}，结存 {balance}')
-            return dict(db.execute(f'SELECT {MOVEMENT_COLUMNS} FROM spare_movement WHERE id = ? AND siteId = ?',
-                                   (movement_id, CURRENT_SITE_ID)).fetchone())
+        part = self.part(db, part_id)
+        current = db.execute(f'SELECT {MOVEMENT_COLUMNS}, actorId FROM spare_movement WHERE id = ? AND siteId = ?',
+                             (movement_id, CURRENT_SITE_ID)).fetchone()
+        if current:
+            fields = ('partId', 'direction', 'quantity', 'reason', 'actorId')
+            if not retry or tuple(current[field] for field in fields) != (part_id, direction, quantity, reason, actor['id']):
+                raise AccountError('此流水标识已使用。', 409)
+            result = dict(current)
+            result.pop('actorId')
+            return result
+        balance = part['balance'] + (quantity if direction == 'in' else -quantity)
+        if balance < 0:
+            raise AccountError('库存不足，无法出库。', 409)
+        if balance > MAX_BALANCE:
+            raise AccountError('结存超过允许范围。', 409)
+        db.execute('UPDATE spare_part SET balance = ? WHERE id = ? AND siteId = ?', (balance, part_id, CURRENT_SITE_ID))
+        db.execute('''INSERT INTO spare_movement
+                      (id, siteId, partId, direction, quantity, balance, reason, actorId, actorName, createdAt)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                   (movement_id, CURRENT_SITE_ID, part_id, direction, quantity, balance, reason, actor['id'], actor['name'], when))
+        kind = '入库' if direction == 'in' else '出库'
+        CustomerAccounts.audit(db, 'operation', 'spare.move', actor, target_id=part_id, target_label=part['name'],
+                               detail=f'{kind} {quantity} {part["unit"]}，结存 {balance}')
+        return dict(db.execute(f'SELECT {MOVEMENT_COLUMNS} FROM spare_movement WHERE id = ? AND siteId = ?',
+                               (movement_id, CURRENT_SITE_ID)).fetchone())

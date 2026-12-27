@@ -56,6 +56,7 @@ import history_reader
 import alarm_capture
 import feeder_review
 import circuit_diagnostics
+import workorder_costs
 import calculated_points
 import mobile_access
 import station_watch
@@ -137,6 +138,7 @@ API_METHODS = {
     **{path: ("GET", "POST") for path in field_records.ROUTES},
     "/api/field-events": ("GET",),
     "/api/workorders": ("GET", "POST"),
+    workorder_costs.PATH: ("GET", "POST"),
     "/api/workorders/assignment": ("POST",),
     "/api/workorders/status": ("POST",),
     "/api/workorders/notes": ("POST",),
@@ -175,6 +177,7 @@ OPERATOR_ROUTES = {
     *field_records.ROUTES,
     "/api/alarms/acknowledge", "/api/alarms/notes", "/api/workorders",
     "/api/workorders/assignment", "/api/workorders/status", "/api/workorders/notes",
+    workorder_costs.PATH,
     "/api/inspections", "/api/inspections/status", "/api/inspections/execute",
 }
 ADMIN_ROUTES = {"/api/accounts", "/api/accounts/reset-password", "/api/permission-groups",
@@ -214,6 +217,8 @@ BUSINESS_PERMISSIONS = {
        for path in field_records.ROUTES for method in ("GET", "POST")
        for module in ("inspections" if path == field_records.VISIT_PHOTOS else "workorders",)},
     ("/api/workorders", "GET"): {"workorders.view"},
+    (workorder_costs.PATH, "GET"): {"workorders.view"},
+    (workorder_costs.PATH, "POST"): {"workorders.manage", "workorders.view"},
     ("/api/workorders", "POST"): {"workorders.manage"},
     ("/api/workorders/assignment", "POST"): {"workorders.manage"},
     ("/api/workorders/status", "POST"): {"workorders.manage"},
@@ -1806,6 +1811,20 @@ class Handler(health.LocalHandler):
         self.send_json(result, status)
 
     def serve_operations(self, operations, path, query, account):
+        if path == workorder_costs.PATH:
+            if account is None and (not health.local_request(self) or self.server.telemetry.ingest):
+                raise RequestError(403, "请登录本站账号。")
+            enabled = not self.server.project_inventory or self.server.project_readable("/api/spare-parts", "GET")
+            costs = self.server.work_costs
+            if self.command == "GET":
+                if set(parse_qs(query, keep_blank_values=True)) != {"id"}:
+                    raise RequestError(400, "请提供一个工单编号。")
+                self.send_json(costs.get(self.query_identifier(query, required=True), account, enabled))
+            else:
+                if query:
+                    raise RequestError(400, "费用登记不接受查询参数。")
+                self.send_json(costs.post(self.read_json(), account, enabled))
+            return
         if self.command == "GET":
             order_id = self.query_identifier(query)
             self.send_json(operations.order(order_id) if order_id else operations.orders())
@@ -2027,6 +2046,7 @@ class HuinengServer(health.LocalServer):
             self.operations = OperationsStore(self.store, devices.values(),
                                               alarm_source=self.monitoring if self.receiver else None)
             self.field_changes = field_records.Changes(self.operations)
+            self.work_costs = workorder_costs.WorkCosts(self.operations, self.spares)
             self.reports = DailyReports(self)
             self.project_runtime = ProjectRuntime(self)
             self.site_forecasts.observer = self.project_runtime.note_link

@@ -29,6 +29,7 @@ NAMES = {
     "analysis/dashboards": "我的看板布局",
     "analysis/benchmark": "工序与产品单耗台账",
     "analysis/efficiency": "回路用能预算与节能项目",
+    "workorders/costs": "工单费用台账",
     "metering": "用能计量台账", "metering/meters": "表计建档",
     "metering/readings": "登记抄表与换表", "metering/bills": "用能账单归档",
     "history-statistics": "测点历史统计", "history-quality": "分钟采集质量",
@@ -277,6 +278,12 @@ def describe(path, method, points, provider=False):
     if key == "project-runtime" and action and not provider:
         item["note"] = ("数据库明细包含最近 8 份本机备份的登记时间、版本、文件状态和完整校验时间。"
                         "运行巡检仅读取登记和文件属性，不执行整库校验。")
+    if key == "workorders/costs":
+        item.update(access="工单查看" if method == "GET" else "工单处理及查看",
+                    fields="id revision status canPost canMove entries totals".split(),
+                    note=("按工单 id 查询领退料、工时及其他费用，金额单位为分。库存明细受设备权限限制。"
+                          if method == "GET" else "提交 id、revision、唯一流水 entryId、kind、note 与费用明细。"
+                          "领料 issue，退料 return，人工 labor，其他 other，冲销 reverse。库存操作限有权管理员。"))
     if key == "inspections" and action:
         item["note"] = "列表中的 supportsSignature 表示本站支持巡检登记附现场签名。"
     if key == "inspections/execute":

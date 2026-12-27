@@ -534,6 +534,139 @@ class CustomerAccountTests(unittest.TestCase):
         self.assertEqual(self.signed(reader, "GET", "/api/site-weather?siteId=foreign")[0], 404)
         self.assertEqual(self.signed(reader, "GET", "/api/site-solar?siteId=" + SITE + "&latitude=31")[0], 400)
 
+    def start_cost_order(self, admin):
+        device = self.signed(admin, "GET", "/api/workorders")[1]["devices"][0]
+        status, order, _ = self.signed(admin, "POST", "/api/workorders", {
+            "device": device, "title": "维护", "description": "更换熔芯", "assignee": "电气班"})
+        self.assertEqual(status, 201, order)
+        status, result, _ = self.signed(admin, "POST", "/api/workorders/status", {
+            "id": order["id"], "revision": order["revision"], "status": "in_progress"})
+        self.assertEqual(status, 200, result)
+        return {"id": result["id"], "revision": result["revision"]}
+
+    def test_work_costs_material_returns_reversal_and_idempotency(self):
+        api = "/api/workorders/costs"
+        admin = self.setup_admin()
+        order = self.start_cost_order(admin)
+        part = self.signed(admin, "POST", "/api/spare-parts", {
+            "siteId": SITE, "code": "A-1", "name": "熔芯", "unit": "只", "minimum": 2})[1]
+        movement = {"id": token_hex(16), "siteId": SITE, "partId": part["id"], "quantity": 5, "direction": "in"}
+        self.assertEqual(self.signed(admin, "POST", "/api/spare-movements", movement)[0], 201)
+        issue = dict(order, entryId=token_hex(16), kind="issue", partId=part["id"], partRevision=1,
+                     quantity=4, unitPriceFen=1234)
+        send = lambda body: self.signed(admin, "POST", api, body)[:2]
+        self.assertEqual(send(dict(issue, entryId=movement["id"]))[0], 409)
+        self.assertEqual(send(dict(issue, partRevision=2))[0], 409)
+        self.assertEqual(send(dict(issue, quantity=6))[0], 409)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(send, [issue, issue]))
+        self.assertEqual(responses[0], responses[1])
+        status, detail = responses[0]
+        self.assertEqual(status, 200, detail)
+        self.assertEqual((detail["totals"]["totalFen"], detail["entries"][0]["balance"]), (4936, 1))
+        self.assertEqual(send(dict(issue, quantity=3))[0], 409)
+        self.assertEqual(send(dict(issue, entryId=token_hex(16)))[0], 409)
+        give_back = dict(order, revision=detail["revision"], entryId=token_hex(16), kind="return",
+                         originalId=issue["entryId"], quantity=2)
+        self.assertEqual(send(dict(give_back, quantity=5))[0], 409)
+        self.assertEqual(send(dict(give_back, **self.start_cost_order(admin)))[0], 404)
+        status, detail = send(give_back)
+        self.assertEqual(status, 200, detail)
+        self.assertEqual((detail["totals"]["materialsFen"], detail["entries"][1]["remaining"]), (2468, 2))
+        self.assertEqual(send(dict(give_back, revision=detail["revision"], quantity=3, entryId=token_hex(16)))[0], 409)
+        with patch.object(self.server, "project_readable", side_effect=lambda route, method: route != "/api/spare-parts"), \
+                patch.object(type(self.server), "project_inventory", {"siteId": SITE}):
+            limited = self.signed(admin, "GET", api + "?id=" + order["id"])[1]
+            self.assertFalse(limited["canMove"])
+            self.assertEqual((limited["parts"], limited["entries"]), ([], []))
+            self.assertEqual(send(dict(give_back, revision=detail["revision"], entryId=token_hex(16)))[0], 403)
+        reverse = dict(order, revision=detail["revision"], entryId=token_hex(16), kind="reverse",
+                       note="误领", originalId=issue["entryId"])
+        self.assertEqual(send(reverse)[0], 409)
+        status, detail = send(dict(reverse, originalId=give_back["entryId"]))
+        self.assertEqual(status, 200, detail)
+        self.assertEqual(detail["entries"][2]["remaining"], 4)
+        status, detail = send(dict(reverse, revision=detail["revision"], entryId=token_hex(16)))
+        self.assertEqual(status, 200, detail)
+        self.assertEqual(detail["totals"]["totalFen"], 0)
+        self.assertEqual(send(dict(reverse, revision=detail["revision"], entryId=token_hex(16)))[0], 409)
+        inventory = self.signed(admin, "GET", "/api/spare-parts")[1]
+        self.assertEqual(inventory["parts"][0]["balance"], 5)
+        self.assertEqual([r["balance"] for r in inventory["movements"]], [5, 1, 3, 1, 5])
+        self.assertTrue(all(order["id"] in row["reason"] for row in inventory["movements"][:4]))
+        self.stop_server()
+        self.start_server()
+        self.assertEqual(self.signed(admin, "GET", api + "?id=" + order["id"])[1], detail)
+        viewer = self.create_account(admin, username="work-no-stock", grants=["workorders.view"],
+                                     denials=["devices.view"], siteScope=[SITE])
+        account = self.change_password(self.log_in(viewer["username"], INITIAL_PASSWORD))
+        ledger = self.signed(account, "GET", api + "?id=" + order["id"])[1]
+        self.assertFalse(ledger["canMove"])
+        self.assertEqual(ledger["entries"], [])
+        self.assertIsNone(ledger["totals"]["totalFen"])
+        self.assertEqual(self.signed(account, "POST", api, issue)[0], 403)
+
+    def test_work_costs_local_limits(self):
+        api = "/api/workorders/costs"
+        headers = {"X-Role": "operator"}
+        device = self.request("GET", "/api/workorders")[1]["devices"][0]
+        order = self.request("POST", "/api/workorders", {
+            "device": device, "title": "维护", "description": "更换熔芯", "assignee": "电气班"}, headers=headers)[1]
+        order = self.request("POST", "/api/workorders/status", {
+            "id": order["id"], "revision": order["revision"], "status": "in_progress"}, headers=headers)[1]
+        url = api + "?id=" + order["id"]
+        self.assertEqual(self.request("GET", url, headers={"Host": "other.invalid"})[0], 403)
+        status, ledger, _ = self.request("GET", url)
+        self.assertEqual(status, 200, ledger)
+        self.assertFalse(ledger["canMove"])
+        self.assertEqual(ledger["parts"], [])
+        body = dict(id=order["id"], revision=order["revision"], entryId=token_hex(16), kind="issue")
+        self.assertEqual(self.request("POST", api, body, headers=headers)[0], 403)
+        labor = dict(body, kind="labor", minutes=1, hourlyFen=6000)
+        self.assertEqual(self.request("POST", api, labor)[0], 403)
+        self.assertEqual(self.request("POST", api, labor, headers=headers)[1]["totals"]["laborFen"], 100)
+        self.setup_admin()
+        self.assertEqual(self.request("GET", url)[0], 401)
+
+    def test_work_costs_labor_fees_conflicts_scope_and_close(self):
+        api = "/api/workorders/costs"
+        admin = self.setup_admin()
+        order = self.start_cost_order(admin)
+        labor = dict(order, entryId=token_hex(16), kind="labor", minutes=30, hourlyFen=5001)
+        send = lambda body: self.signed(admin, "POST", api, body)[:2]
+        self.assertEqual(self.signed(admin, "GET", api)[0], 400)
+        self.assertEqual(self.request("POST", api, labor, cookie=admin[0])[0], 403)
+        for bad in [dict(minutes=0), dict(hourlyFen=1.5), dict(hourlyFen=-1), dict(minutes=True),
+                    dict(siteId="other"), dict(amountFen=1), dict(entryId="x")]:
+            self.assertEqual(send(dict(labor, **bad))[0], 400)
+        actor = self.create_account(admin, username="work-costs", grants=["workorders.view", "workorders.manage"],
+                                    siteScope=[SITE])
+        editor = self.change_password(self.log_in(actor["username"], INITIAL_PASSWORD))
+        self.assertEqual(self.signed(editor, "POST", api, dict(order, entryId=token_hex(16), kind="issue"))[0], 403)
+        status, detail, _ = self.signed(editor, "POST", api, labor)
+        self.assertEqual(status, 200, detail)
+        self.assertEqual((detail["totals"]["laborFen"], detail["totals"]["minutes"]), (2501, 30))
+        self.assertEqual(send(labor)[0], 409)
+        other = dict(order, entryId=token_hex(16), kind="other", amountFen=231, revision=detail["revision"])
+        self.assertEqual(send(other)[0], 400)
+        other["note"] = "运费"
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(send, [other, dict(other, entryId=token_hex(16))]))
+        self.assertEqual(sorted(row[0] for row in results), [200, 409])
+        ledger = next(result for code, result in results if code == 200)
+        self.assertEqual(ledger["totals"]["totalFen"], 2732)
+        reversal = dict(order, revision=ledger["revision"], entryId=token_hex(16), kind="reverse",
+                        originalId=labor["entryId"], note="误记工时")
+        status, detail = send(reversal)
+        self.assertEqual((status, detail["totals"]["minutes"], detail["totals"]["totalFen"]), (200, 0, 231))
+        closed = self.signed(admin, "POST", "/api/workorders/status",
+                             dict(order, status="completed", revision=detail["revision"], completion="检修结束"))[1]
+        self.assertEqual(send(dict(other, revision=closed["revision"], entryId=token_hex(16)))[0], 409)
+        self.assertFalse(send(reversal)[1]["canPost"])
+        outside = self.create_account(admin, username="outside-costs", grants=["workorders.view"], siteScope=[])
+        blocked = self.change_password(self.log_in(outside["username"], INITIAL_PASSWORD))
+        self.assertEqual(self.signed(blocked, "GET", api + "?id=" + order["id"])[0], 403)
+
     def test_spare_parts_station_scope_and_atomic_stock_ledger(self):
         parts = '/api/spare-parts'
         ledger = '/api/spare-movements'
