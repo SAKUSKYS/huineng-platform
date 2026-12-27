@@ -79,6 +79,45 @@ class TestBackup(unittest.TestCase):
             backup.recover(self.plan, OFFICER, data, receipt)
         self.assertEqual(saved, self.output.read_bytes())
 
+    def test_restored_account_can_read_its_own_plans_templates_and_meter_ledger(self):
+        from functools import partial
+        from time import time_ns
+        from urllib.parse import urlencode
+        from tests import test_customer_accounts as auth
+        from tests.test_analysis_records import PLAN, RESPONSES, TEMPLATES, SCOPE, CURRENT_SITE_ID, plan, response, template
+        from tests.test_metering import REGISTER, BOOK, meter
+
+        site = auth.CustomerAccountTests()
+        self.enterContext(patch.object(auth, "HuinengServer", partial(auth.HuinengServer, instance_id=OFFICER.id)))
+        site.setUp()
+        self.addCleanup(site.doCleanups)
+        account = site.setup_admin()
+        stored = {}
+        for path, value in ((PLAN, plan()), (RESPONSES, response(capturedAt=time_ns() // 1_000_000)),
+                            (TEMPLATES, [template(), template("abc-2", "夜班")])):
+            body = dict(SCOPE[path], siteId=CURRENT_SITE_ID, revision=0, value=value)
+            status, record, _ = site.signed(account, "POST", path, body)
+            self.assertEqual(status, 200, record)
+            stored[path + "?" + urlencode(SCOPE[path])] = record
+        result = site.signed(account, "POST", REGISTER, meter(siteId=CURRENT_SITE_ID, revision=0))
+        self.assertEqual(result[0], 201)
+        stored[BOOK] = site.signed(account, "GET", BOOK)[1]
+
+        self.plan.databases = {"room": site.database}
+        folder = backup.create(self.plan, OFFICER).parent
+        data, receipt = backup.source(folder, self.owner, restore=True)
+        self.plan.databases = {"room": self.output}
+        counts = backup.recover(self.plan, OFFICER, data, receipt)
+        for key, expected in (("报表模板", 2), ("需求响应方案", 1), ("负荷计划", 1), ("表计", 1)):
+            self.assertEqual(counts[key], expected)
+        site.stop_server()
+        site.database = self.output
+        site.start_server()
+        self.assertEqual(site.signed(account, "GET", BOOK)[0], 401)
+        fresh = site.log_in(auth.ADMIN["username"], auth.ADMIN["password"])
+        for url, expected in stored.items():
+            self.assertEqual(site.signed(fresh, "GET", url)[1], expected)
+
     def test_wal_commit_during_a_paged_copy_belongs_to_next_backup(self):
         self.plan.databases["room"] = self.active
         self.live.execute("CREATE TABLE padding(data BLOB)")

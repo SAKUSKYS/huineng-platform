@@ -1,5 +1,6 @@
 """Consistent customer SQLite snapshots and recovery into a new standalone install."""
 import argparse
+import json
 from contextlib import closing
 from copy import copy
 from datetime import datetime, timezone
@@ -24,7 +25,9 @@ RECEIPT = "snapshot.json"
 BINDING = ".huineng-instance.json"
 INDEX = ".huineng-backups.json"
 COUNTS = (("customer_account", "账号"), ("ops_work_order", "工单"), ("ops_alarm_record", "告警记录"),
-          ("received_stream", "采集通道"), ("received_frame", "实时帧"))
+          ("received_stream", "采集通道"), ("received_frame", "实时帧"),
+          ("meter_registry", "表计"), ("meter_reading", "抄表记录"), ("meter_bill", "用能账单"),
+          ("analysis_response", "需求响应方案"))
 
 
 def require(ok, message):
@@ -141,6 +144,16 @@ def inspect_copy(path):
                 and "service_samples" not in tables, "副本不是可恢复的客户业务库")
         counts = {label: db.execute(f"SELECT count(*) FROM {name}").fetchone()[0]
                   for name, label in COUNTS if name in tables}
+        if "analysis_document" in tables:
+            counts["负荷计划"] = db.execute(
+                "SELECT count(*) FROM analysis_document WHERE kind='/api/analysis/plan'").fetchone()[0]
+            # Count the templates, not the number of owners or empty workbooks.
+            counts["报表模板"] = 0
+            for (raw,) in db.execute(
+                    "SELECT document FROM analysis_document WHERE kind='/api/analysis/report-templates'"):
+                templates = json.loads(raw)
+                require(isinstance(templates, list), "报表模板清单损坏")
+                counts["报表模板"] += len(templates)
         if "history_bucket" in tables:
             # Each granularity covers some of the same samples. Do not add them.
             for step, label in ((60000, "分钟"), (3600000, "小时")):
