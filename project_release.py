@@ -21,7 +21,7 @@ BASE_RUNTIME_FILES = (
     "server.py", "service_health.py", "seed.json", "amap_service.py", "assets.py",
     "customer_accounts.py", "customer_identity.py", "gateway_receiver.py", "inspections.py",
     "monitoring.py", "notification_preferences.py", "operations.py", "qweather.py",
-    "received_samples.py", "metering.py", "spare_parts.py", "gateway/__init__.py", "gateway/client.py",
+    "received_samples.py", "spare_parts.py", "gateway/__init__.py", "gateway/client.py",
     "gateway/energy.py", "gateway/model.py", "gateway/protocol.py",
 )
 PROBE_RUNTIME_FILES = BASE_RUNTIME_FILES + ("project_probes.py", "project_runtime.py", "api_catalog.py")
@@ -34,7 +34,8 @@ SECURITY_RUNTIME_FILES = MULTI_RUNTIME_FILES + ("operation_security.py",)
 RECORD_RUNTIME_FILES = SECURITY_RUNTIME_FILES + ("field_records.py",)
 MOBILE_RUNTIME_FILES = RECORD_RUNTIME_FILES + ("mobile_access.py",)
 HISTORY_RUNTIME_FILES = MOBILE_RUNTIME_FILES + ("history_statistics.py",)
-RUNTIME_FILES = HISTORY_RUNTIME_FILES + ("station_watch.py", "gateway/watch_payload.py")
+WATCH_RUNTIME_FILES = HISTORY_RUNTIME_FILES + ("station_watch.py", "gateway/watch_payload.py")
+RUNTIME_FILES = WATCH_RUNTIME_FILES + ("metering.py",)
 
 
 def runtime_files(root):
@@ -42,8 +43,10 @@ def runtime_files(root):
     # requirements to their manifests or include commissioning credentials.
     server = root / "server.py"
     imports = server.read_bytes() if server.is_file() else b""
-    if root == ROOT or (root / "station_watch.py").is_file() or b"import station_watch" in imports:
+    if root == ROOT or (root / "metering.py").is_file() or b"import metering" in imports:
         return RUNTIME_FILES
+    if (root / "station_watch.py").is_file() or b"import station_watch" in imports:
+        return WATCH_RUNTIME_FILES
     if (root / "history_statistics.py").is_file() or b"history_statistics" in imports:
         return HISTORY_RUNTIME_FILES
     if (root / "mobile_access.py").is_file() or b"import mobile_access" in imports:

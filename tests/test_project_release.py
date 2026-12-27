@@ -22,6 +22,19 @@ class ReleaseTests(unittest.TestCase):
         self.root = self.work / "one"
         self.project = self.make_site("east")
 
+    def test_pre_metering_packages_keep_their_own_dependencies(self):
+        runtime = self.work / "runtime"
+        runtime.mkdir()
+        server = runtime / "server.py"
+        for module in ("station_watch", "mobile_access", "operation_security"):
+            server.write_text(f"import {module}\n", encoding="utf-8")
+            self.assertNotIn("metering.py", releases.runtime_files(runtime))
+        server.write_text("import station_watch\n", encoding="utf-8")
+        self.assertIn("gateway/watch_payload.py", releases.runtime_files(runtime))
+        # A missing file in a new build must still be rejected by verification.
+        server.write_text("import metering\nimport station_watch\n", encoding="utf-8")
+        self.assertIn("metering.py", releases.runtime_files(runtime))
+
     def make_site(self, name):
         project = self.root / "projects" / name
         (project / "web").mkdir(parents=True)
