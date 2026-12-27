@@ -75,7 +75,7 @@ onBeforeUnmount(() => {
 })
 
 function filter(values: Record<string,string | null>) {
-  updateRouteQuery({ ...values, page:null, inspect:null, slot:null })
+  updateRouteQuery({ ...values, page:null, inspect:null, slot:null, locate:null })
 }
 function changeDay(event: Event) {
   const input = event.target as HTMLInputElement
@@ -166,7 +166,7 @@ const pages = computed(() => Math.ceil(filtered.value.length / pageSize))
 const page = computed(() => Math.max(1,Math.min(pages.value,Math.floor(Number(arg('page')) || 1))))
 const visible = computed(() => filtered.value.slice((page.value-1)*pageSize, page.value*pageSize))
 function turn(delta: number) {
-  updateRouteQuery({ page:page.value+delta, inspect:null, slot:null })
+  updateRouteQuery({ page:page.value+delta, inspect:null, slot:null, locate:null })
   document.getElementById('quality-filters')?.scrollIntoView({block:'nearest'})
 }
 function reset() {
@@ -188,17 +188,19 @@ const runsFor = (row:Row) => exceptionRuns(row, row.offset, row.allMissing)
 const runs = computed(() => inspected.value ? runsFor(inspected.value) : [])
 function inspect(row:Row, h?:number) {
   const close = inspected.value === row && (h == null || slot.value === h)
-  updateRouteQuery({ inspect:close ? null : row.point, slot:close ? null : h ?? null })
+  updateRouteQuery({ inspect:close ? null : row.point, slot:close ? null : h ?? null, locate:null })
 }
-const located = ref<{ point:string; at:number }>()
 function jumpHour(row:Row, h:number, at?:number) {
-  located.value = at == null ? undefined : { point:row.point, at }
-  updateRouteQuery({ inspect:row.point, slot:h })
+  updateRouteQuery({ inspect:row.point, slot:h, locate:at ?? null })
 }
-const selectedTime = computed(() => {
-  const row = inspected.value
-  if (!row || row.point !== located.value?.point) return
-  return row.intervalList.find(t => t.hour === slot.value && t.pair[1] === located.value?.at)
+// Recheck the selected evidence on every refresh. A replay may close the gap.
+const selectedTime = computed(() => inspected.value?.intervalList.find(t =>
+  t.hour === slot.value && String(t.pair[1]) === arg('locate')))
+const locatedMinute = computed(() => {
+  if (selectedTime.value) return selectedTime.value.minute
+  const start = data.value?.start
+  if (start == null || !arg('locate')) return
+  return runs.value.find(r => Math.floor(r.start/60) === slot.value && String(start+r.start*MINUTE) === arg('locate'))?.start
 })
 function moveFocus(e:KeyboardEvent, row:Row, h:number) {
   const enabled = hours.filter(t => row.byHour[t].total)
@@ -215,6 +217,7 @@ function moveFocus(e:KeyboardEvent, row:Row, h:number) {
 }
 const statsLink = (row:Row, hour?:number) => routeHref('history', {
   point:row.point, view:'statistics', days:1, date:date.value, hour,
+  minute:hour != null && locatedMinute.value != null ? locatedMinute.value % 60 : null,
 })
 function intervalStamp(at:number, full = false) {
   return stamp(at).slice(full ? 0 : siteDate(at) === date.value ? 11 : 5) +
@@ -378,7 +381,7 @@ function download() {
                 <div class="minute-track" :aria-label="hourDescription(slot,row.byHour[slot])" role="img">
                   <i v-for="(m,k) in row.map.slice(slot*60,slot*60+60).split('')" :key="k"
                     :class="[m === '-' ? 'outside' : m === '0' ? 'missing' : m === '2' ? 'covered replay' : 'covered',
-                      { 'after-interval': row.intervalList.some(t => t.minute === slot*60+k), located:selectedTime?.minute === slot*60+k }]"
+                      { 'after-interval': row.intervalList.some(t => t.minute === slot*60+k), located:locatedMinute === slot*60+k }]"
                     :title="clock(slot*60+k)+' · '+(m === '-' ? '未统计' : m === '0' ? '无样本' : m === '2' ? '含补传' : '有样本')" />
                 </div>
                 <div class="ticks"><span v-for="n in [0,10,20,30,40,50,60]" :key="n">{{ n === 60 ? clock((slot+1)*60) : pad(n) }}</span></div>
@@ -403,7 +406,7 @@ function download() {
                 <div class="exceptions">
                   <span>当日异常时段 {{ runs.length }}</span>
                   <button v-for="run in runs" :key="run.start" :class="{warning:run.kind !== '含补传'}"
-                    @click="jumpHour(row,Math.floor(run.start/60))">
+                    @click="jumpHour(row,Math.floor(run.start/60),data.start+run.start*MINUTE)">
                     {{ clock(run.start) }}–{{ clock(run.end) }} · {{ run.kind }} · {{ run.end-run.start }} 分钟
                   </button>
                 </div>

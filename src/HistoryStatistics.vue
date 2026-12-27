@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { ChevronLeft, ChevronRight, Download, RefreshCw } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Download, RefreshCw, X } from 'lucide-vue-next'
 import CompareChart from './CompareChart.vue'
 import ChartDataStatus from './ChartDataStatus.vue'
 import { downloadReportCsv, HOUR } from './energy'
@@ -90,7 +90,7 @@ onBeforeUnmount(() => { window.clearInterval(timer); active?.abort() })
 
 function choose(span: number, day = date.value, drill = false) {
   const valid = day >= earliest(span) && day <= today.value && siteDayStart(day) !== null
-  updateRouteQuery({ days: span, date: valid ? day : null, hour: null }, { replace: !drill })
+  updateRouteQuery({ days: span, date: valid ? day : null, hour: null, minute: null }, { replace: !drill })
 }
 function changeDate(event: Event) {
   const input = event.currentTarget as HTMLInputElement
@@ -104,6 +104,16 @@ const number = (n: number | null) => n == null ? '—' : fmt.value.format(n)
 const stamp = (n: number | null) => n == null ? '—' : siteDateTime(n, true)
 const bucketTime = (n: number) => data.value?.stepMs === DAY ? siteDate(n) : siteDateTime(n)
 const step = computed(() => data.value?.stepMs === DAY ? '日' : data.value?.stepMs === HOUR ? '小时' : '分钟')
+// The minute is a position within the loaded hour. It never changes the API
+// window and must not follow a fallback measurement or a different date.
+const pinned = computed(() => {
+  const minute = query.value.get('minute')
+  const report = data.value
+  if (!report || report.stepMs !== 60_000 || hour.value == null ||
+      query.value.get('point') !== props.point || !minute || !/^(?:[0-9]|[1-5][0-9])$/.test(minute)) return
+  return report.buckets.find(r => r.time === report.start + Number(minute) * report.stepMs)
+})
+const sampleClock = (at: number | null) => at == null ? '—' : trendTime(at, true).slice(11)
 const dimensions = [
   { id: 'max', name: '最大值', color: 'var(--theme-chart-3)', dash: '5 3' },
   { id: 'min', name: '最小值', color: 'var(--theme-chart-2)', dash: '3 3' },
@@ -118,8 +128,9 @@ const plot = computed(() => {
   let last = rows.length - 1
   while (last >= 0 && !rows[last].count) last--
   const sparse = first >= 0 && last - first + 1 < rows.length / 2
+  const focus = pinned.value ? rows.indexOf(pinned.value) : -1
   const selected = !fullAxis.value && sparse
-    ? rows.slice(Math.max(0, first - 2), last + 3)
+    ? rows.slice(Math.max(0, (focus < 0 ? first : Math.min(first, focus)) - 2), Math.max(last, focus) + 3)
     : rows
   const start = selected[0]?.time ?? 0
   const end = selected.at(-1)?.time ?? start
@@ -144,7 +155,24 @@ const missing = computed(() => data.value?.buckets.filter(row => !row.count).len
 const pages = computed(() => Math.ceil(records.value.length / pageSize))
 const visible = computed(() => records.value.slice(page.value * pageSize, (page.value + 1) * pageSize))
 watch(range, () => { filter.value = '全部'; page.value = 0; fullAxis.value = false })
-watch(filter, () => { page.value = 0 })
+const pinnedIndex = computed(() => pinned.value ? records.value.indexOf(pinned.value) : -1)
+watch([filter, pinnedIndex], ([f, index], [old]) => {
+  if (index >= 0) page.value = Math.floor(index / pageSize)
+  else if (f !== old) {
+    page.value = 0
+    if (pinned.value) updateRouteQuery({ minute: null })
+  }
+})
+function pin(at: number) {
+  const report = data.value
+  if (!report || report.stepMs !== 60_000 || hour.value == null || !report.buckets.some(r => r.time === at)) return
+  if (!records.value.some(r => r.time === at)) filter.value = '全部'
+  updateRouteQuery({ point: props.point, minute: (at - report.start) / report.stepMs })
+}
+function changePage(delta: number) {
+  if (pinned.value) updateRouteQuery({ minute: null })
+  page.value += delta
+}
 watch(pages, n => { page.value = Math.max(0, Math.min(n - 1, page.value)) })
 
 function download() {
@@ -203,7 +231,25 @@ function download() {
         </div>
         <CompareChart class="stat-plot" :series="series" :unit="data.unit" :hours="plot.hours" :precision="precision"
           :sample-interval="data.stepMs" :window="plot.window" :label-times="plot.ticks" time-zone="Asia/Shanghai"
+          :cursor="pinned?.time" :selectable="hour != null" @select="pin"
           :format-time="bucketTime" :label="name + ' 历史统计曲线'" empty="所选时段暂无有效样本" />
+        <div v-if="pinned" class="minute-readout" role="group" aria-label="定位分钟">
+          <div class="pin-controls">
+            <button class="action" type="button" aria-label="上一分钟" :disabled="pinned.time <= data.start" @click="pin(pinned.time-data.stepMs)"><ChevronLeft :size="15" /></button>
+            <b>{{ bucketTime(pinned.time).slice(11) }}</b>
+            <button class="action" type="button" aria-label="下一分钟" :disabled="pinned.time+data.stepMs >= data.end" @click="pin(pinned.time+data.stepMs)"><ChevronRight :size="15" /></button>
+          </div>
+          <div class="pin-values" aria-live="polite" aria-atomic="true">
+            <template v-if="pinned.count">
+              <span>均值 <strong>{{ number(pinned.avg) }} {{ data.unit }}</strong></span>
+              <span>样本 <strong>{{ number(pinned.count) }}</strong></span>
+              <span :class="{ warn:pinned.backfillCount }">补传 <strong>{{ number(pinned.backfillCount) }}</strong></span>
+              <span>首末采样 <strong>{{ sampleClock(pinned.firstAt) }} – {{ sampleClock(pinned.lastAt) }}</strong></span>
+            </template>
+            <span v-else>该分钟无记录</span>
+          </div>
+          <button type="button" aria-label="取消定位" class="action" @click="updateRouteQuery({ minute:null })"><X :size="14" /></button>
+        </div>
       </template>
       <div v-else class="stat-status">
         <ChartDataStatus :message="failure || '正在读取历史统计'" :state="failure ? 'error' : 'loading'" />
@@ -221,10 +267,11 @@ function download() {
         <table>
           <thead><tr><th>时段起点（北京）</th><th>平均值</th><th>最大值</th><th>最小值</th><th>有效样本</th><th>补传</th><th>最大值时间</th><th>最小值时间</th></tr></thead>
           <tbody>
-            <tr v-for="row in visible" :key="row.time" :class="{ missing: !row.count }">
+            <tr v-for="row in visible" :key="row.time" :class="{ missing: !row.count }" :aria-current="pinned === row ? 'time' : undefined">
               <th scope="row">
                 <button v-if="days > 1 && row.count && siteDate(row.time) >= earliest(1)" type="button" class="text-link"
                   :aria-label="bucketTime(row.time) + ' 查看当日分钟统计'" @click="choose(1, siteDate(row.time), true)">{{ bucketTime(row.time) }} <ChevronRight :size="13" /></button>
+                <button v-else-if="hour != null" type="button" class="text-link" :aria-label="'定位 ' + bucketTime(row.time)" @click="pin(row.time)">{{ bucketTime(row.time) }}</button>
                 <template v-else>{{ bucketTime(row.time) }}</template>
               </th>
               <td>{{ row.count ? number(row.avg) : '无记录' }}</td><td>{{ number(row.max) }}</td><td>{{ number(row.min) }}</td>
@@ -237,9 +284,9 @@ function download() {
       </div>
       <footer v-if="pages" class="stat-bar">
         <span>共 {{ records.length }} 个时段</span>
-        <button class="action" type="button" :disabled="!page" aria-label="上一页" @click="page--"><ChevronLeft :size="14" /></button>
+        <button class="action" type="button" :disabled="!page" aria-label="上一页" @click="changePage(-1)"><ChevronLeft :size="14" /></button>
         {{ page + 1 }} / {{ pages }}
-        <button class="action" type="button" :disabled="page + 1 >= pages" aria-label="下一页" @click="page++"><ChevronRight :size="14" /></button>
+        <button class="action" type="button" :disabled="page + 1 >= pages" aria-label="下一页" @click="changePage(1)"><ChevronRight :size="14" /></button>
       </footer>
     </div>
   </section>
@@ -268,12 +315,25 @@ button:disabled { opacity: .55; cursor: default; }
 .metrics i.dashed { border-top-style: dashed; }
 .metrics b { font-size: 21px; line-height: 1.2; overflow-wrap: anywhere; }
 .stat-plot, .stat-status { position: relative; height: clamp(195px, 30vh, 340px); margin: 0 9px 7px 3px; }
+.minute-readout, .pin-controls, .pin-values { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.minute-readout { background: var(--theme-row); border-top: 1px solid var(--business-rule); padding: 6px 12px;
+  color: var(--business-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pin-controls { gap: 8px; font-size: 15px; color: var(--business-blue); }
+.pin-values { flex: 1 1 350px; min-width: 0; overflow-wrap: anywhere; }
+.pin-values strong { color: var(--theme-text); font-weight: 600; }
+.pin-values .warn strong { color: inherit; }
+.minute-readout > .action { margin-left: auto; }
 .stat-scroll { overflow-x: auto; scrollbar-width: thin; }
 table { width: 100%; border-collapse: collapse; white-space: nowrap; }
 thead { background: var(--theme-row); }
 td, th { padding: 7px 12px; text-align: right; font-weight: 500; border-bottom: 1px solid var(--business-rule); }
 th:first-child { text-align: left; }
 tbody tr:hover { background: var(--business-hover); }
+tbody tr[aria-current=time] { background: color-mix(in srgb, var(--business-blue) 13%, transparent); }
+tbody tr[aria-current=time] th { box-shadow: inset 3px 0 var(--business-blue); font-weight: 700; }
+@media (max-width: 1040px) {
+  .pin-values { order: 1; flex-basis: 100%; }
+}
 .stat-empty { text-align: center; color: var(--business-muted); }
 footer { justify-content: flex-end; }
 footer span { margin-right: auto; }

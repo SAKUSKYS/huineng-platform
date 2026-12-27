@@ -9,7 +9,7 @@ import type { TrendSeries } from './trendReview'
 const emit = defineEmits<{ select: [time: number]; brush: [span: { start: number; end: number }] }>()
 const props = defineProps<{ series: TrendSeries[]; hours: number; unit: string; empty: string; loadingMessage?: string; error?: boolean
   timeZone?: string; sampleInterval?: number; window?: { start: number; end: number }; label?: string; zeroFloor?: boolean; precision?: number
-  review?: boolean; cursor?: number; formatTime?: (time: number) => string
+  review?: boolean; selectable?: boolean; cursor?: number; formatTime?: (time: number) => string
   markers?: { time: number; label: string }[]; labelTimes?: number[] }>()
 const target = ref<HTMLElement>()
 const reveal = ref<InstanceType<typeof ChartTraceReveal>>()
@@ -179,16 +179,24 @@ function follow(event: PointerEvent) {
       return
     }
   }
-  if (position < left.value || position > right.value) {
-    activeTime.value = undefined
-    return
-  }
+  activeTime.value = nearestTime(position)
+  if (activeTime.value != null) reveal.value?.finish()
+}
+
+function nearestTime(position: number) {
+  if (!times.value.length || position < left.value || position > right.value) return
   let nearest = times.value[0]!
   for (const time of times.value) {
     if (Math.abs(position - x(time)) < Math.abs(position - x(nearest))) nearest = time
   }
-  reveal.value?.finish()
-  activeTime.value = nearest
+  return nearest
+}
+
+// An ordinary click also works after touch pointerleave and keeps native scrolling.
+function pick(event: MouseEvent) {
+  if (!props.selectable || props.review || !target.value) return
+  const time = nearestTime(event.clientX - target.value.getBoundingClientRect().left)
+  if (time != null) emit('select', time)
 }
 
 function step(direction: number) {
@@ -197,7 +205,7 @@ function step(direction: number) {
   const from = activeTime.value ?? props.cursor
   const previous = from === undefined ? times.value.length : times.value.indexOf(from)
   activeTime.value = times.value[Math.min(times.value.length - 1, Math.max(0, previous + direction))]
-  if (props.review && activeTime.value != null) emit('select', activeTime.value)
+  if ((props.review || props.selectable) && activeTime.value != null) emit('select', activeTime.value)
 }
 
 let observer: ResizeObserver | undefined
@@ -216,7 +224,7 @@ watch(times, () => {
 <template>
   <div ref="target" class="comparison-plot" data-route-motion="off" :tabindex="times.length ? 0 : undefined"
     :aria-label="(label || '多测点趋势图') + (bands.length ? '，含离线补传' : '') + '，可用左右方向键读取'"
-    @pointermove="follow" @pointerdown="begin" @pointerup="finish" @pointercancel="drag = undefined" @lostpointercapture="drag = undefined" @pointerleave="activeTime = undefined"
+    @click="pick" @pointermove="follow" @pointerdown="begin" @pointerup="finish" @pointercancel="drag = undefined" @lostpointercapture="drag = undefined" @pointerleave="activeTime = undefined"
     @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)" @keydown.esc="drag = undefined; activeTime = undefined" @blur="activeTime = undefined">
     <svg class="comparison-canvas" :viewBox="`0 0 ${size.width} ${size.height}`" aria-hidden="true">
       <text :x="left - 6" y="12" text-anchor="end">{{ unit }}</text>

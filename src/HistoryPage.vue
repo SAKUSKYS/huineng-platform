@@ -42,7 +42,7 @@ const quality = computed(() => query.value.get('view') === 'quality')
 function showQuality() {
   const start = siteDayStart(query.value.get('date') ?? '')
   updateRouteQuery({ view:'quality', date: start != null && Date.now() - start < 31*DAY ? query.value.get('date') : null,
-    hour:null }, { replace:false })
+    hour:null, minute:null }, { replace:false })
 }
 const url = computed(() => statistics.value || quality.value ? '' : trendUrl(pointId.value, hours.value, Number(query.value.get('end')), query.value.get('resolution') === '5m'))
 const { data, pending, error, updatedAt, refresh } = useMonitoringFeed<HistoryFeed>(url)
@@ -72,7 +72,7 @@ const emptyMessage = computed(() => {
 })
 
 function selectPoint(point: Point) {
-  if (pointId.value !== point.id) updateRouteQuery({ point: point.id, device: null, at: null, cursor: null, hours: hours.value })
+  if (pointId.value !== point.id) updateRouteQuery({ point: point.id, device: null, at: null, cursor: null, minute: null, hours: hours.value })
   expanded.value.add(point.device)
 }
 
@@ -92,7 +92,7 @@ watch([pointId, deviceName], () => {
     <header class="trend-heading">
       <h1 id="trend-title">历史趋势</h1>
       <div class="business-segments" role="group" aria-label="趋势视图">
-        <button type="button" :aria-pressed="!statistics && !quality" @click="updateRouteQuery({ view: null, hour: null })">采样曲线</button>
+        <button type="button" :aria-pressed="!statistics && !quality" @click="updateRouteQuery({ view: null, hour: null, minute: null })">采样曲线</button>
         <button type="button" :aria-pressed="statistics" @click="updateRouteQuery({ view: 'statistics' })">历史统计</button>
         <button type="button" :aria-pressed="quality" @click="showQuality">采集质量</button>
       </div>
