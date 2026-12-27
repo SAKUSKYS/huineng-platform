@@ -237,6 +237,9 @@ STATION_MODULES = {
     analysis_records.PLAN: "load-analysis",
     analysis_records.RESPONSES: "load-analysis",
     analysis_records.TEMPLATES: "reports",
+    analysis_records.TARIFFS: "tariffs",
+    analysis_records.SOLAR: "solar-analysis",
+    analysis_records.STORAGE: "storage-analysis",
     **{path: "metering" for path in metering.ROUTES},
     **{path: "accounts" for path in ADMIN_ROUTES},
     "/api/audit": "audit-records",
@@ -1166,16 +1169,25 @@ class Handler(health.LocalHandler):
         points = frozenset(p for p in self.server.point_ids if self.server.includes_point(p)
                            and re.fullmatch(r"(?:in1|out[0-9]+)\.p", p))
         records = self.server.analysis_records
+        context = {}
+        if path in (analysis_records.SOLAR, analysis_records.STORAGE):
+            receiver = self.server.receiver
+            if not receiver and not getattr(self.server.telemetry, "gateway", None):
+                raise RequestError(409, "本站尚未绑定采集来源。")
+            context["source"] = "ingest" if self.server.telemetry.ingest else "simulation"
+            if path == analysis_records.SOLAR:
+                panels = [b for b in getattr(receiver, "bindings", ()) if b["model"] == "solar-inverter"]
+                context["fixed_dc"] = bool(panels) and all(b.get("dcKwp") for b in panels)
         if self.command == "POST":
             if query:
                 raise RequestError(400, "保存分析记录不接受网址参数。")
-            result = records.write(path, self.read_json(), account, points)
+            result = records.write(path, self.read_json(), account, points, **context)
         else:
             params = parse_qs(query, keep_blank_values=True)
             if any(len(values) != 1 for values in params.values()):
                 raise RequestError(400, "请勿重复提交分析参数。")
             scope = {key: values[0] for key, values in params.items() if key != "siteId"}
-            result = records.read(path, scope, account, points)
+            result = records.read(path, scope, account, points, **context)
         self.send_json(result)
 
     def authorize_business(self, path):

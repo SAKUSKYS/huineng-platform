@@ -18,10 +18,16 @@ from customer_accounts import AccountError, CURRENT_SITE_ID, CustomerAccounts
 PLAN = "/api/analysis/plan"
 RESPONSES = "/api/analysis/responses"
 TEMPLATES = "/api/analysis/report-templates"
-_SCOPE = {PLAN: {"point", "date"}, RESPONSES: {"point"}, TEMPLATES: set()}
+TARIFFS = "/api/analysis/tariffs"
+SOLAR = "/api/analysis/solar-options"
+STORAGE = "/api/analysis/storage-options"
+_SETTINGS = {TARIFFS: "分时电价", SOLAR: "光伏测算参数", STORAGE: "储能测算参数"}
+_SCOPE = {PLAN: {"point", "date"}, RESPONSES: {"point"}, TEMPLATES: set(),
+          TARIFFS: set(), SOLAR: {"source"}, STORAGE: {"source"}}
 ROUTES = {path: ("GET", "POST") for path in _SCOPE}
 _ACTIONS = {PLAN: "analysis.plan.save", RESPONSES: "analysis.response.append",
-            TEMPLATES: "analysis.templates.save"}
+            TEMPLATES: "analysis.templates.save", TARIFFS: "analysis.tariffs.save",
+            SOLAR: "analysis.solar.save", STORAGE: "analysis.storage.save"}
 _FIELDS = {"energy", "peak", "peakTime", "minimum", "minimumTime", "average", "coverage", "count", "missing"}
 _ZONE = timezone(timedelta(hours=8))
 _DAY = 86_400_000
@@ -65,7 +71,98 @@ def _point(value, allowed):
         raise AccountError("本站没有该有功功率测点。", 404)
 
 
-def _key(path, data, account, allowed, *, writing=False):
+_STANDARD = frozenset(("峰", "平", "谷"))
+_LEVELS = _STANDARD | {"尖峰", "深谷"}
+
+
+def _rates(values, kinds):
+    _fields(values, kinds)
+    _require(all(_number(n, 0, 10000) for n in values.values()), "单价须在 0 到 10000 元/kWh 之间。")
+
+
+def _bands(items, kinds):
+    _require(isinstance(items, list) and 1 <= len(items) <= 96, "请设置 1 至 96 个连续时段。")
+    for item in items:
+        _fields(item, {"start", "end", "kind"})
+        for field in ("start", "end"):
+            clock = item[field]
+            _require(isinstance(clock, str) and (field == "end" and clock == "24:00" or
+                     re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", clock)), "时段格式应为 HH:mm。")
+        _require(isinstance(item["kind"], str) and item["kind"] in kinds and item["start"] < item["end"],
+                 "无效的电价类别或时段。")
+    next_start = "00:00"
+    for item in sorted(items, key=lambda band: band["start"]):
+        _require(item["start"] == next_start, "时段有重叠或空档。")
+        next_start = item["end"]
+    _require(next_start == "24:00", "时段未覆盖全天。")
+
+
+def _tariffs(data):
+    _fields(data, {"plan", "book"})
+    plan, book = data["plan"], data["book"]
+    if plan is not None:
+        _fields(plan, {"rates", "bands"})
+        _rates(plan["rates"], _STANDARD)
+        _bands(plan["bands"], _STANDARD)
+    if book is None:
+        return
+    _fields(book, {"current", "alternative"})
+    for side, rules in book.items():
+        _require(isinstance(rules, list) and len(rules) <= 100 and (side == "current" or rules),
+                 "每组最多 100 条规则，备选方案须有默认规则。")
+        names, periods = set(), set()
+        for index, rule in enumerate(rules):
+            _fields(rule, {"name", "scope", "from", "to", "flat", "rates", "bands"})
+            name = _name(rule["name"], 24)
+            scope, start, end = rule["scope"], rule["from"], rule["to"]
+            _require(scope in ("base", "date", "range") and type(rule["flat"]) is bool)
+            _require((scope == "base") == (side == "alternative" and index == 0), "默认规则位置有误。")
+            _require(isinstance(start, str) and isinstance(end, str))
+            if start:
+                _time(start)
+            if end:
+                _time(end)
+            if scope == "base":
+                _require(not start and not end)
+            elif scope == "date":
+                _require(start and not end)
+            else:
+                _require((start or end) and (not start or not end or start <= end), "请核对生效日期范围。")
+            period = (scope, start, end)
+            _require(name not in names and period not in periods, "规则名称或生效日期重复。")
+            names.add(name)
+            periods.add(period)
+            _rates(rule["rates"], _LEVELS)
+            _bands(rule["bands"], _LEVELS)
+
+
+def _preferences(path, value, source, fixed_dc):
+    if value is None:
+        return
+    if path == TARIFFS:
+        _tariffs(value)
+    elif path == SOLAR:
+        _fields(value, {"installed", "hours", "pr", "price"})
+        installed = value["installed"]
+        _require(installed == "" or (source == "ingest" and not fixed_dc and _number(installed, 0.1, 100000)),
+                 "请核对直流装机容量，已有装机数据时不可覆盖。")
+        for field, limit in (("hours", 24), ("pr", 100), ("price", 100)):
+            _require(value[field] == "" or _number(value[field], 0, limit), "光伏参数超出范围。")
+    else:
+        _fields(value, {"capacity", "efficiency", "low", "high", "customPrice", "rates"})
+        _require(_number(value["capacity"], 0) and value["capacity"] > 0
+                 and _number(value["efficiency"], 0, 100) and value["efficiency"] > 0,
+                 "请核对储能容量与单向效率。")
+        _require(_number(value["low"], 0, 100) and _number(value["high"], 0, 100)
+                 and value["low"] < value["high"], "SOC 上限须高于下限。")
+        _require(type(value["customPrice"]) is bool)
+        if value["customPrice"]:
+            _rates(value["rates"], _STANDARD)
+        else:
+            _require(value["rates"] is None, "沿用基础价时请勿提交储能专用单价。")
+
+
+def _key(path, data, account, allowed, *, writing=False, source=None):
     if path not in ROUTES:
         raise AccountError("分析记录不存在。", 404)
     if not account or not account.get("id"):
@@ -81,11 +178,15 @@ def _key(path, data, account, allowed, *, writing=False):
     _fields(data, required)
     if writing:
         local_site(data)
-    if path != TEMPLATES:
+    if path in (SOLAR, STORAGE):
+        _require(data["source"] in ("simulation", "ingest"), "采集来源无效。")
+        if data["source"] != source:
+            raise AccountError("采集来源已变更，请重新加载。", 409)
+    if path in (PLAN, RESPONSES):
         _point(data["point"], allowed)
     if path == PLAN:
         _time(data["date"])
-    return (account["id"], path, data.get("point", ""), data.get("date", ""))
+    return (account["id"], path, data.get("point", data.get("source", "")), data.get("date", ""))
 
 
 def _plan(plan, day, prior, now):
@@ -194,25 +295,29 @@ class AnalysisRecords:
             return (rows[0][0] if rows else 0), [row[1] for row in rows]
         row = db.execute("""SELECT revision, document FROM analysis_document
                             WHERE owner=? AND kind=? AND point=? AND day=?""", key).fetchone()
-        return (row[0], json.loads(row[1])) if row else (0, None if path == PLAN else [])
+        return (row[0], json.loads(row[1])) if row else (0, [] if path == TEMPLATES else None)
 
-    def read(self, path, scope, account, allowed_points):
-        key = _key(path, scope, account, allowed_points)
+    def read(self, path, scope, account, allowed_points, *, source=None, fixed_dc=False):
+        key = _key(path, scope, account, allowed_points, source=source)
         with closing(sqlite3.connect(self.store.path.as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
             version, items = self._load(db, key)
         if path == RESPONSES:
             items = [json.loads(raw) for raw in items]
         elif path == TEMPLATES:
             items = [item for item in items if _visible(item, allowed_points)]
+        elif path == SOLAR and fixed_dc and items is not None:
+            items["installed"] = ""
         return _result(version, items)
 
-    def write(self, path, body, account, allowed_points):
-        key = _key(path, body, account, allowed_points, writing=True)
+    def write(self, path, body, account, allowed_points, *, source=None, fixed_dc=False):
+        key = _key(path, body, account, allowed_points, writing=True, source=source)
         owner, _, point, day = key
         expected = revision(body, minimum=0)
         incoming = body["value"]
         if path == TEMPLATES:
             incoming = _templates(incoming, allowed_points)
+        elif path in _SETTINGS:
+            _preferences(path, incoming, source, fixed_dc)
         # DocumentStore.write reserves the writer before the revision check.
         # The records and their audit event must commit or roll back together.
         with self.store.write() as db:
@@ -232,6 +337,10 @@ class AnalysisRecords:
                 if path == PLAN:
                     value = stored = _plan(incoming, day, prior, now)
                     detail, target = day, "用电计划"
+                elif path in _SETTINGS:
+                    value = stored = incoming
+                    target = _SETTINGS[path]
+                    detail = "恢复默认" if value is None else "更新个人参数"
                 else:
                     # A narrowed point inventory must neither disclose nor erase
                     # pre-existing templates for the now inaccessible circuits.
@@ -256,7 +365,7 @@ class AnalysisRecords:
                              revision=excluded.revision, document=excluded.document""",
                            (*key, version, json.dumps(stored, allow_nan=False)))
             CustomerAccounts.audit(db, "operation", _ACTIONS[path], account,
-                                   target_id=point or "reports", target_label=target,
+                                   target_id=path.rsplit("/", 1)[1] if path in _SETTINGS else point or "reports", target_label=target,
                                    detail=f"{detail} · 修订 {version}")
         if path == RESPONSES:
             value = [value, *(json.loads(raw) for raw in prior)]

@@ -86,13 +86,24 @@ class TestBackup(unittest.TestCase):
         from tests import test_customer_accounts as auth
         from tests.test_analysis_records import PLAN, RESPONSES, TEMPLATES, SCOPE, CURRENT_SITE_ID, plan, response, template
         from tests.test_metering import REGISTER, BOOK, meter
+        from tests.test_analysis_settings import TARIFFS, SOLAR, STORAGE, tariff, solar, storage
+        from secrets import token_hex
 
         site = auth.CustomerAccountTests()
         self.enterContext(patch.object(auth, "HuinengServer", partial(auth.HuinengServer, instance_id=OFFICER.id)))
         site.setUp()
         self.addCleanup(site.doCleanups)
         account = site.setup_admin()
+        site.stop_server()
+        connection = dict(id="meter", port=1, mode="ingest", push=True, secret=token_hex(32))
+        site.start_server(gateway=connection)
         stored = {}
+        for path, value in ((TARIFFS, tariff()), (SOLAR, solar()), (STORAGE, storage())):
+            scope = {} if path == TARIFFS else {"source":"ingest"}
+            payload = dict(scope, siteId=CURRENT_SITE_ID, revision=0, value=value)
+            status, record, _ = site.signed(account, "POST", path, payload)
+            self.assertEqual(status, 200, record)
+            stored[path + "?" + urlencode(scope)] = record
         for path, value in ((PLAN, plan()), (RESPONSES, response(capturedAt=time_ns() // 1_000_000)),
                             (TEMPLATES, [template(), template("abc-2", "夜班")])):
             body = dict(SCOPE[path], siteId=CURRENT_SITE_ID, revision=0, value=value)
@@ -108,11 +119,12 @@ class TestBackup(unittest.TestCase):
         data, receipt = backup.source(folder, self.owner, restore=True)
         self.plan.databases = {"room": self.output}
         counts = backup.recover(self.plan, OFFICER, data, receipt)
-        for key, expected in (("报表模板", 2), ("需求响应方案", 1), ("负荷计划", 1), ("表计", 1)):
+        for key, expected in (("报表模板", 2), ("需求响应方案", 1), ("负荷计划", 1), ("表计", 1),
+                              ("分时电价", 1), ("光伏参数", 1), ("储能参数", 1)):
             self.assertEqual(counts[key], expected)
         site.stop_server()
         site.database = self.output
-        site.start_server()
+        site.start_server(gateway=connection)
         self.assertEqual(site.signed(account, "GET", BOOK)[0], 401)
         fresh = site.log_in(auth.ADMIN["username"], auth.ADMIN["password"])
         for url, expected in stored.items():

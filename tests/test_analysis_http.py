@@ -6,7 +6,7 @@ from pathlib import Path
 import unittest
 from urllib.parse import urlencode
 
-from analysis_records import PLAN, RESPONSES, ROUTES, TEMPLATES
+from analysis_records import PLAN, RESPONSES, ROUTES, TEMPLATES, TARIFFS, SOLAR, STORAGE
 from customer_accounts import CURRENT_SITE_ID
 from tests import test_customer_accounts as auth
 from tests.test_analysis_records import plan, response, template
@@ -74,9 +74,10 @@ class AnalysisHTTPTests(unittest.TestCase):
         self.site.stop_server()
         self.site.start_server(release=dict(release, mode="customer"))
         items = lambda: [r for r in self.site.server.api_catalog()["items"] if r["path"] in ROUTES]
-        self.assertEqual(len(items()), 6)
+        self.assertEqual(len(items()), 8)
+        self.assertFalse(any(r["path"] in (SOLAR, STORAGE) for r in items()))
         self.assertFalse(any(r["callable"] for r in items() if r["method"] == "POST"))
-        for module, paths in (("load-analysis", [PLAN, RESPONSES]), ("reports", [TEMPLATES])):
+        for module, paths in (("load-analysis", [PLAN, RESPONSES]), ("reports", [TEMPLATES]), ("tariffs", [TARIFFS])):
             release["modules"].remove(module)
             self.site.server.project_release = release
             for path in paths:

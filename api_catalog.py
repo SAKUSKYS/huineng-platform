@@ -24,7 +24,8 @@ NAMES = {
     "internal/telemetry-backfill": "离线补传签收", "internal/telemetry-probe": "网关连接校验",
     "point-window": "近五分钟测点统计", "telemetry": "实时测点", "history": "测点历史", "energy-history": "微网能量历史",
     "analysis/plan": "个人负荷计划", "analysis/responses": "个人需求响应方案",
-    "analysis/report-templates": "个人报表模板",
+    "analysis/report-templates": "个人报表模板", "analysis/tariffs": "个人分时电价与对照方案",
+    "analysis/solar-options": "个人光伏测算参数", "analysis/storage-options": "个人储能测算参数",
     "metering": "用能计量台账", "metering/meters": "表计建档",
     "metering/readings": "登记抄表与换表", "metering/bills": "用能账单归档",
     "history-statistics": "测点历史统计", "history-quality": "分钟采集质量",
@@ -165,13 +166,21 @@ def describe(path, method, points, provider=False):
         item["optionalFields"] = ["mobile"]
     if action and key in DETAIL_FIELDS:
         item["detailFields"] = DETAIL_FIELDS[key].split()
-    if key in {"analysis/plan", "analysis/responses", "analysis/report-templates"}:
+    if key in {"analysis/plan", "analysis/responses", "analysis/report-templates", "analysis/tariffs",
+               "analysis/solar-options", "analysis/storage-options"}:
         scope, value = {"analysis/plan": ("point、date（北京时间）", "当日负荷计划"),
                         "analysis/responses": ("point", "单条响应方案，返回按保存时间倒序排列的方案列表"),
-                        "analysis/report-templates": ("", "完整模板列表，最多 30 条")}[key]
+                        "analysis/report-templates": ("", "完整模板列表，最多 30 条"),
+                        "analysis/tariffs": ("", "基础价 plan 与对照规则 book，未设置部分传 null"),
+                        "analysis/solar-options": ("source", "installed、hours、pr、price，留空传空字符串"),
+                        "analysis/storage-options": ("source", "capacity、efficiency、low、high、customPrice、rates，沿用基础单价时 rates 为 null")}[key]
         args = scope + "、" if scope else ""
         note = (("查询参数为 " + scope + "。" if scope else "无需查询参数。") + "仅返回本站本人记录。"
                 if method == "GET" else "提交 siteId、" + args + "revision、value（" + value + "）。版本冲突返回 409。")
+        if key in {"analysis/solar-options", "analysis/storage-options"}:
+            note += "source 须与本站采集方式一致，取 simulation 或 ingest。"
+        if key in {"analysis/tariffs", "analysis/solar-options", "analysis/storage-options"} and method == "POST":
+            note += "恢复默认时 value 传 null。统一登录只读。"
         if key == "analysis/report-templates" and method == "POST":
             note += "knownIds 传入上次读取的可见模板编号列表。"
         item.update(access="分析查看 / 本站账号" if method == "POST" else "分析查看",
