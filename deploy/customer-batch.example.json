@@ -1,0 +1,5 @@
+[
+  {"project":"east-transformer","template":"power-room","name":"东区配电房","tenant":"industrial","port":29110,"gatewayPort":29111},
+  {"project":"roof-array","template":"solar","name":"厂房屋顶光伏","tenant":"industrial","port":29120,"gatewayPort":29121},
+  {"project":"west-storage","template":"storage","name":"西区储能","tenant":"industrial","port":29130,"gatewayPort":29131}
+]

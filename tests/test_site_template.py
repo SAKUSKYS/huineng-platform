@@ -15,6 +15,33 @@ from supervision.config import configuration
 
 
 class SiteTemplateTests(unittest.TestCase):
+    def test_customer_batch_preflight_and_atomic_output(self):
+        from scripts.customer_batch import prepare, unique
+        plan = [dict(project=f"tenant-{i}", template="solar", name=f"厂区{i}", tenant="parks",
+                     port=19001+i, gatewayPort=19101+i) for i in range(2)]
+        out = self.root / "staged"
+        first = prepare(plan, root=self.root)
+        self.assertEqual(len(first), 2)
+        self.assertFalse(out.exists())
+        self.assertFalse((self.root / "projects/tenant-0").exists())
+        for invalid in [dict(project="tenant-0"),dict(gatewayPort=19001),dict(project="../a"),
+                        dict(sourceDigest="0"*64),dict(token="unexpected"),dict(port=True)]:
+            with self.assertRaises(ValueError):
+                prepare([plan[0],dict(plan[1],**invalid)],out,root=self.root)
+            self.assertFalse(out.exists())
+        with self.assertRaises(ValueError):
+            unique([("a",1),("a",2)])
+        plan[0]["sourceDigest"] = first[0]["sourceDigest"]
+        self.assertEqual(prepare(plan,out,root=self.root), first)
+        self.assertEqual(read(out/"batch.json")["projects"],first)
+        self.assertFalse(list(out.rglob("secret.local.json")))
+        for row in plan:
+            path = out / "projects" / row["project"]
+            self.assertEqual(read(path/"project.json")["setupStatus"],"pending")
+            self.assertFalse((path/"active.json").exists())
+        with self.assertRaises(ValueError):
+            prepare(plan,out,root=self.root)
+
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.template = dict(id="solar", name="光伏模板", sourceProject="base", sourceRelease="1.2.3",

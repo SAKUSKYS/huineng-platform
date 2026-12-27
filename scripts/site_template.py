@@ -146,7 +146,7 @@ def update_preview(web, modules):
 
 
 def create_site(template_id, project_id, name, *, mode="demo", port=None, gateway_port=None, tenant=None,
-                scenes=None, root=ROOT, bindings=None):
+                scenes=None, root=ROOT, bindings=None, output_root=None):
     root = Path(root).resolve()
     validate_project_id(project_id)
     name = label(name)
@@ -155,6 +155,10 @@ def create_site(template_id, project_id, name, *, mode="demo", port=None, gatewa
     target = local_path(root, "projects", project_id)
     if target.exists() or local_path(root, "releases", project_id).exists():
         raise ValueError(f"{project_id} 已有项目或发布记录，不能覆盖")
+    if output_root is not None:
+        target = local_path(Path(output_root).resolve(), "projects", project_id)
+        if target.exists():
+            raise ValueError("输出项目已存在，不能覆盖")
     example = deployment_example(project_id, name, mode, port, gateway_port, tenant)
     template = template_spec(root, template_id)
     if scenes is not None:
