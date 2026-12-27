@@ -13,8 +13,8 @@
 .benchmark-view-tabs a:hover { color: var(--theme-text); }
 .benchmark-view-tabs a[aria-current] { color: var(--theme-link); border-color: var(--theme-link); font-weight: 650; }
 .benchmark-view-tabs a:focus-visible { outline: 2px solid var(--theme-focus); outline-offset: -2px; }
-@media (max-width: 480px) {
-  .benchmark-view-tabs { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 0; padding: 0; }
+@media (max-width: 650px) {
+  .benchmark-view-tabs { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 0; padding: 0; }
   .benchmark-view-tabs a { padding-inline: 0; text-align: center; font-size: 12px; }
 }
 .benchmark-filter { padding: 7px 10px; }

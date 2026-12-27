@@ -11,6 +11,7 @@ import { branchMix, energySource, intervalTrend, metrics, readMetric, readingVal
 import EnergyBenchmarkPanel from './EnergyBenchmarkPanel.vue'
 import EnergyShiftPanel from './EnergyShiftPanel.vue'
 import EnergyTabs from './EnergyTabs.vue'
+import { defineAsyncPage } from './asyncPage'
 import { energyView } from './energyShifts'
 import type { Point } from './model'
 import { updateRouteQuery } from './navigation'
@@ -23,6 +24,7 @@ import { useEnergyHistory } from './useEnergyHistory'
 import { raiseBars, useChartEntrance } from './useChartEntrance'
 
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean }>()
+const EnergyFlowPanel = defineAsyncPage(() => import('./EnergyFlowPanel.vue'))
 const params = useMonitorQuery()
 const view = computed(() => energyView(params.value))
 const hours = computed(() => readHours(params.value))
@@ -157,6 +159,7 @@ function download() {
 
 <template>
   <EnergyBenchmarkPanel v-if="view === 'benchmark'" :points="points" />
+  <EnergyFlowPanel v-else-if="view === 'flow' || view === 'night'" :view="view" :points="points" :telemetry-error="telemetryError" />
   <EnergyShiftPanel v-else-if="view !== 'circuits'" :view="view" :points="points" :timestamp="timestamp" :telemetry-error="telemetryError" />
   <main v-else class="business-page energy-view energy-analysis" :class="{ 'fills-chart': hasConsumption || busy }" aria-labelledby="energy-title">
     <header class="energy-header">

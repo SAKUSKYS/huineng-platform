@@ -4,7 +4,8 @@ import { normalizeQuerySamples } from './dataQuery'
 import type { HistorySample } from './useMonitoringFeed'
 
 export const energyViews = [
-  ['circuits', '回路用能'], ['shifts', '班组能耗'], ['deviation', '偏差分析'], ['diagnosis', '用能诊断'], ['benchmark', '能效对标'],
+  ['circuits', '回路用能'], ['flow', '能流分析'], ['night', '夜间排查'], ['shifts', '班组能耗'],
+  ['deviation', '偏差分析'], ['diagnosis', '用能诊断'], ['benchmark', '能效对标'],
 ] as const
 export function energyView(query: URLSearchParams) {
   const id = query.get('view') ?? query.get('tab')
