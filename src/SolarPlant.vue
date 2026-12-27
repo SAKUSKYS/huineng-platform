@@ -7,6 +7,7 @@ import ReportPdfButton from './ReportPdfButton.vue'
 import SiteSolarForecast from './SiteSolarForecast.vue'
 import { allows, canReadHistory } from './permissions'
 import SolarPlantReadings from './SolarPlantReadings.vue'
+import SolarDiagnosis from './SolarDiagnosis.vue'
 import RenewableBoard from './RenewableBoard.vue'
 import { gatewayReading } from './GatewayEnergyStrip.vue'
 import { coverageText, downloadReportCsv, type EnergyHours } from './energy'
@@ -301,6 +302,11 @@ function exportRows() {
         </details>
       </section>
     </div>
+    <SolarDiagnosis v-if="analysis && permitted && historyAllowed"
+      :site="site.id" :device="device?.code" :devices="devices" :scope="scopeName" :hours="hours"
+      :history="history" :range="range" :periods="report.rows" :samples="samples" :capacity="capacity"
+      :rated="rating.ac" :price="price" :performance="assumedPr" :pending="pending" :error="error"
+      @select="selectDevice" @locate="zoomTo" />
     <section v-if="multiple" class="solar-surface pv-fleet" aria-label="逆变器清单">
       <header class="solar-card-head"><h2>逆变器清单</h2><span class="solar-source">有功有效 {{ active.length }} / {{ devices.length }} 台</span></header>
       <div class="solar-table-scroll">
