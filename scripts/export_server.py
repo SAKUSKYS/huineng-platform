@@ -19,7 +19,7 @@ from supervision.config import configuration
 
 COMMON = """
 platform_stack.py project_release.py service_health.py site_link.py
-scripts/deployment_tree.py scripts/upgrade_project.py scripts/backup_project.py
+scripts/deployment_tree.py scripts/upgrade_project.py scripts/backup_project.py scripts/history_mirror.py
 deploy/linux/check.py deploy/linux/huineng@.service deploy/linux/huineng-heartbeat.service deploy/linux/README.md
 supervision/__init__.py supervision/config.py
 """.split()

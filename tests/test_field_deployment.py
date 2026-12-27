@@ -1,12 +1,14 @@
 """Export a clean single-site server and pair independent outbound field gateways."""
 from dataclasses import replace
 import json
+import os
 import shutil
 import socket
 import subprocess
 import sys
 from threading import Event, Thread
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from gateway.catalog import point_ids
@@ -74,6 +76,41 @@ class FieldDeploymentTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result.stdout
 
+    def check_mirror(self, gateways):
+        """Opt-in. Run only against a dedicated, disposable empty MySQL 8 schema."""
+        def mirror(action, **kw):
+            return self.command("scripts/history_mirror.py", action, "power-room", **kw)
+
+        def send():
+            for i, gateway in enumerate(gateways, 1):
+                sent = gateway.publisher.last_delivered
+                gateway.ingest(dict(customerId="plant", timestamp=now_ms(), values={f"pv{i}.p": 18*i}))
+                eventually(lambda: gateway.publisher.last_delivered != sent)
+
+        mirror("init")
+        with socket.socket() as unavailable:
+            unavailable.bind(("127.0.0.1", 0))
+            with patch.dict(os.environ, HN_MIRROR_PORT=str(unavailable.getsockname()[1])):
+                mirror("sync", success=False)
+            send()
+            pending = json.loads(mirror("status"))
+            self.assertEqual(pending["phase"], "offline")
+            self.assertGreaterEqual(pending["pending"], 4)
+        child = subprocess.Popen([sys.executable, "-B", "-X", "utf8", "scripts/history_mirror.py", "run",
+                                  "power-room"], cwd=self.server)
+        try:
+            eventually(lambda: json.loads(mirror("status"))["pending"] == 0)
+            send()
+            eventually(lambda: json.loads(mirror("status"))["pending"] == 0)
+            self.assertIsNone(child.poll())
+        finally:
+            child.terminate()
+            child.wait(timeout=10)
+        mirror("verify")
+        self.assertTrue(json.loads(mirror("status"))["verified"])
+        mirror("disable")
+        self.assertFalse(json.loads(mirror("status"))["enabled"])
+
     def test_export_pair_and_start(self):
         self.install()
         pair = ("scripts/field_pair.py", "--deployment", "deploy/local.json", "--output", self.out, "--url",
@@ -95,6 +132,10 @@ class FieldDeploymentTests(unittest.TestCase):
             eventually(lambda: gateway.publisher.last_delivered)
         self.assertNotEqual(configs[0].secret, configs[1].secret)
         self.assertNotEqual(configs[0].ingest_token, configs[1].ingest_token)
+        self.assertEqual(json.loads(self.command("scripts/history_mirror.py", "status", "power-room")),
+                         {"enabled": False})
+        if os.environ.get("HN_TEST_EMPTY_FIELD_MIRROR") == "1":
+            self.check_mirror(gateways)
         self.command("scripts/backup_project.py", "create", "power-room")
         snapshot, = self.server.rglob("snapshot.json")
         owner = json.loads(snapshot.read_text(encoding="utf-8"))["station"]
