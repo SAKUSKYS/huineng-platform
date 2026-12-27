@@ -27,6 +27,8 @@ try {
   async function verifyWidths(name) {
     for(const width of [1440,930,390,320]) {
       await p.setViewportSize({width,height:900})
+      // Let the navigation rail respond to matchMedia before measuring the workspace.
+      await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
       const overflow = await p.locator('main.tariffs-view,.exchange,.tariff-shift').evaluateAll(els=>
         els.filter(el=>el.scrollWidth>el.clientWidth+1 || el.getBoundingClientRect().right>innerWidth+1).map(el=>el.className))
       assert.deepEqual(overflow,[],name+' '+width+' '+overflow)
@@ -57,8 +59,14 @@ try {
   assert.deepEqual(history.at(-1),['168','5m'])
   await field('可移比例 / %').fill('18')
   await field('移峰成本（元/kWh）').fill('0.012')
+  await p.locator('.work-hours summary').click()
+  await click('周日')
+  await chooseField(p,'移入开始','88')
+  await chooseField(p,'移入结束','24')
   await verifyWidths('shift')
-  assert.match(await capture('导出移峰明细'),/18.*0\.012/)
+  const csv = await capture('导出移峰明细')
+  assert.match(csv,/18.*0\.012/)
+  assert.match(csv,/周一、二、三、四、五、六.*22:00–06:00/)
   await click('备选电价')
   assert.equal(await p.locator('.shift-summary strong').last().innerText(),'0.00')
   await click('近 24 小时')

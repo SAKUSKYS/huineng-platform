@@ -64,6 +64,7 @@ try {
   await load(a,'V1')
   for (const width of [1440,1024,800,390,320]) {
     await a.setViewportSize({width,height:940})
+    await a.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
     const bad = await a.locator('main.tariffs-view,.bill,.bill-layout,.bill .business-surface,.bill fieldset,.bill .headline').evaluateAll(els=>
       els.filter(el=>el.scrollWidth>el.clientWidth+1 || el.getBoundingClientRect().right>innerWidth+1).map(el=>el.className))
     assert.deepEqual(bad,[],String(width)+' '+bad)
@@ -113,6 +114,7 @@ try {
   const report = await readFile(await (await annual).path(),'utf8')
   assert.match(report,/2026-09 \/ 2026-10/)
   await a.setViewportSize({width:320,height:900})
+  await a.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
   assert.ok(await year.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
   if (process.env.HUINENG_TEST_SCREENSHOTS) await a.screenshot({path:join(process.env.HUINENG_TEST_SCREENSHOTS,'year-320.png')})
   await a.setViewportSize({width:1440,height:940})
