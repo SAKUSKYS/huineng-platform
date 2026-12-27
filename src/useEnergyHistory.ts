@@ -1,11 +1,11 @@
-import { onBeforeUnmount, shallowRef, watch, type Ref } from 'vue'
+import { onBeforeUnmount, shallowRef, unref, watch, type MaybeRef, type Ref } from 'vue'
 import { HOUR, type EnergyHours, type PowerCircuit, type Span } from './energy'
 import type { HistoryFeed } from './useMonitoringFeed'
 import { apiFetch } from './session'
 
 export type EnergySnapshot = { reads: Map<string, HistoryFeed>; window: Span; updatedAt: number }
 
-export function useEnergyHistory(circuits: Ref<PowerCircuit[]>, hours: Ref<EnergyHours>, resolution?: '5m') {
+export function useEnergyHistory(circuits: Ref<PowerCircuit[]>, hours: Ref<EnergyHours>, resolution?: MaybeRef<'5m'|undefined>) {
   const snapshot = shallowRef<EnergySnapshot>()
   const pending = shallowRef(false)
   const failures = shallowRef<string[]>([])
@@ -16,17 +16,18 @@ export function useEnergyHistory(circuits: Ref<PowerCircuit[]>, hours: Ref<Energ
     if (!circuits.value.length || request) return
     const controller = new AbortController()
     const period = hours.value
+    const step = unref(resolution)
     const requested = circuits.value
     request = controller
     pending.value = true
     try {
       const results = await Promise.allSettled(requested.map(async ({ id }) => {
         const params = new URLSearchParams({ point: id, hours: String(period) })
-        if (resolution) params.set('resolution', resolution)
+        if (step) params.set('resolution', step)
         const response = await apiFetch('/api/history?' + params, { signal: controller.signal })
         if (!response.ok) throw new Error(String(response.status))
         const feed = await response.json() as HistoryFeed
-        if (feed.point !== id || feed.unit !== 'kW' || !Array.isArray(feed.samples) || (resolution === '5m' && feed.stepMs !== 300_000)) {
+        if (feed.point !== id || feed.unit !== 'kW' || !Array.isArray(feed.samples) || (step === '5m' && feed.stepMs !== 300_000)) {
           throw new Error('Invalid power history')
         }
         return feed
@@ -52,7 +53,7 @@ export function useEnergyHistory(circuits: Ref<PowerCircuit[]>, hours: Ref<Energ
     }
   }
 
-  watch([() => circuits.value.map(circuit => circuit.id).join(','), hours], () => {
+  watch([() => circuits.value.map(circuit => circuit.id).join(','), hours, () => unref(resolution)], () => {
     request?.abort()
     request = undefined
     pending.value = false

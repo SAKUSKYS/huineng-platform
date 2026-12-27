@@ -16,11 +16,13 @@ import { useTariffRecord } from './useTariffRecord'
 import OpsDialog from './OpsDialog.vue'
 import TariffEditor from './TariffEditor.vue'
 import ElectricityBill from './ElectricityBill.vue'
+import TariffExchange from './TariffExchange.vue'
+import TariffShift from './TariffShift.vue'
 
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean }>()
 const preferredCircuit = readPreferences().circuit
 const params = useMonitorQuery()
-const views = { comparison:'分时对比', bill:'月度账单' } as const
+const views = { comparison:'分时对比', exchange:'购售电核算', shift:'移峰策略', bill:'月度账单' } as const
 const view = computed(() => {
   const match = params.value.get('view')
   return match && Object.hasOwn(views,match) ? match as keyof typeof views : 'comparison'
@@ -35,7 +37,8 @@ const hours = computed(() => readHours(params.value))
 const circuits = computed(() => circuitList(props.points))
 const selected = computed(() => circuits.value.find(c => c.id === (params.value.get('point') || preferredCircuit)) ?? circuits.value[0])
 const requested = computed(() => view.value !== 'bill' && (props.timestamp || props.telemetryError || props.points.length) ? [selected.value] : [])
-const { snapshot, pending, failures, stale, refresh } = useEnergyHistory(requested, hours)
+const resolution = computed(() => view.value === 'shift' ? '5m' as const : undefined)
+const { snapshot, pending, failures, stale, refresh } = useEnergyHistory(requested, hours, resolution)
 const feed = computed(() => snapshot.value?.reads.get(selected.value.id))
 const source = computed(() => feed.value?.source === 'ingest' ? '上报历史' : feed.value?.source === 'simulation' ? '网关历史' : '有功历史')
 const historyAllowed = computed(() => canOpen('history') && !platformRouteRestriction('history'))
@@ -73,7 +76,7 @@ function refreshAll() {
   reload()
   void refresh()
 }
-const rows = computed(() => readable.value && snapshot.value && feed.value?.samples.length
+const rows = computed(() => view.value === 'comparison' && readable.value && snapshot.value && feed.value?.samples.length
   ? compareTariffs(feed.value.samples, hours.value, snapshot.value.window, book.value) : [])
 const total = computed(() => summarize(rows.value))
 const buckets = computed(() => timeGroups(rows.value, hours.value))
@@ -215,6 +218,13 @@ function exportCsv() {
     <TariffEditor v-else-if="editing" :station="editing === 'plan'" :book="book" :date="siteDate((snapshot?.window.end ?? Date.now()) - 1)"
       :failure="error || warning" :remote="remote" :busy="saving" :read-only="readOnly" :blocked="blocked"
       @close="close" @reload="reload" @station-save="save({ plan:$event })" @book-save="save({ book:$event })" />
+    <template v-if="view !== 'comparison'">
+      <component v-if="readable && feed?.samples.length && snapshot" :is="view === 'shift' ? TariffShift : TariffExchange"
+        :samples="feed.samples" :span="snapshot.window" :hours="hours" :book="book" :point="selected.id"
+        :source="[selected.name, source, recordLabel, siteDateTime(snapshot.updatedAt,true)].join(' · ')" :stale="stale || state==='stale'" />
+      <p v-else class="energy-empty business-surface" role="status">{{ message }}</p>
+    </template>
+    <template v-else>
     <template v-if="rows.length">
       <section class="business-surface tariff-overview" aria-label="费用汇总">
         <div class="totals">
@@ -308,6 +318,7 @@ function exportCsv() {
       <p v-else class="energy-empty">{{ rows.length ? '筛选范围内没有匹配时段' : message }}</p>
     </section>
     <p class="energy-note">有功净值积分，断点或间隔超过 {{ hours === 24 ? 4 : 24 }} 分钟不计。汇总后舍入，不含基本电费及力调。</p>
+    </template>
     </template>
   </main>
 </template>

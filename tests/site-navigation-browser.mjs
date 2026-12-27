@@ -72,6 +72,7 @@ function readable({ route, dialog, witness }) {
 }
 
 const tabs = {
+  tariffs: ['购售电核算','移峰策略','月度账单','分时对比'],
   'load-analysis': ['需量分析', '负荷预测', '用电计划', '需求响应'],
   'power-quality': ['谐波报表', '三相不平衡', '周期评估'],
   'solar-analysis': ['近七日逐日', '近 24 小时', '今日逐时'],
