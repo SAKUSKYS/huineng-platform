@@ -7,6 +7,7 @@ import { downloadReportCsv } from './energy'
 import { siteDateTime } from './energyCalendar'
 import { canOpen } from './permissions'
 import { routeHref, updateRouteQuery, useMonitorQuery } from './navigation'
+import CircuitDiagnostics from './CircuitDiagnostics.vue'
 
 type Feeder = {
   id:string; name:string; gatewayId:string; source:'ingest'|'simulation'; stale:boolean; parent:string|null
@@ -205,6 +206,7 @@ function download() {
           </div>
           <p class="hint">{{ selected.voltagePoint ? '按单路电压统计，缺测与待核实时段不计入有电率。' : '该回路无电压测点，分闸不计作停电。' }}</p>
         </article>
+        <CircuitDiagnostics :device="selected.id" :days="days" :refresh="refresh" :offline="unavailable(selected)" />
         <section class="business-surface" aria-label="供电事件">
           <header class="alarm-analysis-head">
             <h2>事件记录 <small>{{ matching.length }}</small></h2>

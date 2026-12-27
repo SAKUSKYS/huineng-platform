@@ -68,9 +68,14 @@ try {
     })
     assert.deepEqual(overflow,[],name)
   }
-  let failure = 0, partial = false, limited = false, project, requests = 0
+  let failure = 0, partial = false, limited = false, project, requests = 0, diagnosticRequests = 0
   await page.route('**/api/**',async route => {
     const req = route.request(), u = new URL(req.url())
+    if (u.pathname === '/api/circuit-diagnostics') {
+      diagnosticRequests++
+      assert.equal(req.method(),'GET')
+      assert.match(u.search,/^\?device=(?:in1|out1)&days=1$/)
+    }
     if (limited && u.pathname === '/api/session') return route.fulfill({json:{mode:'authenticated', user:{
       id:'staff', username:'staff', name:'值班员', administrator:false, permissions:['alarms.view','monitor.view'],siteScope:['@current-station'],
     }}})
@@ -104,11 +109,51 @@ try {
   assert.equal(await rows('outage').count(),1)
   const notice = page.locator('button[data-notice-close]').first()
   if (await notice.isVisible()) await notice.click()
+  const diagnosis = feeder.locator('[aria-label="设备诊断"]')
+  const heading = diagnosis.locator('.disclosure')
+  assert.equal(diagnosticRequests,0)
+  await heading.click()
+  await diagnosis.getByLabel('设备温度复核上限').fill('5')
+  await diagnosis.getByText('峰值超限').waitFor()
+  assert.equal(diagnosticRequests,1)
+  await diagnosis.scrollIntoViewIfNeeded()
+  await take('health')
+  await btn('开关寿命').click()
+  await diagnosis.getByLabel('额定机械循环次数').fill('10000')
+  await diagnosis.getByLabel('累计机械循环次数').fill('-1')
+  assert.equal(await btn('保存本机参数').isDisabled(),true)
+  await diagnosis.getByLabel('累计机械循环次数').fill('2500')
+  assert.match(await diagnosis.innerText(), /25 %/)
+  assert.match(await diagnosis.innerText(), /7500 次/)
+  await btn('主变经济运行').click()
+  await diagnosis.getByLabel('额定容量').fill('200')
+  await diagnosis.getByLabel('空载损耗').fill('160')
+  await diagnosis.getByLabel('额定负载损耗').fill('1000')
+  assert.match(await diagnosis.innerText(), /80 kVA/)
+  await btn('保存本机参数').click()
+  await diagnosis.getByText('已存至本机').waitFor()
+  for (const width of [1024,390,320]) {
+    await page.setViewportSize({width,height:910})
+    await diagnosis.scrollIntoViewIfNeeded()
+    await take('loss-'+width)
+  }
+  await btn('健康测点').click()
+  await diagnosis.scrollIntoViewIfNeeded()
+  await take('health-320')
+  await page.setViewportSize({width:1440,height:960})
   await feeder.locator('[data-feeder="out1"]').click()
   assert.match(page.url(),/feeder=out1/)
+  await diagnosis.getByRole('link',{name:/out1\.temp/}).waitFor()
+  assert.equal(await diagnosis.getByLabel('设备温度复核上限').inputValue(),'')
+  assert.equal(await btn('主变经济运行').count(),0)
   const path = feeder.locator('[aria-label="供电路径"]')
   await path.getByRole('button',{name:'1号进线'}).click()
   assert.match(page.url(),/feeder=in1/)
+  await diagnosis.getByRole('link',{name:/in1\.temp/}).waitFor()
+  assert.equal(await diagnosis.getByLabel('设备温度复核上限').inputValue(),'5')
+  await btn('清空参数').click()
+  assert.equal(await diagnosis.getByLabel('设备温度复核上限').inputValue(),'')
+  await heading.click()
   await feeder.locator('[aria-label="下级回路"]').getByRole('button',{name:'动力回路'}).click()
   await rows('open').first().waitFor()
   assert.equal(await rows('close').count(),1)
@@ -189,7 +234,7 @@ try {
   }
   await page.close()
   assert.deepEqual(errors,[])
-  console.log('Feeder review: signed input, outage evidence, uncertain voltage, switching, filtering, CSV, failed refresh, permissions, desktop/tablet/phone passed')
+  console.log('Feeder review: signed input, outage evidence, diagnostics, local parameters, estimated losses, switching, filtering, CSV, permissions, desktop/tablet/phone passed')
 } finally {
   station.stdin.end('\n')
   await Promise.all([ended,browser.close(),vite.close()])
