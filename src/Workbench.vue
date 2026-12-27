@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import {
   AutomationPage, AlarmsPage, DevicePage, DeviceGroupsPage, ModelLibraryPage, TwinPage,
   MyDashboardPage, SitesPage, ProductModelsPage, PowerQualityPage, PlatformAuthorizationPage,
@@ -37,10 +37,10 @@ import WorkOrdersPage from './WorkOrdersPage.vue'
 import { useEventNotices, type EventNotice } from './eventFeed'
 import { useDashboardSamples } from './dashboardSamples'
 import { popupSettingsKey, readPopupPreferences, type PopupDisplay } from './popupPreferences'
-import { allows, canOpen, canReadTelemetry, hasRoutePermission } from './permissions'
+import { allows, canOpen, canReadHistory, canReadTelemetry, hasRoutePermission } from './permissions'
 import { authorizationBridgeEnabled, authorizationBridgeUrl, platformAuthorization, platformRouteRestriction, usePlatformAuthorizationBridge } from './platformAuthorization'
 import { defaultStart, preferredStartRoute } from './startupPreference'
-import { isSolarProject, isStorageProject, platformTitle, projectName, stationName } from './projectProfile'
+import { isSolarProject, isStorageProject, platformTitle, projectName, stationName, projectFacility } from './projectProfile'
 import { isEnterpriseHome, projectRouteEnabled } from './platformMenu'
 import { menuVisible } from './menuPreferences'
 import { accountDisplayName, session, updateSession } from './session'
@@ -119,6 +119,9 @@ const viewPages = {
   sites: SitesPage, devices: DevicesPage, 'device-groups': DeviceGroupsPage, 'asset-management': AssetManagementPage, 'power-quality': PowerQualityPage,
 } as const
 const overviewPage = computed(() => route.value === 'overview' || route.value === 'screen')
+const FacilityHome = defineAsyncComponent(() => import('./FacilityHome.vue'))
+const facilityHome = computed(() => projectFacility && route.value === 'overview' && location.value.query.get('view') !== 'status'
+  && canReadHistory() && canOpen('history') && canOpen('devices') && !platformRouteRestriction('devices') && !platformRouteRestriction('history'))
 const screen = computed(() => route.value === 'screen' && canOpen('screen'))
 const screenReturn = computed(() => returnHref(location.value.query.get('from')) ?? '#/overview')
 const pointsReturn = computed(() => returnHref(location.value.query.get('from'), 'points'))
@@ -446,6 +449,7 @@ onBeforeUnmount(() => {
         <SolarMonitoringPage v-if="isSolarProject" display />
         <StoragePage v-else :analysis="false" display />
       </RenewableDisplay>
+      <FacilityHome v-else-if="facilityHome && projectFacility" :kind="projectFacility" :points="points" :delivery="telemetry?.delivery" :timestamp="telemetry?.timestamp" :error="telemetryError" />
       <Overview v-else-if="overviewPage" :delivery="telemetry?.delivery" :points="points" :timestamp="telemetry?.timestamp" :telemetry-error="telemetryError" :screen="screen" :display="display" :screen-return="screenReturn" :fullscreen="fullscreen" @refresh="refreshTelemetry" @toggle-fullscreen="toggleFullscreen" />
       <SolarMonitoringPage v-else-if="route === 'solar-monitoring'" />
       <SolarAnalysisPage v-else-if="route === 'solar-analysis'" />

@@ -11,7 +11,7 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from project_release import (ROOT, RUNTIME_FILES, WEB_TYPES, check_modules, checksum, files, read,
+from project_release import (ROOT, RUNTIME_FILES, WEB_TYPES, FACILITY_TEMPLATES, check_modules, checksum, files, read,
                              require_distribution_bindings, validate_project_id, verify, version, write)
 from service_health import validate_instance_id
 from supervision.config import configuration, label
@@ -245,6 +245,8 @@ def create_site(template_id, project_id, name, *, mode="demo", port=None, gatewa
         if checksum(stage, {k: v for k, v in manifest.items() if k != "digest"}) != manifest["digest"]:
             raise ValueError("复制期间来源版本发生变化，请核对发布包")
         write(stage / "project.json", spec)
+        if template["id"] in FACILITY_TEMPLATES:
+            modules = dict(modules, facility=FACILITY_TEMPLATES[template["id"]])
         update_preview(stage / "web", modules)
         if example:
             write(stage / "deployment.example.json", example)

@@ -165,6 +165,10 @@ def metadata(spec, project_id, release):
                 backendVersion=version(spec.get("backendVersion")))
 
 
+FACILITY_TEMPLATES = {"central-cooling":"cooling", "ev-charging":"charging", "compressed-air":"air",
+                      "water-supply":"water", "data-center":"data"}
+
+
 def check_modules(spec):
     if "modules" not in spec and "home" not in spec:
         return None
@@ -366,6 +370,9 @@ def build_release(project_id, release, root=ROOT):
             if project_id == "enterprise-demo" and (not config.is_file() or read(config) != modules):
                 raise ValueError("综合站需要先按最新的项目清单执行 npm.cmd run build:enterprise")
             payload = dict(modules)
+            facility = FACILITY_TEMPLATES.get(spec.get("templateId"))
+            if facility and {"overview","history","devices"} <= set(modules["modules"]):
+                payload["facility"] = facility
             if project_id != "enterprise-demo":
                 name = info.get("inventory", {}).get("name", spec.get("name", project_id))
                 if not isinstance(name, str) or not name.isprintable() or not 0 < len(name.strip()) <= 80:

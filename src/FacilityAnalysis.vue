@@ -11,7 +11,7 @@ import { isLivePoint, pointDelivery, readingReason, reasonLabel, sourceLabel } f
 import { session } from './session'
 import type { HistoryFeed } from './useMonitoringFeed'
 
-const props = defineProps<{device:string; points:Point[]; timestamp?:number; delivery?:Delivery; error:boolean}>()
+const props = defineProps<{device:string; points:Point[]; timestamp?:number; delivery?:Delivery; error:boolean; fixed?:Facility}>()
 const telemetry = inject<Readonly<Ref<Telemetry | undefined>>>('receivedTelemetry')
 const kind = ref<Facility>(initialFacility(props.device,props.points))
 const ids = ref<Assignment>({})
@@ -40,7 +40,7 @@ const settingsKey = computed(()=>scope.value && scope.value+'/'+kind.value)
 watch(scope,key=>{
   let selected:Facility|null=null
   try { selected=key ? localStorage.getItem(key+'/last') as Facility|null : null } catch { /* Browser storage unavailable. */ }
-  kind.value=selected && kinds.includes(selected) ? selected : initialFacility(props.device,props.points)
+  kind.value=props.fixed ?? (selected && kinds.includes(selected) ? selected : initialFacility(props.device,props.points))
 },{immediate:true,flush:'sync'})
 const available = computed(()=>summary.value.fields.map(field=>{
   const options=props.points.filter(p=>matches(field,p))
@@ -127,6 +127,7 @@ async function importTemplate() {
     const bytes=await file.arrayBuffer()
     if (serial!==importSerial) return
     const parsed=parseTemplate(new TextDecoder('utf-8',{fatal:true}).decode(bytes),props.points)
+    if (props.fixed && parsed.kind !== props.fixed) throw Error('模板与本站专项不符')
     kind.value=parsed.kind
     ids.value=parsed.ids
     note.value='已导入，尚未保存'
@@ -187,7 +188,7 @@ function exportData() {
 
 <template>
   <div class="facility">
-    <div class="business-segments kinds" role="group" aria-label="专项类型">
+    <div v-if="!fixed" class="business-segments kinds" role="group" aria-label="专项类型">
       <button v-for="k in kinds" :key="k" type="button" :aria-pressed="kind===k" @click="kind=k">{{ facilities[k].name }}</button>
     </div>
     <div class="facility-body">
