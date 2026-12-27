@@ -1,35 +1,37 @@
 <script setup lang="ts">
 import './custom-report.css'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { CopyPlus, Download, Pencil, Play, Power, Printer, RotateCw, Trash2 } from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useReportTemplates } from './useReportTemplates'
+import { Cloud, RefreshCw, CopyPlus, Download, Pencil, Play, Power, Printer, RotateCw, Trash2 } from 'lucide-vue-next'
 import OpsDialog from './OpsDialog.vue'
 import ReportPdfButton from './ReportPdfButton.vue'
 import ReportViewTabs from './ReportViewTabs.vue'
 import { apiFetch, session } from './session'
 import { allows } from './permissions'
-import { currentStation } from './siteScope'
+import { currentStation, hasCurrentStationAccess } from './siteScope'
 import { updateRouteQuery, useMonitorQuery } from './navigation'
 import { circuitList, downloadReportCsv, type Span } from './energy'
 import { normalizeQuerySamples, queryTime } from './dataQuery'
-import { buildCustomRows, customReportSpan, decodeReportTemplates, defaultCustomConfig, historicRequest, maxReportCircuits,
+import { buildCustomRows, customReportSpan, defaultCustomConfig, historicRequest, maxReportCircuits,
   reportFields, reportGranularities, restoreReportConfig, type CustomFeed, type CustomField, type CustomReportConfig,
-  type CustomRow, type ReportGranularity, type ReportTemplate } from './customReport'
+  type CustomRow, type ReportGranularity } from './customReport'
 import type { Point } from './model'
 
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError?: boolean }>()
 const query = useMonitorQuery('reports')
 const circuits = computed(() => props.points.length ? circuitList(props.points).filter(circuit => props.points.some(point => point.id === circuit.id && point.unit === 'kW')) : [])
 const config = ref<CustomReportConfig>(defaultCustomConfig('', Date.now()))
-const templates = ref<ReportTemplate[]>([])
 const selectedId = ref(query.value.get('template') ?? '')
-const selected = computed(() => templates.value.find(item => item.id === selectedId.value))
 const selectedCount = computed(() => config.value.circuits.filter(id => circuits.value.some(item => item.id === id)).length)
 const selectedFields = computed(() => reportFields.filter(item => config.value.fields.includes(item.id)))
 const scopeKey = computed(() => {
   const auth = session.value
   const actor = auth?.mode === 'demo' ? 'demo' : auth?.user?.id
-  return actor && allows('analysis.view') ? 'huineng.reports.templates.v1.' + encodeURIComponent(JSON.stringify([actor, currentStation])) : ''
+  return actor && allows('analysis.view') && hasCurrentStationAccess() ? 'huineng.reports.templates.v1.' + encodeURIComponent(JSON.stringify([actor, currentStation])) : ''
 })
+const { templates, remote, state, warning, readOnly, writable, reload, persist, canImport, importLocal, legacy } =
+  useReportTemplates(scopeKey, computed(() => circuits.value.map(item => item.id)))
+const selected = computed(() => templates.value.find(item => item.id === selectedId.value))
 const rows = shallowRef<CustomRow[]>([])
 const reportSpan = shallowRef<Span>()
 const issue = ref('')
@@ -46,27 +48,6 @@ const formattedNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 
 let active: AbortController | undefined
 let initialized = false
 
-function fetchTemplates() {
-  templates.value = []
-  if (!scopeKey.value) return
-  try { templates.value = decodeReportTemplates(JSON.parse(localStorage.getItem(scopeKey.value) ?? '[]')) }
-  catch { editError.value = '模板暂时无法读取。' }
-}
-
-function persist(owner: string, update: (current: ReportTemplate[]) => ReportTemplate[]) {
-  if (!owner) return
-  const write = () => {
-    if (owner !== scopeKey.value) return
-    const current = decodeReportTemplates(JSON.parse(localStorage.getItem(owner) ?? '[]'))
-    const next = update(current)
-    localStorage.setItem(owner, JSON.stringify(next))
-    templates.value = next
-  }
-  return navigator.locks ? navigator.locks.request(owner, write) : Promise.resolve().then(write)
-}
-
-function crossTab(event: StorageEvent) { if (event.key === scopeKey.value || event.key === null) fetchTemplates() }
-
 function clear() {
   active?.abort()
   active = undefined
@@ -76,7 +57,8 @@ function clear() {
   issue.value = ''
 }
 
-async function generate() {
+const appliedName = ref('')
+async function generate(templateName = '') {
   clear()
   dirty.value = false
   const selectedCircuits = circuits.value.filter(item => config.value.circuits.includes(item.id)).slice(0, maxReportCircuits)
@@ -102,6 +84,7 @@ async function generate() {
     if (controller.signal.aborted) return
     const feeds = new Map<string, CustomFeed>(responses.flatMap(result => result.status === 'fulfilled' ? [result.value] : []))
     rows.value = buildCustomRows(selectedCircuits, feeds, window, granularity)
+    appliedName.value = templateName
     reportSpan.value = window
   } finally {
     if (active === controller) { active = undefined; pending.value = false }
@@ -135,7 +118,7 @@ async function applyTemplate(template = selected.value) {
   changeNotice.value = restored.moved ? '模板原时段超出历史范围，已采用最近同长度时段。' : ''
   if (!config.value.circuits.length) changeNotice.value = '模板所选回路当前不可用，请重新勾选。'
   await nextTick()
-  void generate()
+  void generate(template.name)
 }
 
 function editTemplate(operation: 'save' | 'rename' | 'delete') {
@@ -149,7 +132,7 @@ async function saveTemplate() {
   const operation = dialog.value
   const target = selected.value
   const key = scopeKey.value
-  if (!key || (operation !== 'save' && !target) || (operation !== 'delete' && !label)) return
+  if (!operation || !writable.value || !key || (operation !== 'save' && !target) || (operation !== 'delete' && !label)) return
   const savedConfig = { ...config.value, circuits: [...config.value.circuits], fields: [...config.value.fields] }
   const span = customReportSpan(savedConfig)
   if (operation === 'save' && (!span || !historicRequest(span, Date.now()) || !selectedCount.value || !selectedFields.value.length)) {
@@ -158,14 +141,14 @@ async function saveTemplate() {
   }
   const id = operation === 'save' ? globalThis.crypto.randomUUID() : target!.id
   try {
-    await persist(key, current => {
+    const saved = await persist(key, current => {
       if (operation === 'delete') return current.filter(item => item.id !== id)
       if (current.some(item => item.id !== id && item.name.toLocaleLowerCase() === label.toLocaleLowerCase())) throw new Error('已存在同名模板。')
       if (operation === 'rename') return current.map(item => item.id === id ? { ...item, name: label } : item)
       if (current.length >= 30) throw new Error('模板数量已达 30 个。')
       return [...current, { id, name: label, enabled: true, config: savedConfig }]
     })
-    if (scopeKey.value !== key) return
+    if (scopeKey.value !== key || !saved) { dialog.value = undefined; return }
     selectedId.value = operation === 'delete' ? '' : id
     if (operation === 'delete' && query.value.get('template') === id) updateRouteQuery({ template: null })
     dialog.value = undefined
@@ -176,7 +159,7 @@ async function toggleTemplate() {
   const target = selected.value
   if (!target) return
   try {
-    await persist(scopeKey.value, current => current.map(item => item.id === target.id ? { ...item, enabled: !item.enabled } : item))
+    if (!await persist(scopeKey.value, current => current.map(item => item.id === target.id ? { ...item, enabled: !item.enabled } : item))) return
     if (selected.value?.enabled === false && query.value.get('template') === target.id) updateRouteQuery({ template: null })
     editError.value = ''
   } catch { editError.value = '模板状态暂时无法保存。' }
@@ -205,7 +188,7 @@ function intervalTime(row: CustomRow) {
     : start.slice(5, 16) + '\n至 ' + end.slice(5, 16)
 }
 const pdfReport = computed(() => ({
-  title: '自定义运行报表' + (selected.value ? ' · ' + selected.value.name : ''),
+  title: '自定义运行报表' + (appliedName.value ? ' · ' + appliedName.value : ''),
   subtitle: [reportGranularities.find(entry => entry.id === config.value.granularity)?.name,
     config.value.from.replace('T', ' ') + ' 至 ' + config.value.to.replace('T', ' '), '北京时间',
     ...new Set(rows.value.map(row => row.source))].filter(Boolean).join('   /   '),
@@ -217,18 +200,27 @@ const pdfReport = computed(() => ({
 }))
 const print = () => globalThis.print()
 
-watch(scopeKey, fetchTemplates, { immediate: true })
+watch(scopeKey, () => {
+  active?.abort()
+  clear()
+  initialized = false
+  selectedId.value = ''
+  dialog.value = undefined
+  editError.value = ''
+  changeNotice.value = ''
+  name.value = ''
+  config.value = defaultCustomConfig('', Date.now())
+})
 watch(config, () => { clear(); dirty.value = initialized }, { deep: true })
-watch(circuits, async list => {
-  if (!list.length || initialized) return
+watch([circuits, state], async ([list, status]) => {
+  if (!list.length || initialized || (status === 'reading' && selectedId.value)) return
   initialized = true
   if (selected.value?.enabled) { await applyTemplate(); return }
   config.value = defaultCustomConfig(list[0].id, Date.now())
   await nextTick()
   void generate()
 }, { immediate: true })
-onMounted(() => window.addEventListener('storage', crossTab))
-onBeforeUnmount(() => { active?.abort(); window.removeEventListener('storage', crossTab) })
+onBeforeUnmount(() => active?.abort())
 </script>
 
 <template>
@@ -237,21 +229,29 @@ onBeforeUnmount(() => { active?.abort(); window.removeEventListener('storage', c
     <ReportViewTabs />
 
     <section class="business-surface custom-report-config" aria-label="自定义报表条件">
-      <div class="custom-report-toolbar">
+      <div class="custom-report-toolbar report-template-bar">
         <div class="custom-report-actions">
-          <label>模板<select v-model="selectedId"><option value="">选择模板</option><option v-for="item in templates" :key="item.id" :value="item.id">{{ item.name }}{{ item.enabled ? '' : '（停用）' }}</option></select></label>
+          <label>模板<select v-model="selectedId" :disabled="state === 'saving'"><option value="">选择模板</option><option v-for="item in templates" :key="item.id" :value="item.id">{{ item.name }}{{ item.enabled ? '' : '（停用）' }}</option></select></label>
           <button type="button" class="button outline" :disabled="!selected?.enabled" @click="applyTemplate()"><Play :size="14" aria-hidden="true" />应用模板</button>
-          <button type="button" class="button outline" :disabled="!selectedCount || !selectedFields.length" @click="editTemplate('save')"><CopyPlus :size="14" aria-hidden="true" />另存模板</button>
+          <button type="button" class="button outline" v-if="!readOnly" :disabled="!writable || !selectedCount || !selectedFields.length" @click="editTemplate('save')"><CopyPlus :size="14" aria-hidden="true" />另存模板</button>
         </div>
         <div class="custom-report-actions">
-          <button v-if="selected" type="button" class="button outline" @click="editTemplate('rename')"><Pencil :size="14" aria-hidden="true" />改名</button>
-          <button v-if="selected" type="button" class="button outline" @click="toggleTemplate"><Power :size="14" aria-hidden="true" />{{ selected.enabled ? '停用' : '启用' }}</button>
-          <button v-if="selected" type="button" class="button outline" @click="editTemplate('delete')"><Trash2 :size="14" aria-hidden="true" />删除</button>
+          <button v-if="selected && !readOnly" :disabled="!writable" type="button" class="button outline" @click="editTemplate('rename')"><Pencil :size="14" aria-hidden="true" />改名</button>
+          <button v-if="selected && !readOnly" :disabled="!writable" type="button" class="button outline" @click="toggleTemplate"><Power :size="14" aria-hidden="true" />{{ selected.enabled ? '停用' : '启用' }}</button>
+          <button v-if="selected && !readOnly" :disabled="!writable" type="button" class="button outline" @click="editTemplate('delete')"><Trash2 :size="14" aria-hidden="true" />删除</button>
           <button type="button" class="button outline" @click="restoreDefault"><RotateCw :size="14" aria-hidden="true" />恢复默认</button>
+        </div>
+        <div v-if="remote || warning" class="report-template-status">
+          <span role="status"><Cloud v-if="remote" :size="15" aria-hidden="true" />{{ state === 'reading' ? '读取模板中' : state === 'saving' ? '正在保存' : readOnly ? '个人模板 · 只读' : '个人模板' }} · {{ templates.length }}/30</span>
+          <button v-if="canImport" type="button" class="button outline" @click="importLocal">导入本机模板（{{ legacy.length }}）</button>
+          <span v-if="warning" role="alert">{{ warning }}</span>
+          <button type="button" class="button outline" :disabled="state === 'reading' || state === 'saving'" @click="reload">
+            <RefreshCw :size="14" aria-hidden="true" />{{ warning ? '重新加载' : '刷新模板' }}
+          </button>
         </div>
         <p v-if="editError && !dialog" class="custom-report-error" role="alert">{{ editError }}</p>
       </div>
-      <form class="custom-report-toolbar" @submit.prevent="generate">
+      <form class="custom-report-toolbar" @submit.prevent="generate()">
         <div class="custom-report-actions">
           <label>起始时间<input v-model="config.from" type="datetime-local" required /></label>
           <label>结束时间<input v-model="config.to" type="datetime-local" required /></label>
@@ -274,7 +274,7 @@ onBeforeUnmount(() => { active?.abort(); window.removeEventListener('storage', c
     <p v-if="changeNotice" class="custom-report-message" role="status">{{ changeNotice }}</p>
     <p v-if="pending || dirty" class="business-surface custom-report-message" role="status">{{ pending ? '正在读取所选回路的历史数据…' : '报表条件已修改。' }}</p>
     <section v-else-if="reportSpan" class="business-surface custom-report-result" aria-labelledby="custom-result-head">
-      <header class="custom-report-toolbar"><div><h2 id="custom-result-head">自定义报表</h2>
+      <header class="custom-report-toolbar"><div><h2 id="custom-result-head">自定义报表<span v-if="appliedName"> · {{ appliedName }}</span></h2>
         <p>{{ queryTime(reportSpan.start) }} 至 {{ queryTime(reportSpan.end) }} · 北京时间<span v-if="failureCount"> · {{ failureCount }} 条回路读取失败</span></p></div>
         <div class="custom-report-actions"><button type="button" class="button outline" :disabled="!canExport" @click="print"><Printer :size="15" aria-hidden="true" />打印</button>
           <ReportPdfButton :report="pdfReport" :disabled="!canExport || pending" />
@@ -287,13 +287,13 @@ onBeforeUnmount(() => { active?.abort(); window.removeEventListener('storage', c
           <td><span :class="{ 'custom-report-warning': row.state !== '可用' }">{{ row.state }}</span><small v-if="row.source">{{ row.source }}</small></td></tr></tbody>
       </table></div>
     </section>
-    <OpsDialog v-if="dialog" :title="dialog === 'save' ? '另存报表模板' : dialog === 'rename' ? '重命名模板' : '删除报表模板'" @close="dialog = undefined">
+    <OpsDialog v-if="dialog" :title="dialog === 'save' ? '另存报表模板' : dialog === 'rename' ? '重命名模板' : '删除报表模板'" @close="state !== 'saving' && (dialog = undefined)">
       <form class="ops-form" @submit.prevent="saveTemplate">
         <p v-if="dialog === 'delete'" class="ops-full">删除「{{ selected?.name }}」？</p>
         <label v-else class="ops-field ops-full"><span>模板名称</span><input v-model="name" required maxlength="40" /></label>
         <p v-if="editError" class="ops-error ops-full" role="alert">{{ editError }}</p>
-        <div class="ops-form-actions ops-full"><button type="button" class="ops-button" @click="dialog = undefined">取消</button>
-          <button type="submit" class="ops-button ops-primary">{{ dialog === 'delete' ? '删除模板' : '保存模板' }}</button></div>
+        <div class="ops-form-actions ops-full"><button type="button" class="ops-button" :disabled="state === 'saving'" @click="dialog = undefined">取消</button>
+          <button type="submit" class="ops-button ops-primary" :disabled="!writable">{{ dialog === 'delete' ? '删除模板' : '保存模板' }}</button></div>
       </form>
     </OpsDialog>
   </main>

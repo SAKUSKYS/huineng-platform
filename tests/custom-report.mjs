@@ -36,9 +36,19 @@ async function visit({ width = 1366, height = 900, mode = 'dark', owner = person
   }, mode)
   const queries = []
   let current = owner
+  const books = new Map()
   await page.route('**/api/**', route => {
     const url = new URL(route.request().url())
     if (url.pathname === '/api/session') return route.fulfill({ json: { mode: 'authenticated', user: current } })
+    if (url.pathname === '/api/analysis/report-templates') {
+      const book = books.get(current.id) ?? { siteId: '@current-station', revision: 0, value: [] }
+      if (route.request().method() === 'POST') {
+        const draft = route.request().postDataJSON()
+        assert.equal(draft.revision, book.revision)
+        books.set(current.id, { ...draft, revision: draft.revision + 1 })
+      }
+      return route.fulfill({ json: books.get(current.id) ?? book })
+    }
     if (url.pathname === '/api/telemetry') return route.fulfill({ json: { timestamp: now, scenario: 'normal', points } })
     if (url.pathname !== '/api/history') return route.fulfill({ json: {} })
     const point = url.searchParams.get('point')
@@ -94,6 +104,7 @@ try {
   await button(save, '保存模板').click()
   await save.waitFor({ state: 'hidden' })
   await button(custom(page), '停用').click()
+  await button(custom(page), '启用').waitFor()
   assert.equal(await button(custom(page), '应用模板').isDisabled(), true)
   await button(custom(page), '启用').click()
   await button(custom(page), '改名').click()

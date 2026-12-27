@@ -8,9 +8,13 @@
 .custom-report-head > span, .custom-report-toolbar p, .custom-report-message { color: var(--theme-text-muted); font-size: 13px; }
 .custom-report-toolbar { padding: 7px 12px; border-bottom: 1px solid var(--business-rule); }
 .custom-report-toolbar :is(h2, p) { margin: 0; }
-.custom-report-toolbar h2 { font-size: 15px; font-weight: 660; }
+.custom-report-toolbar h2 { font-size: 15px; font-weight: 660; overflow-wrap: anywhere; }
 .custom-report-toolbar p { margin-top: 3px; }
 .custom-report-actions { justify-content: start; }
+.report-template-status, .report-template-status span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.report-template-status { color: var(--theme-text-muted); font-size: 13px; gap: 6px 12px; }
+.report-template-status [role="alert"] { color: var(--theme-warning, #e59634); }
+.report-template-status .button { padding-inline: 7px; }
 .custom-report-actions :is(label, input, select) { min-width: 0; }
 .custom-report-actions label { display: flex; align-items: center; gap: 5px; color: var(--theme-text-muted); white-space: nowrap; }
 .custom-report-actions :is(input, select) { min-height: 33px; padding: 4px 7px; color: var(--theme-text); background: var(--theme-row); border: 1px solid var(--theme-input-border); border-radius: var(--shape-component-radius, 0); }
@@ -35,6 +39,14 @@
 .custom-report-warning { color: var(--theme-warning); }
 @media (max-width: 700px) {
   .custom-report-choices { grid-template-columns: minmax(0, 1fr); }
+  .report-template-bar, .report-template-bar > .custom-report-actions:first-child {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .report-template-bar > * { grid-column: 1 / -1; min-width: 0; }
+  .report-template-bar .custom-report-actions:first-child label { grid-column: 1 / -1; }
+  .report-template-bar label > :is(select, button) { flex: 1; min-width: 0; max-width: 100%; }
+  .report-template-bar .custom-report-actions > .button { flex: 1; padding-inline: 6px; }
+  .report-template-status { justify-content: space-between; }
   .custom-report-choices, .custom-report-toolbar, .custom-report-table :is(th, td) { padding-inline: 8px; }
 }
 @media print {

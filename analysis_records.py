@@ -75,7 +75,10 @@ def _key(path, data, account, allowed, *, writing=False):
             or not account.get("enabled", True) or writing and account.get("sso")
             or not (sites == "all" or isinstance(sites, list) and CURRENT_SITE_ID in sites)):
         raise AccountError("当前账号没有本站分析权限。", 403)
-    _fields(data, _SCOPE[path] | ({"siteId", "revision", "value"} if writing else set()))
+    required = _SCOPE[path] | ({"siteId", "revision", "value"} if writing else set())
+    if path == TEMPLATES and writing and isinstance(data, dict) and "knownIds" in data:
+        required.add("knownIds")
+    _fields(data, required)
     if writing:
         local_site(data)
     if path != TEMPLATES:
@@ -232,6 +235,14 @@ class AnalysisRecords:
                 else:
                     # A narrowed point inventory must neither disclose nor erase
                     # pre-existing templates for the now inaccessible circuits.
+                    # An inventory expansion can uncover templates without changing
+                    # the workbook revision. An older tab must not delete them.
+                    known = body.get("knownIds", [])
+                    _require(isinstance(known, list) and len(known) <= 30 and all(
+                        isinstance(code, str) and len(code) <= 64 for code in known))
+                    visible = [item["id"] for item in prior if _visible(item, allowed_points)]
+                    if sorted(known) != sorted(visible):
+                        raise AccountError("可见模板清单已变更，请重新加载。", 409)
                     hidden = [item for item in prior if not _visible(item, allowed_points)]
                     stored = incoming + hidden
                     _require(len(stored) <= 30, "最多保存 30 个报表模板。")

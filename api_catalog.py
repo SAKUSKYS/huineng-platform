@@ -172,6 +172,8 @@ def describe(path, method, points, provider=False):
         args = scope + "、" if scope else ""
         note = (("查询参数为 " + scope + "。" if scope else "无需查询参数。") + "仅返回本站本人记录。"
                 if method == "GET" else "提交 siteId、" + args + "revision、value（" + value + "）。版本冲突返回 409。")
+        if key == "analysis/report-templates" and method == "POST":
+            note += "knownIds 传入上次读取的可见模板编号列表。"
         item.update(access="分析查看 / 本站账号" if method == "POST" else "分析查看",
                     note=note, fields=["siteId", "revision", "value"])
     elif key == "metering":
