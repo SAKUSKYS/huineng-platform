@@ -53,8 +53,8 @@ NAMES = {
 # personal directories, outbound weather requests and writes through internal channels.
 READS = {
     "fire-monitoring": "mode generatedAt channels sensors events trend",
-    "equipment-monitoring": "mode generatedAt channels cameras events frame",
-    "vision-monitoring": "mode generatedAt channels cameras events track frame",
+    "equipment-monitoring": "mode generatedAt channels cameras events frame frameTimes",
+    "vision-monitoring": "mode generatedAt channels cameras events track frame frameTimes",
     "health": "ok", "service-health": "role instanceId status checkedAt uptimeSeconds components summary",
     "service-inventory": "role instanceId port generatedAt access sites",
     "management/v1/manifest": "instanceId projectId release frontendVersion backendVersion schemaVersion capabilities role mode managementApi routes digest",
@@ -237,9 +237,9 @@ def describe(path, method, points, provider=False):
             item["note"] = ("save 新建或更新规则，delete 删除，disable 人工结束活动告警并停用。"
                             "修改需带版本号，版本冲突返回 409。")
     if key == "fire-monitoring" and action:
-        item["note"] = "各通道独立判断时效。传入 point 时返回趋势，采样数组为毫秒时标、点值与设备上报状态。"
+        item["note"] = "各通道独立判断时效。传入 point 时返回趋势，采样数组为毫秒时标、点值与设备上报状态。现场事件 imageAt 只指向同通道前后 1.5 秒内最近的一帧，无画面时为空。"
     if key in ("equipment-monitoring", "vision-monitoring") and action:
-        item["note"] = ("仅返回授权站点的通道。source 区分三维巡检与现场图像。指定 camera 读取当前帧，at 精确定位回看帧。"
+        item["note"] = ("仅返回授权站点的通道。source 区分三维巡检与现场图像。指定 camera 读取当前帧，at 精确定位回看帧。现场回看另附该通道可选的毫秒时标 frameTimes。"
                         "智能设备的现场图像包含类别、归一化中心坐标、宽高与置信度，模型轨迹以万分之一画幅为单位。")
     if key == "telemetry" and action:
         item["note"] = ("推送站以 delivery.mode 标识来源，staleMs 为网关超时，freshMs 为读数有效期，单位毫秒。"

@@ -4,6 +4,7 @@ Measurement generation resides in the gateway. Field installations use signed
 outbound packets, never a platform-supplied URL or an inbound camera login.
 The short frame ring is private to this process and this customer instance.
 """
+from bisect import bisect_left
 from collections import OrderedDict, deque
 from threading import Lock
 from urllib.parse import parse_qs
@@ -24,6 +25,7 @@ MAX_HISTORY = 24 * 1024 * 1024
 MAX_FEEDS = 16
 MAX_SENSORS = 128
 FRAME_TTL = 5 * 60 * 1000
+FIRE_FRAME_WINDOW = 1500
 
 
 def parse_request(view, query):
@@ -133,8 +135,10 @@ class FieldObservations:
                                     title=row["name"] + suffix, level=row["state"], time=captured, endedAt=None))
 
     def prune(self, timestamp):
-        while self.frames and next(iter(self.frames))[1] < timestamp - FRAME_TTL:
-            self.bytes -= len(self.frames.popitem(last=False)[1]["jpeg"])
+        # Different cameras can arrive out of order. Receipt order bounds memory,
+        # while the exposure timestamp, independently, bounds what may be viewed.
+        for key in [key for key in self.frames if key[1] < timestamp - FRAME_TTL]:
+            self.bytes -= len(self.frames.pop(key)["jpeg"])
         while self.frames and (self.bytes > MAX_HISTORY or len(self.frames) > 1200):
             self.bytes -= len(self.frames.popitem(last=False)[1]["jpeg"])
 
@@ -158,6 +162,24 @@ class FieldObservations:
         self.feeds[key] = dict(id=key, zone=payload["zone"], devices=payload["devices"], name=payload["name"],
                                source="camera", state="normal", time=captured, classes=tags, width=width, height=height)
 
+    def camera_events(self, timestamp):
+        times = {}
+        for camera, at in self.frames:
+            times.setdefault(camera, []).append(at)
+        events = []
+        for item in self.events:
+            if item["time"] < timestamp - DAY and item["endedAt"] is not None:
+                continue
+            # Do not silently substitute a live image or a different camera for evidence.
+            stamps = times.get(item["camera"], ())
+            i = bisect_left(stamps, item["time"])
+            candidates = stamps[max(0, i - 1):i + 1]
+            nearest = min(candidates, key=lambda t: abs(t - item["time"]), default=None)
+            if nearest is not None and abs(nearest - item["time"]) > FIRE_FRAME_WINDOW:
+                nearest = None
+            events.append(dict(item, imageAt=nearest))
+        return events
+
     def read(self, gateway_id, view, focus, minutes, at):
         timestamp = now_ms()
         with self.lock:
@@ -175,7 +197,7 @@ class FieldObservations:
                     current = dict(current, classes=[])
                 rows.append(dict(current, gatewayId=gateway_id))
             if is_fire:
-                events = [e.copy() for e in self.events if e["time"] >= timestamp - DAY or e["endedAt"] is None]
+                events = self.camera_events(timestamp)
             else:
                 events = [f["event"] for f in self.frames.values() if view == "vision" and "event" in f]
             result = summarize(rows, view, [channel_info(gateway_id, last, connected)], events, timestamp, "ingest")
@@ -183,12 +205,14 @@ class FieldObservations:
                 samples = [v for v in self.history.get(focus, ()) if v[0] >= timestamp - minutes * 60_000]
                 result["trend"] = dict(id=focus, minutes=minutes, samples=samples) if focus else None
             else:
-                result.update(frame=None, track=None)
+                result.update(frame=None, track=None, frameTimes=[])
                 if focus:
                     frame = self.frames.get((focus, at if at is not None else records[focus]["time"]))
                     if not frame and at is not None:
                         raise ReceiverError(410, "该帧已超出回看范围。")
                     if frame:
+                        if at is not None:
+                            result["frameTimes"] = [t for camera, t in self.frames if camera == focus]
                         result["frame"] = dict(frame, boxes=frame["boxes"] if view == "vision" else [])
                         result["frame"].pop("event", None)
             return result
@@ -252,7 +276,7 @@ class StationWatch:
         clients = ([channel.gateway for channel in receiver.channels.values()]
                    if self.site.multi_gateway else [receiver.gateway])
         rows, events, channels = [], [], []
-        extra = {"trend": None} if view == "fire" else {"track": None, "frame": None}
+        extra = {"trend": None} if view == "fire" else {"track": None, "frame": None, "frameTimes": []}
         devices = self.devices()
         for index, client in enumerate(clients):
             request = dict(profile=profile, index=index, total=len(clients), view=view, focus=focus, minutes=minutes)

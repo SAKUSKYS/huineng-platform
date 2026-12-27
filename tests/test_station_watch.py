@@ -215,6 +215,33 @@ class WatchTests(unittest.TestCase):
             self.assertEqual(self.request(FIRE)["sensors"][0]["state"], "offline")
         self.assertFalse(self.site.telemetry.snapshot()["delivery"]["connected"])
 
+    def test_fire_camera_alignment_across_channels_and_short_history(self):
+        cache = FieldObservations()
+        stamp = now_ms() - 6000
+        frame = dict(id="north", name="北门", zone="值班室", devices=[],
+                     boxes=[], jpeg=b64encode(JPEG).decode("ascii"))
+        cache.accept("fire", [dict(SENSOR, value=82, state="alarm")], stamp, set())
+        cache.accept("frame", dict(frame, id="south"), stamp, set())
+        cache.accept("frame", frame, stamp - 1501, set())
+
+        def associated():
+            return cache.read("g", "fire", "", 30, None)["events"][0]["imageAt"]
+
+        self.assertIsNone(associated())
+        cache.accept("frame", frame, stamp - 700, set())
+        self.assertEqual(associated(), stamp - 700)
+        cache.accept("frame", frame, stamp + 400, set())
+        self.assertEqual(associated(), stamp + 400)
+        self.assertEqual(cache.read("g", "vision", "north", 30, stamp + 400)["frameTimes"],
+                         [stamp - 1501, stamp - 700, stamp + 400])
+        self.assertEqual(cache.read("g", "vision", "north", 30, None)["frameTimes"], [])
+        with patch("station_watch.now_ms", return_value=stamp + 300000):
+            self.assertEqual(associated(), stamp + 400)
+            self.assertEqual(list(cache.frames), [("south", stamp), ("north", stamp + 400)])
+        with patch("station_watch.now_ms", return_value=stamp + 300401):
+            self.assertIsNone(associated())
+            self.assertEqual(cache.bytes, 0)
+
     def test_invalid_field_authentication_and_expiry(self):
         sender = self.start(mode="ingest")
         self.assertIn(WATCH_PUSH, {r["path"] for r in self.site.api_catalog()["items"]})
