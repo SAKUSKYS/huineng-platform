@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import './business-page.css'
+import GatewayScope from './GatewayScope.vue'
 import ReadingDock from './ReadingDock.vue'
 import PointWindow, { type WindowStats } from './PointWindow.vue'
 import SearchHit from './SearchHit.vue'
@@ -14,7 +15,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { ArrowDown, ArrowUp, ArrowUpDown, Boxes, ChevronDown, ChevronRight, Crosshair, PanelLeftClose, PanelLeftOpen, Search, Server } from 'lucide-vue-next'
 import { pointOrder, readPreferences } from './observingPreferences'
 import type { Delivery, Doc, Point, StaleReason } from './model'
-import { lastReading, reasonLabel, sourceBadge } from './readingEvidence'
+import { lastReading, pointDelivery, reasonLabel, sourceBadge } from './readingEvidence'
 import { reasonCounts, useReadingRows } from './useReadingRows'
 import ReadingSample from './ReadingSample.vue'
 import { findPointItem, formatValue, qualityText } from './useWorkbench'
@@ -29,15 +30,17 @@ const windowUrl = computed(() => props.pushed && canReadHistory() ? '/api/point-
 const { data: observations, error: windowError } = useMonitoringFeed<{ end:number; points:Record<string,WindowStats> }>(windowUrl, 10_000)
 const windowRows = computed(() => !windowError.value && observations.value?.points)
 const stats = (p:Point) => windowRows.value ? windowRows.value[p.id] : undefined
+const params = useMonitorQuery()
 const category = ref('')
-const groups = computed(() => readingGroups(rows.value.filter(p => !device.value || deviceCode(p)===device.value)))
+const gateway = computed(() => props.delivery?.channels?.find(c => c.gatewayId === params.value.get('gateway')))
+const channelPoints = computed(() => gateway.value ? rows.value.filter(p => p.gatewayId === gateway.value!.gatewayId) : rows.value)
+const groups = computed(() => readingGroups(channelPoints.value.filter(p => !device.value || deviceCode(p)===device.value)))
 const grouped = computed(() => groups.value.find(g => g.name===category.value)?.rows)
 const normalize = (v:string) => v.normalize('NFKC').toLowerCase()
 const treeVisible = ref(prefs.tree !== 'hidden' && !window.matchMedia('(max-width: 560px)').matches)
 const devicesOpen = ref(prefs.tree !== 'closed')
 const customOrder = prefs.order !== 'original' || prefs.priority !== 'normal'
 const isPinned = (point:Point) => prefs.priority==='pinned' && prefs.pins.includes(point.id)
-const params = useMonitorQuery()
 const device = computed(() => {
   const value = params.value.get('device') ?? ''
   const match = props.points.find(p => deviceCode(p) === value) ?? props.points.find(p => p.device === value)
@@ -66,7 +69,7 @@ const filters = [
 ] as const
 const devices = computed(() => {
   const counts = new Map<string, {code:string;name:string;count:number;alarm:number;stale:number}>()
-  for (const p of rows.value) {
+  for (const p of channelPoints.value) {
     const code = deviceCode(p)
     const item = counts.get(code) ?? {code,name:p.device,count:0,alarm:0,stale:0}
     item.count++
@@ -88,10 +91,10 @@ const reference = (p: Point) => snapshot.value?.rows.get(p.id)
 const differs = (p: Point) => readingChanged(reference(p),p)
 const scopedPoints = computed(() => {
   const words = normalize(query.value).split(/\s+/).filter(Boolean)
-  return (grouped.value ?? rows.value).filter(point =>
+  return (grouped.value ?? channelPoints.value).filter(point =>
     (!device.value || device.value === deviceCode(point)) &&
     (!exactPoint.value || exactPoint.value === point.id) &&
-    words.every(word => normalize([point.device,point.name,point.id].join(' ')).includes(word)))
+    words.every(word => normalize([point.device,point.name,point.id,point.gatewayId].join(' ')).includes(word)))
 })
 const qualityCounts = computed(() => filters.map(option => ({ ...option,
   count: option.id === 'all' ? scopedPoints.value.length : scopedPoints.value.filter(p => p.quality === option.id).length,
@@ -116,7 +119,7 @@ const { current, open, showing, narrow, inspect } = useReadingInspection(visible
 // Keep the inspector's three-phase comparison independent of the text filter.
 const relatedId = ref('')
 const reviewed = computed(() => rows.value.find(p => p.id === relatedId.value) ?? current.value)
-watch([query, quality, reason, device, exactPoint, category, changedOnly, open], () => { relatedId.value = '' })
+watch([query, quality, reason, device, exactPoint, () => gateway.value?.gatewayId, category, changedOnly, open], () => { relatedId.value = '' })
 function chooseReading(point:Point) {
   if(visiblePoints.value.some(p => p.id === point.id)) {
     relatedId.value = ''
@@ -139,7 +142,7 @@ function exportSnapshot() {
         !isAnalog(p) ? w?.changes ?? null : null] : []
       return [p.device,p.name,p.id,p.unit,date(p),value(p),qualityText(p),...extra,...(base ?
         [date(previous),value(previous),previous ? qualityText(previous) : '',readingChange(previous,p) ?? ''] : []),
-        origin.value, props.delivery?.gatewayId ?? '', p.quality === 'stale' ? reasonLabel(p.staleReason ?? null) : '',
+        origin.value, p.gatewayId ?? pointDelivery(p, props.delivery)?.gatewayId ?? '', p.quality === 'stale' ? reasonLabel(p.staleReason ?? null) : '',
         last ? siteDateTime(last.time,true) : '', last?.value ?? null]
     }),
   ], '实时测点-' + props.timestamp + '.csv')
@@ -149,6 +152,19 @@ const pointDirectoryMessage = computed(() => props.telemetryError ? '连接中�
 
 function sortBy(key: 'name' | 'device' | 'time') {
   updateRouteQuery({ sort: key, dir: pointSort.value?.key === key && pointSort.value.direction === 1 ? 'desc' : null })
+}
+
+function chooseGateway(id: string) {
+  category.value = ''
+  reason.value = ''
+  updateRouteQuery({ gateway: id || null, device: null, point: null })
+}
+
+function resetFilters() {
+  changedOnly.value = false
+  category.value = ''
+  reason.value = ''
+  updateRouteQuery({ q:null, quality:null, device:null, point:null, gateway:null })
 }
 
 function chooseDevice(name: string) {
@@ -175,7 +191,7 @@ function canLocate(point: Point) {
           <button type="button" class="icon-button branch-toggle" :title="devicesOpen ? '折叠设备' : '展开设备'" :aria-label="devicesOpen ? '折叠设备' : '展开设备'" :aria-expanded="devicesOpen" aria-controls="point-device-list" @click="devicesOpen = !devicesOpen">
             <ChevronDown v-if="devicesOpen" :size="15" /><ChevronRight v-else :size="15" />
           </button>
-          <button type="button" class="all-devices business-option" :aria-pressed="!device && !exactPoint" @click="chooseDevice('')"><Server :size="16" />全部设备 <small>{{ props.points.length }}</small></button>
+          <button type="button" class="all-devices business-option" :aria-pressed="!device && !exactPoint" @click="chooseDevice('')"><Server :size="16" />全部设备 <small>{{ channelPoints.length }}</small></button>
         </div>
         <div v-show="devicesOpen" id="point-device-list" class="tree-branches">
           <button v-for="entry in devices" :key="entry.code" :title="entry.name + ' · ' + entry.code" type="button" class="business-option" :aria-pressed="device === entry.code" @click="chooseDevice(entry.code)">
@@ -205,6 +221,7 @@ function canLocate(point: Point) {
           <button type="button" class="point-action" :disabled="telemetryError || !timestamp || !visiblePoints.length" @click="exportSnapshot">导出 CSV</button>
         </div>
       </header>
+      <GatewayScope :points="rows" :delivery="delivery" :error="telemetryError" :selected="gateway?.gatewayId ?? ''" @select="chooseGateway" />
       <div class="points-context">
         <div class="quality-options business-segments" role="group" aria-label="质量筛选">
           <button v-for="option in qualityCounts" :key="option.id" type="button" :aria-pressed="quality===option.id" :class="option.id" @click="quality=option.id">
@@ -221,7 +238,7 @@ function canLocate(point: Point) {
         <span v-if="!pointSort && prefs.priority==='abnormal'">异常优先</span>
         <span v-if="!pointSort && prefs.priority==='pinned'">关注置顶 · {{ visiblePoints.filter(isPinned).length }}</span>
         <span v-if="telemetryError" role="status">{{ timestamp && sourceBadge(origin) ? origin + ' · ' : '' }}采集连接中断</span>
-        <span v-else-if="timestamp" :title="delivery?.gatewayId"><template v-if="sourceBadge(origin)">{{ origin }} · </template>快照 {{ siteDateTime(timestamp, true).slice(11) }}</span>
+        <span v-else-if="timestamp" :title="gateway?.gatewayId ?? (delivery?.channels?.length ? undefined : delivery?.gatewayId)"><template v-if="sourceBadge(origin)">{{ origin }} · </template>快照 {{ gateway ? gateway.sentAt ? siteDateTime(gateway.sentAt, true).slice(11) : '—' : siteDateTime(timestamp, true).slice(11) }}</span>
         <button v-if="current && !showing && !narrow" type="button" @click="inspect(current)">测点速览</button>
         <button v-if="exactPoint" type="button" @click="updateRouteQuery({ point: null })">取消测点筛选</button>
       </div>
@@ -247,7 +264,7 @@ function canLocate(point: Point) {
           <tbody>
             <tr v-for="point in visiblePoints" :key="point.id" :data-runtime-point="point.id" :class="{focused:showing && current?.id===point.id}">
               <th scope="row"><button type="button" class="pick-point" :aria-pressed="showing && current?.id===point.id" @click="chooseReading(point)"><strong><SearchHit :text="point.name" :query="query" /></strong><small><SearchHit :text="point.id" :query="query" /></small></button></th>
-              <td class="point-device"><SearchHit :text="point.device" :query="query" /></td>
+              <td class="point-device"><SearchHit :text="point.device" :query="query" /><small v-if="!gateway && point.gatewayId && delivery?.channels?.length"><SearchHit :text="point.gatewayId" :query="query" /></small></td>
               <td class="measure-value" :class="point.quality">{{ isValidPoint(point) ? formatValue(point) : '—' }}</td>
               <template v-if="snapshot">
                 <td class="baseline-reading ref-reading">{{ reference(point) ? formatValue(reference(point)!) : '—' }}<small v-if="reference(point) && reference(point)!.quality!==point.quality">{{ qualityText(reference(point)!) }}</small></td>
@@ -272,7 +289,7 @@ function canLocate(point: Point) {
         <div v-if="!visiblePoints.length" class="point-empty" role="status">
           <Search v-if="props.points.length" :size="21" aria-hidden="true" />
           <p>{{ telemetryError ? pointDirectoryMessage : snapshot && changedOnly && filtered.length ? '暂无变化' : props.points.length ? '没有匹配的测点' : pointDirectoryMessage }}</p>
-          <button v-if="props.points.length" type="button" class="button outline" @click="changedOnly=false; updateRouteQuery({ q: null, quality: null, device: null, point: null })">重置筛选</button>
+          <button v-if="props.points.length" type="button" class="button outline" @click="resetFilters">重置筛选</button>
         </div>
       </div>
     </section>
@@ -281,6 +298,7 @@ function canLocate(point: Point) {
 </template>
 
 <style scoped>
+.point-device small { display: block; font-size: 12px; color: var(--theme-text-muted); }
 .points-layout { display: grid; grid-template-columns: 192px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--business-section-gap); min-height: 0; overflow: hidden; color: var(--business-ink); background: var(--business-bg); }
 .points-layout.tree-hidden { grid-template-columns: minmax(0, 1fr); }
 .device-tree, .points-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }

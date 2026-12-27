@@ -109,9 +109,17 @@ function changeEnd(event: Event) {
   else control.value = end.value && !outside.value ? queryLocalTime(end.value) : ''
 }
 function snapshot() {
+  const channels = props.delivery.channels
+  const multiple = !!channels?.length
   downloadReportCsv([
-    [station.value, source.value, props.delivery.gatewayId, siteDateTime(props.delivery.sentAt!, true)], titles,
-    ...visible.value.map(device => [device.name, device.position, device.status, ...columns.map(key => cell(device, key))]),
+    [station.value, source.value, multiple ? '多网关' : props.delivery.gatewayId, siteDateTime(props.delivery.sentAt!, true)],
+    multiple ? [...titles, '网关编号', '最近接收（北京）'] : titles,
+    ...visible.value.map(device => {
+      const id = device.points.values().next().value?.gatewayId
+      const link = channels?.find(c => c.gatewayId === id)
+      return [device.name, device.position, device.status, ...columns.map(key => cell(device, key)),
+        ...(multiple ? [id ?? '', link?.lastReceivedAt ? siteDateTime(link.lastReceivedAt, true) : ''] : [])]
+    }),
   ], station.value + '-电气读数-' + props.delivery.sentAt + '.csv')
 }
 </script>
@@ -120,7 +128,10 @@ function snapshot() {
   <section class="se-board" aria-label="电气监盘">
     <div class="se-toolbar">
       <div class="se-summary">
-        <strong v-if="delivery.mode === 'ingest'" :title="station + ' · ' + delivery.gatewayId">{{ source }}</strong>
+        <strong v-if="delivery.mode === 'ingest'" :title="station + ' · ' + (delivery.channels?.map(c => c.gatewayId).join(' · ') ?? delivery.gatewayId)">{{ source }}</strong>
+        <span v-if="delivery.channels?.length" :class="{ 'se-warning': delivery.channels.some(c => !c.connected) }">
+          网关 {{ delivery.channels.filter(c => c.connected).length }}/{{ delivery.channels.length }}
+        </span>
         <span v-if="!delivery.sentAt" role="status">等待网关上报</span>
         <span v-else-if="!valid" class="se-warning" role="status">采集中断 · 上次上报 {{ siteDateTime(delivery.sentAt, true) }}</span>
         <span v-else :title="siteDateTime(delivery.sentAt, true)">更新于 {{ siteDateTime(delivery.sentAt, true).slice(11) }}</span>

@@ -5,7 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { ArrowLeft, ClipboardPlus, Video } from 'lucide-vue-next'
 import { alarmLevelNames, alarmState, alarmStateLabel } from './alarmLevels'
 import { deviceCode } from './deviceData'
-import { deviceHealth, healthLabel, isLivePoint, lastReading, reasonLabel } from './readingEvidence'
+import { deviceHealth, healthLabel, isLivePoint, lastReading, pointDelivery, reasonLabel } from './readingEvidence'
 import { reasonCounts, useReadingRows } from './useReadingRows'
 import { siteDateTime } from './energyCalendar'
 import ReadingSample from './ReadingSample.vue'
@@ -37,7 +37,9 @@ const selectedDevice = computed(() => props.points.find(p => deviceCode(p) === r
 const name = computed(() => selectedDevice.value?.device ?? '')
 const code = computed(() => selectedDevice.value ? deviceCode(selectedDevice.value) : '')
 const devicePoints = computed(() => rows.value.filter(point => deviceCode(point) === code.value))
-const status = computed(() => deviceHealth(devicePoints.value, props.delivery, props.telemetryError))
+const channel = computed(() => pointDelivery(selectedDevice.value, props.delivery))
+const snapshotAt = computed(() => props.delivery?.channels?.length ? channel.value?.sentAt : props.timestamp)
+const status = computed(() => deviceHealth(devicePoints.value, channel.value, props.telemetryError))
 const recentSample = computed(() => Math.max(0, ...devicePoints.value.map(point => lastReading(point)?.time ?? 0)))
 const communicationStatus = computed(() => props.telemetryError ? '采集连接中断' : props.timestamp ? healthLabel[status.value] : '等待采集')
 const validPoints = computed(() => props.telemetryError ? undefined : devicePoints.value.filter(isLivePoint).length)
@@ -98,7 +100,7 @@ const { data: recent, error: recentError } = useMonitoringFeed<{ end:number; poi
 const recentPoints = computed(() => windowUrl.value && !recentError.value ? recent.value?.points : undefined)
 const phaseLabels = ['A', 'B', 'C']
 const currents = computed(() => phaseReadings(devicePoints.value).phases.filter((p): p is Point => !!p))
-const liveUnavailable = computed(() => props.telemetryError || props.delivery?.connected === false)
+const liveUnavailable = computed(() => props.telemetryError || channel.value?.connected === false)
 const phaseSummary = computed(() => {
   const rows = currents.value
   if (rows.length !== 3 || liveUnavailable.value || !rows.every(isValidPoint)) return { message: '三相有效采样不齐' }
@@ -231,10 +233,15 @@ const deviceQuery = computed(() => encodeURIComponent(name.value))
           <dl class="detail-communication">
             <div><dt>设备采集</dt><dd>{{ communicationStatus }}</dd></div>
             <div><dt>采集来源</dt><dd>{{ origin }}</dd></div>
-            <div v-if="delivery"><dt>网关编号</dt><dd>{{ delivery.gatewayId }}</dd></div>
-            <div><dt>快照时间（北京）</dt><dd>{{ timestamp ? siteDateTime(timestamp,true) : '—' }}</dd></div>
+            <div v-if="delivery"><dt>网关编号</dt><dd>
+              <a v-if="channel && delivery.channels?.length && canOpen('history')"
+                 :href="routeHref('history', { view: 'quality', gateway: channel.gatewayId, asset: code })">{{ channel.gatewayId }}</a>
+              <template v-else>{{ channel?.gatewayId ?? '—' }}</template>
+            </dd></div>
+            <div v-if="delivery?.channels?.length"><dt>最近接收</dt><dd>{{ channel?.lastReceivedAt ? siteDateTime(channel.lastReceivedAt,true) : '—' }}</dd></div>
+            <div><dt>快照时间（北京）</dt><dd>{{ snapshotAt ? siteDateTime(snapshotAt,true) : '—' }}</dd></div>
             <div><dt>最近有效采样</dt><dd>{{ recentSample ? siteDateTime(recentSample,true) : '—' }}</dd></div>
-            <div v-if="delivery?.freshMs"><dt>读数有效期</dt><dd>{{ delivery.freshMs / 1000 }} 秒</dd></div>
+            <div v-if="channel?.freshMs"><dt>读数有效期</dt><dd>{{ channel.freshMs / 1000 }} 秒</dd></div>
             <div><dt>当前有效测点</dt><dd>{{ validPoints === undefined || !timestamp ? '—' : `${validPoints} / ${devicePoints.length}` }}</dd></div>
           </dl>
         </section>
@@ -244,7 +251,7 @@ const deviceQuery = computed(() => encodeURIComponent(name.value))
               <option value="alarm">仅越限</option><option value="stale">仅失效</option>
               <option v-for="[key,n] in reasons" :key="key" :value="'reason-' + key">{{ reasonLabel(key) }} · {{ n }}</option>
             </select>
-            <span>{{ telemetryError ? '采集连接中断' : timestamp ? '快照 ' + siteDateTime(timestamp,true).slice(11) : '等待采集' }}</span>
+            <span>{{ telemetryError ? '采集连接中断' : snapshotAt ? '快照 ' + siteDateTime(snapshotAt,true).slice(11) : '等待采集' }}</span>
             <span v-if="recentPoints && recent">近 5 分钟统计截至 {{ siteDateTime(recent.end,true).slice(11) }}</span>
             <span v-else-if="windowUrl && recentError">近 5 分钟统计暂不可用</span>
           </header>

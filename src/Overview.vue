@@ -450,9 +450,10 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
     <div class="run-content">
       <h1 id="run-title" class="sr-only">运行总览</h1>
 
-      <section v-if="delivery" aria-label="采集链路" class="run-delivery" :data-connected="delivery.connected && !telemetryError">
-        <strong :title="delivery.gatewayId"><RadioTower :size="15" />{{ delivery.gatewayId === 'gateway' ? '采集网关' : delivery.gatewayId }}</strong>
-        <span class="run-link-status">{{ telemetryError ? '平台连接中断' : !delivery.sentAt ? '等待首帧' : !delivery.connected ? '网关断联' : !onlineCount && !devices.partial ? '已连接 · 无有效测点' : devices.partial || devices.unknown || devices.offline ? '已连接 · 部分失效' : '上报正常' }}</span>
+      <section v-if="delivery" aria-label="采集链路" class="run-delivery" :data-connected="delivery.connected && !telemetryError && !delivery.channels?.some(c => !c.connected)">
+        <strong v-if="delivery.channels?.length" :title="delivery.channels.map(c => c.gatewayId).join(' · ')"><RadioTower :size="15" />网关 {{ delivery.channels.filter(c => c.connected).length }}/{{ delivery.channels.length }}</strong>
+        <strong v-else :title="delivery.gatewayId"><RadioTower :size="15" />{{ delivery.gatewayId === 'gateway' ? '采集网关' : delivery.gatewayId }}</strong>
+        <span class="run-link-status">{{ telemetryError ? '平台连接中断' : !delivery.sentAt ? '等待首帧' : !delivery.connected ? '网关断联' : delivery.channels?.some(c => !c.connected) ? '部分网关未连接' : !onlineCount && !devices.partial ? '已连接 · 无有效测点' : devices.partial || devices.unknown || devices.offline ? '已连接 · 部分失效' : '上报正常' }}</span>
         <span><template v-if="delivery.mode === 'ingest'">外部采集 · </template>{{ delivery.intervalMs / 1000 }} 秒 / 批</span>
         <span>最近发送 <b>{{ liveTime(delivery.sentAt ?? undefined) }}</b></span>
         <span>平台接收 <b>{{ liveTime(delivery.lastReceivedAt ?? undefined) }}</b></span>

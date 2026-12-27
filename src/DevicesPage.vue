@@ -3,6 +3,7 @@ import SearchHit from './SearchHit.vue'
 import './business-page.css'
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, Star } from 'lucide-vue-next'
+import GatewayScope from './GatewayScope.vue'
 import type { Delivery, Point } from './model'
 import { formatValue } from './useWorkbench'
 import { energyHighlights, highlightName } from './pointDisplay'
@@ -24,6 +25,8 @@ const { rows, origin } = useReadingRows(props)
 const states = Object.keys(healthLabel) as DeviceHealth[]
 const statuses = [{ id: 'all', name: '全部状态' }, ...states.map(id => ({ id, name: healthLabel[id] }))]
 const query = useMonitorQuery()
+const gateway = computed(() => props.delivery?.channels?.find(c => c.gatewayId === query.value.get('gateway')))
+const channelRows = computed(() => gateway.value ? rows.value.filter(p => p.gatewayId === gateway.value!.gatewayId) : rows.value)
 const status = computed({
   get: () => statuses.find(s => s.id === query.value.get('status'))?.id ?? 'all',
   set: value => updateRouteQuery({ status: value === 'all' ? null : value }),
@@ -90,7 +93,7 @@ function matches(device: string) {
 }
 const devices = computed(() => {
   const byDevice = new Map<string, Point[]>()
-  for (const point of rows.value) {
+  for (const point of channelRows.value) {
     const code = deviceCode(point)
     const points = byDevice.get(code)
     if (points) points.push(point)
@@ -117,7 +120,7 @@ const devices = computed(() => {
 })
 const summary = computed(() => states.map(id => ({id, count:devices.value.filter(d => d.status === id).length}))
   .filter(s => s.count || s.id === 'online'))
-const alarmCount = computed(() => rows.value.filter(point => point.quality === 'alarm').length)
+const alarmCount = computed(() => channelRows.value.filter(point => point.quality === 'alarm').length)
 const visibleDevices = computed(() => {
   const needle = search.value.trim().toLowerCase()
   return devices.value.filter(device =>
@@ -151,12 +154,14 @@ function setSort(key: typeof sortKey.value) {
       <div v-if="timestamp" class="device-summary" aria-label="设备状态统计">
         <span v-for="s of summary" :key="s.id"><i :class="s.id + '-dot'" />{{ healthLabel[s.id] }} <b>{{ s.count }}</b></span>
         <span v-if="alarmCount"><i class="alarm-dot" />越限测点 <b>{{ alarmCount }}</b></span>
-        <span v-if="sourceBadge(origin)" :title="delivery?.gatewayId">{{ origin }}</span>
+        <span v-if="sourceBadge(origin)" :title="gateway?.gatewayId ?? (delivery?.channels?.length ? undefined : delivery?.gatewayId)">{{ origin }}</span>
       </div>
     </header>
 
     <div class="device-workspace" :class="{ inspecting: showing && !narrow }">
     <section class="business-surface device-list" aria-label="设备清单">
+      <GatewayScope :delivery="delivery" :points="rows" :error="telemetryError" :selected="gateway?.gatewayId ?? ''"
+                    @select="id => updateRouteQuery({ gateway: id || null })" />
       <header class="device-list-heading">
         <div class="device-filters">
           <label class="device-search"><Search :size="16" /><input v-model="search" type="search" aria-label="搜索设备" placeholder="搜索设备名称或编号" /></label>
@@ -169,7 +174,7 @@ function setSort(key: typeof sortKey.value) {
           </button>
         </div>
         <button v-if="current && !showing" type="button" class="device-star-filter" @click="inspect(current)">测点速览</button>
-        <span class="device-update">{{ telemetryError ? '采集连接中断' : timestamp ? '快照 ' + siteDateTime(timestamp,true).slice(11) : '正在连接采集服务' }}</span>
+        <span class="device-update">{{ telemetryError ? '采集连接中断' : gateway && !gateway.sentAt ? '等待首帧' : timestamp ? '快照 ' + siteDateTime(gateway?.sentAt ?? timestamp,true).slice(11) : '正在连接采集服务' }}</span>
       </header>
 
       <div class="device-table-scroll" role="region" tabindex="0" aria-label="设备台账表格">
@@ -193,7 +198,7 @@ function setSort(key: typeof sortKey.value) {
                 </button>
                 <div>
                   <a class="detail-link" :href="detailHref(device.code)" @click="followLink($event, detailHref(device.code), { returnTo: listHref })"><strong><SearchHit :text="device.name" :query="search" /></strong></a>
-                  <small><SearchHit :text="device.code" :query="search" /> · {{ device.points.length }} 项测点<template v-if="device.gatewayId"> · {{ device.gatewayId }}</template></small>
+                  <small><SearchHit :text="device.code" :query="search" /> · {{ device.points.length }} 项测点<template v-if="device.gatewayId"> · <SearchHit :text="device.gatewayId" :query="search" /></template></small>
                 </div>
               </div>
             </th>

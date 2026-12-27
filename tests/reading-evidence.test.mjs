@@ -76,3 +76,26 @@ test('browser failure, gateway timeout, clock skew and empty frames stay distinc
   assert.equal(lastReading({ ...silent, lastValid: { time: 0, value: 0 } }), null)
   assert.equal(nextDeadline({ ...frame, delivery: { ...delivery, freshMs: undefined } }), t + 34000)
 })
+
+test('individual gateway clocks, first contact and timeouts stay independent', () => {
+  const a = { ...power, gatewayId:'a' }
+  const b = { ...current, gatewayId:'b' }
+  const channels = [
+    { ...delivery, gatewayId:'a', freshMs:27000 },
+    { ...delivery, gatewayId:'b', freshMs:9000 },
+    { ...delivery, gatewayId:'c', sentAt:null, connected:false },
+  ]
+  const multi = { ...delivery, freshMs:1000, channels }
+  const input = { delivery:multi, points:[a,b] }
+  assert.equal(nextDeadline(input), t+27000)
+  const expired = expireReadings(input, t+27000)
+  assert.equal(expired.points[0].staleReason,'sampleExpired')
+  assert.equal(expired.points[1],b)
+  assert.equal(nextDeadline(expired),t+33000)
+  const stopped = { ...multi, channels:channels.map(c=>({...c,connected:false})) }
+  assert.equal(readingReason({ ...a, gatewayId:'c' }, stopped), 'waiting')
+  assert.equal(readingReason(a, stopped), 'gatewayTimeout')
+  assert.equal(deviceHealth([a], stopped), 'disconnected')
+  assert.equal(deviceHealth([{ ...a, gatewayId:'c' }], stopped), 'unknown')
+  assert.equal(readingReason({ ...a, gatewayId:'other' }, multi),'unknown')
+})
