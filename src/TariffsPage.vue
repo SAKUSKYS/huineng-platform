@@ -16,18 +16,20 @@ import { useTariffRecord } from './useTariffRecord'
 import OpsDialog from './OpsDialog.vue'
 import TariffEditor from './TariffEditor.vue'
 import ElectricityBill from './ElectricityBill.vue'
+import ElectricityYear from './ElectricityYear.vue'
 import TariffExchange from './TariffExchange.vue'
 import TariffShift from './TariffShift.vue'
 
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean }>()
 const preferredCircuit = readPreferences().circuit
 const params = useMonitorQuery()
-const views = { comparison:'分时对比', exchange:'购售电核算', shift:'移峰策略', bill:'月度账单' } as const
+const views = { comparison:'分时对比', exchange:'购售电核算', shift:'移峰策略', bill:'月度账单', year:'年度台账' } as const
 const view = computed(() => {
   const match = params.value.get('view')
   return match && Object.hasOwn(views,match) ? match as keyof typeof views : 'comparison'
 })
 const bill = ref<InstanceType<typeof ElectricityBill>>()
+const historical = computed(() => view.value !== 'bill' && view.value !== 'year')
 function change(updates:Record<string,string|null>) {
   const apply = () => updateRouteQuery(updates)
   if (bill.value) bill.value.requestChange(apply)
@@ -36,7 +38,7 @@ function change(updates:Record<string,string|null>) {
 const hours = computed(() => readHours(params.value))
 const circuits = computed(() => circuitList(props.points))
 const selected = computed(() => circuits.value.find(c => c.id === (params.value.get('point') || preferredCircuit)) ?? circuits.value[0])
-const requested = computed(() => view.value !== 'bill' && (props.timestamp || props.telemetryError || props.points.length) ? [selected.value] : [])
+const requested = computed(() => historical.value && (props.timestamp || props.telemetryError || props.points.length) ? [selected.value] : [])
 const resolution = computed(() => view.value === 'shift' ? '5m' as const : undefined)
 const { snapshot, pending, failures, stale, refresh } = useEnergyHistory(requested, hours, resolution)
 const feed = computed(() => snapshot.value?.reads.get(selected.value.id))
@@ -155,9 +157,9 @@ function exportCsv() {
   <main class="business-page energy-view tariffs-view" aria-labelledby="tariffs-title">
     <header class="energy-header">
       <div class="energy-heading"><h1 id="tariffs-title">分时电费</h1>
-        <span v-if="view !== 'bill'" class="energy-source">{{ source }} · {{ recordLabel }}</span>
+        <span v-if="historical" class="energy-source">{{ source }} · {{ recordLabel }}</span>
       </div>
-      <div v-if="view !== 'bill'" class="energy-actions">
+      <div v-if="historical" class="energy-actions">
         <button class="energy-button" :disabled="pending || state === 'reading' || saving" @click="refreshAll"><RefreshCw :size="15" />刷新数据</button>
         <button v-if="view === 'comparison'" class="energy-button" :disabled="!rows.length || pending || state === 'reading'" @click="exportCsv"><Download :size="15" />导出全量 CSV</button>
         <button class="energy-button" :disabled="!canOpenRules" @click="open('plan')">{{ readOnly ? '查看基础规则' : '编辑基础规则' }}</button>
@@ -170,7 +172,7 @@ function exportCsv() {
           <button v-for="(title,key) in views" :key="key" :aria-current="view===key ? 'page' : undefined"
             @click="view!==key && change({ view:key==='comparison'?null:key })">{{ title }}</button>
         </nav>
-        <div v-if="view !== 'bill'" class="business-segments energy-ranges" role="group" aria-label="电费统计范围">
+        <div v-if="historical" class="business-segments energy-ranges" role="group" aria-label="电费统计范围">
           <button v-for="h in [24,168]" :key="h" :aria-pressed="hours === h" @click="updateRouteQuery({ hours:h, point:selected.id })">{{ h === 24 ? '近 24 小时' : '近 7 天' }}</button>
         </div>
         <label class="energy-field">回路<select :value="selected.id" aria-label="费用回路" @change="change({ point:($event.target as HTMLSelectElement).value })">
@@ -180,6 +182,7 @@ function exportCsv() {
       <span v-if="snapshot" class="energy-period">{{ siteDateTime(snapshot.window.start) }} 至 {{ siteDateTime(snapshot.window.end) }} · UTC+8</span>
     </div>
     <ElectricityBill v-if="view === 'bill'" ref="bill" :point="selected.id" :name="selected.name" />
+    <ElectricityYear v-else-if="view === 'year'" :point="selected.id" :name="selected.name" />
     <template v-else>
     <p v-if="stale || localNotice" class="business-warning" role="status">{{ stale ? '刷新失败，显示上次快照。' : '' }}{{ localNotice }}</p>
     <p v-if="!editing && warning" class="business-warning" role="alert">
@@ -331,7 +334,7 @@ function exportCsv() {
 .bill-nav button:hover { color:var(--energy-text) }
 .bill-nav button[aria-current] { color:var(--energy-accent); font-weight:650; border-color:currentColor }
 @container(max-width:520px) {
-  .bill-nav { width:100%; margin-right:0 }
-  .bill-nav button { flex:auto; font-size:12px; padding:0 3px }
+  .bill-nav { width:100%; margin-right:0; flex-wrap:nowrap; overflow:auto }
+  .bill-nav button { flex:auto; font-size:12px; padding:0 2px; white-space:nowrap }
 }
 </style>

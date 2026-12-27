@@ -78,4 +78,5 @@ button.breakdown { border:none; border-bottom:1px solid var(--energy-rule); colo
   .tariffs-view .energy-toolbar,.tariffs-view .energy-header { align-items:flex-start }
   .tariffs-view .energy-header > .energy-actions { display:grid; width:100%; grid-template-columns:1fr 1fr }
   .energy-header .energy-actions .energy-primary { grid-area:1/2 }
+  .energy-header .energy-actions:has(> :last-child:nth-child(3)) .energy-primary { grid-area:2 / 1 / 3 / -1 }
 }
