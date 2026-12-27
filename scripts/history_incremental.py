@@ -123,6 +123,11 @@ def _ledger(target, owner, *, create=False, read_only=False):
             target.run("BEGIN" if read_only else "BEGIN IMMEDIATE")
         else:
             target.db.rollback()  # Release the metadata read view before taking the lock.
+            if read_only:
+                # The active revision and all subsequent history reads must
+                # belong to the same snapshot even under READ COMMITTED.
+                target.run("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                target.run("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
         lock = " FOR UPDATE" if target.mysql and not read_only else ""
         state = target.read(f"SELECT owner_sha,active_rev,ledger_sha FROM {STATE} WHERE singleton=1{lock}")
         require(len(state) == 1 and state[0][0] == owner, "站点、数据版本或通道配置不匹配")
