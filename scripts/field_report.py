@@ -39,11 +39,11 @@ def render(report, reference):
         metric("recoveryMs", "接收端重启至清零", "秒"),
     )
     if full:
-        mode = "断线补传 · 完整检查"
+        mode = "断线补传 · 局部停报" if report.get("version", 1) >= 2 else "断线补传 · 完整检查"
         scope = "完整离线分钟内相邻采样间隔应在 5 秒以内。"
     else:
         mode = "快速检查"
-        scope = "本次未检查完整离线分钟。"
+        scope = "本次未检查完整离线分钟及设备局部停报。"
     start = report["started"]
     finish = report["finished"]
     return Template(LAYOUT.read_text(encoding="utf-8")).substitute(

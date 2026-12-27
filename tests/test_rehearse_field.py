@@ -97,6 +97,29 @@ class FieldRehearsalTests(unittest.TestCase):
             with self.assertRaisesRegex(rf.CheckFailed, "不连续"):
                 rf.check_minute(0, rows, set(), minute)
 
+    def test_local_interruption_preserves_other_points_last_valid_and_zero(self):
+        old = (1000, {"in1.i":21, "in1.p":3, "out3.p":9, "out4.p":0})
+        held = {"in1.i", "out3.p"}
+        new = (35000, {"in1.p":2, "out4.p":0})
+        items = {key: dict(id=key, value=None, quality="stale", staleReason="sampleExpired",
+                          lastValid=dict(time=old[0], value=old[1][key])) for key in held}
+        items.update({key:dict(id=key, time=new[0], value=value, quality="good", staleReason=None)
+                      for key, value in new[1].items()})
+        delivery = dict(connected=True, mode="ingest", gatewayId="check-edge")
+        data = dict(points=list(items.values()), delivery=delivery)
+        rf.check_interruption(data, old, new, held)
+        for key, change in [
+            ("out3.p", dict(value=0)), ("in1.i", dict(lastValid=None)),
+            ("in1.i", dict(staleReason="gatewayTimeout")), ("out3.p", dict(quality="good")),
+            ("in1.p", dict(time=old[0])), ("out4.p", dict(value=None)), ("out4.p", dict(quality="stale"))
+        ]:
+            with self.subTest(point=key, change=change), patch.dict(items[key], change), self.assertRaises(rf.CheckFailed):
+                rf.check_interruption(data, old, new, held)
+        with patch.dict(delivery, connected=False), self.assertRaises(rf.CheckFailed):
+            rf.check_interruption(data, old, new, held)
+        with self.assertRaises(rf.CheckFailed):
+            rf.check_interruption(dict(data, points=data["points"][:-1]), old, new, held)
+
     def test_summary_keeps_zero_values_and_first_extremum(self):
         values = [(5, 1), (6, 0), (7, 1), (8, 0)]
         stats = dict(firstAt=5, lastAt=8, avg=.5, min=0, max=1, minAt=6, maxAt=5, count=4, backfillCount=3)

@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from gateway.model import sampled_values
-from gateway.protocol import encode, now_ms
+from gateway.protocol import FRESH_MS, encode, now_ms
 from scripts.field_pair import prepare
 from scripts.field_report import save_report
 
@@ -95,9 +95,9 @@ def checkpoint(report, name, note):
     print(f"{stamp(at)[11:19]}  {name}  {note}", flush=True)
 
 
-def collect(port, config):
+def collect(port, config, held=()):
     at = now_ms()
-    values = sampled_values(at, "normal")
+    values = {k: v for k, v in sampled_values(at, "normal").items() if k not in held}
     request(port, "/api/ingest", {"customerId": config["customerId"], "timestamp": at,
                                   "values": values}, config["ingestToken"])
     return at, values
@@ -119,22 +119,22 @@ def check_summary(summary, group, offline, point):
             f"{point} 首末采样时间、极值或均值不符")
 
 
-def check_history(port, readings, offline, minute):
+def check_history(port, readings, offline, minute, points=CHECK_POINTS):
     # Match the station API to the simulator's own input journal. A replay ACK
     # alone does not prove the point samples are present or have the right times.
     by_day = defaultdict(list)
     for at, values in readings:
         by_day[stamp(at)[:10]].append((at, values))
-    for point in CHECK_POINTS:
+    for point in points:
         path = "/api/history?point=" + point + "&hours=1"
         raw = request(port, path)["samples"]
         received = [(r["time"], r["value"]) for r in raw if r.get("backfilled")]
-        expected = [(t, values[point]) for t, values in readings if t in offline]
+        expected = [(t, values[point]) for t, values in readings if t in offline and point in values]
         require(received == expected, f"{point} 补传的时间、数值、顺序或数量不符")
         for date, rows in by_day.items():
             # Hour-scoped requests stay small even for a run at the end of a day.
             for hour in sorted({int(stamp(t)[11:13]) for t, _ in rows}):
-                group = [(t, values[point]) for t, values in rows if int(stamp(t)[11:13]) == hour]
+                group = [(t, values[point]) for t, values in rows if point in values and int(stamp(t)[11:13]) == hour]
                 query = f"/api/history-statistics?point={point}&days=1&date={date}&hour={hour}"
                 stats = request(port, query)
                 require(stats["source"] == "ingest" and stats["point"] == point and
@@ -186,6 +186,71 @@ def check_receipts(queue, results):
             review["written"] + review["duplicate"] == review["total"],
             "帧已签收，但逐点回执缺失或存在过期、跳过的读数")
     require(review["written"] == results["offlineSamples"], "补传确认的有效读数与离线输入不一致")
+
+
+def check_interruption(payload, base, expected, held):
+    """Only the most recent *actual* reading is evidence for a held point."""
+    started, original = base
+    sent, values = expected
+    require(payload["delivery"]["connected"] and payload["delivery"]["mode"] == "ingest" and
+            payload["delivery"]["gatewayId"] == "check-edge", "局部停报时网关断联或采集来源已变化")
+    live = {row["id"]:row for row in payload["points"]}
+    require(len(live) == len(payload["points"]) and live.keys() == original.keys(), "局部停报后点表发生变化")
+    for key in held:
+        row = live[key]
+        require(row["value"] is None and row["quality"] == "stale" and row["staleReason"] == "sampleExpired",
+                "超时测点仍显示有效值或失效原因不符")
+        require(row["lastValid"] == dict(time=started, value=original[key]), "停报测点的上次有效时间或读数改变")
+    for key, value in values.items():
+        row = live[key]
+        require(row["time"] == sent and row["value"] == value and row["quality"] in ("good", "alarm")
+                and row["staleReason"] is None,
+                "局部停报影响了仍在采集的测点")
+    require(set(values) == original.keys() - held and values.get("out4.p") == 0 and "in1.p" in values,
+            "备用出线零值或进线有效测点缺失")
+
+
+def interrupt_meter(port, field_port, config, report, processes, readings, offline, fresh, drained):
+    # The gateway remains connected. Omit one entire meter and one point on a
+    # second device. Keep publishing the real zero on the spare feeder.
+    base = collect(field_port, config)
+    readings.append(base)
+    wait_for(lambda: fresh(base) and drained(), "局部停报前未收到新读数", processes)
+    device = {p for p in base[1] if p.startswith("out3.")}
+    held = device | {"in1.i"}
+    require("out3.p" in device and "in1.i" in base[1], "缺少停报验收的设备或测点")
+    report["results"].update(lastFullAt=stamp(base[0]), freshnessMs=FRESH_MS)
+    checkpoint(report, "局部停报", f"暂停空调回路 {len(device)} 个测点及进线电流，网关和其余测点保持上报")
+    start = time.monotonic()
+    cycles = 0
+    while True:
+        time.sleep(2)
+        batch = collect(field_port, config, held)
+        require(0 < batch[0] - readings[-1][0] <= 5000, "局部停报检查期间其余设备采样不连续")
+        readings.append(batch)
+        cycles += 1
+        require(request(port, "/api/telemetry")["delivery"]["connected"], "局部停报检查期间网关连接中断")
+        if batch[0] >= base[0] + FRESH_MS + 1000:
+            break
+        require(time.monotonic() - start < FRESH_MS / 1000 + 6, "等待测点过期超时")
+    wait_for(lambda: fresh(batch) and drained(), "局部停报后未签收其余测点", processes)
+    check_interruption(request(port, "/api/telemetry"), base, batch, held)
+    events = request(port, "/api/alarms")["events"]
+    require(not any(row["pointId"] is None and (row["start"] >= base[0] or row["end"] is None)
+                    for row in events), "局部停报期间出现站级通信中断告警")
+    report["results"].update(heldPoints=len(held), livePoints=len(batch[1]), partialBatches=cycles)
+    checkpoint(report, "失效与零值", f"{len(held)} 个过期测点保留末次读数，{len(batch[1])} 个正常更新，备用出线零值有效")
+    restored = collect(field_port, config)
+    readings.append(restored)
+    wait_for(lambda: fresh(restored) and drained(), "设备恢复后未收到全部实时测点", processes)
+    payload = request(port, "/api/telemetry")
+    require(all(p["staleReason"] is None and p["quality"] in ("good", "alarm") and
+                p["lastValid"] == dict(time=restored[0], value=restored[1][p["id"]]) for p in payload["points"]),
+            "设备恢复后仍有无效测点或时间未更新")
+    check_history(port, readings, offline, None, ("out3.p", "in1.i", "in1.p", "out4.p"))
+    report["results"].update(interruptionMs=restored[0] - base[0], recoveredPoints=len(restored[1]),
+                             recoveredAt=stamp(restored[0]), interruptionHistoryChecks=4)
+    checkpoint(report, "设备恢复", f"间隔 {(restored[0]-base[0])/1000:.1f} 秒，{len(restored[1])} 个测点恢复，4 项历史统计一致")
 
 
 def exercise(directory, report, full):
@@ -299,10 +364,14 @@ def exercise(directory, report, full):
         wait_for(lambda: request(site_port, "/api/health"), "重启后项目服务未就绪", [site])
         check_history(site_port, readings, offline, target)
         checkpoint(report, "项目端重启", "重新读取历史、补传标记和统计，结果一致")
+        if full:
+            field = spawn(stack, field_dir, FIELD_CMD)
+            wait_for(drained, "现场端未重新连接到项目", [site, field])
+            interrupt_meter(site_port, field_port, config, report, [site, field], readings, offline, fresh, drained)
 
 
 def rehearse(full):
-    report = dict(version=1, mode="minute" if full else "quick", passed=False, started=stamp(now_ms()),
+    report = dict(version=2, mode="minute" if full else "quick", passed=False, started=stamp(now_ms()),
                   steps=[], results={})
     started = time.monotonic()
     try:
@@ -322,14 +391,14 @@ def rehearse(full):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="独立现场采集验收，仅使用本机临时配对和网关模型")
-    parser.add_argument("--quick", action="store_true", help="快速检查，不等待完整的离线分钟")
+    parser.add_argument("--quick", action="store_true", help="快速检查，跳过完整离线分钟和局部停报检查")
     parser.add_argument("--report", action="store_true", help="在本机保存 HTML 与 JSON 验收记录")
     parser.add_argument("--open", action="store_true", help="保存记录并在默认浏览器打开 HTML")
     args = parser.parse_args(argv)
     print("本机独立验收 · 网关模型输入 · 不连接现场设备", flush=True)
     report = rehearse(not args.quick)
     if report["passed"]:
-        print("快速检查通过（未等待完整分钟）" if args.quick else "验收通过")
+        print("快速检查通过（已跳过完整分钟及局部停报）" if args.quick else "验收通过")
     else:
         print("验收未通过  " + report["failure"], file=sys.stderr)
     if args.report or args.open:
