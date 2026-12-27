@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { isEnergyProject } from './projectProfile'
+import { canViewCalculated } from './useCalculatedReadings'
 import { followLink, routeHref, useMonitorQuery } from './navigation'
 
 const params = useMonitorQuery('reports')
 const calendar = { id: 'calendar', title: '日月报表' }
 const station = { id: 'station', title: '站级日报' }
-const views = isEnergyProject ? [station, calendar] : [
+const baseViews = isEnergyProject ? [station, calendar] : [
   { id: '', title: '标准报表' },
   { id: 'custom', title: '自定义报表' },
   calendar, station,
 ]
 const tabs = computed(() => {
+  const views = canViewCalculated() ? [...baseViews, { id:'calculated', title:'虚拟测点' }] : baseViews
   const active = views.find(view => view.id === params.value.get('view')) ?? views[0]
   return views.map(view => {
     const query = new URLSearchParams(params.value)

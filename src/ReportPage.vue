@@ -11,6 +11,8 @@ import EnergyMethod from './EnergyMethod.vue'
 import { canOpen } from './permissions'
 import { energySource, intervalTrend, metrics, readMetric, readingValue, roundReading, type ReviewMetric } from './energyReview'
 import ReportViewTabs from './ReportViewTabs.vue'
+import CalculatedReport from './CalculatedReport.vue'
+import { canViewCalculated } from './useCalculatedReadings'
 import ReportPdfButton from './ReportPdfButton.vue'
 import type { Point } from './model'
 import { updateRouteQuery } from './navigation'
@@ -24,6 +26,7 @@ import { useEnergyHistory } from './useEnergyHistory'
 type ReportRow = { circuit: PowerCircuit; span: Span; reading: EnergyReading | null }
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean }>()
 const params = useMonitorQuery()
+const calculated = computed(() => params.value.get('view') === 'calculated' && canViewCalculated())
 const station = computed(() => params.value.get('view') === 'station' || (isEnergyProject && !calendar.value))
 const custom = computed(() => !isEnergyProject && params.value.get('view') === 'custom')
 const calendar = computed(() => params.value.get('view') === 'calendar')
@@ -31,7 +34,7 @@ const hours = computed(() => readHours(params.value))
 const circuits = computed(() => circuitList(props.points))
 const selected = computed(() => circuits.value.find(circuit => circuit.id === params.value.get('point')))
 const requested = computed(() => {
-  if (station.value || custom.value || calendar.value || (!props.timestamp && !props.telemetryError && !props.points.length)) return []
+  if (station.value || custom.value || calendar.value || calculated.value || (!props.timestamp && !props.telemetryError && !props.points.length)) return []
   return selected.value ? [selected.value] : circuits.value
 })
 const { snapshot, pending, failures, stale, refresh } = useEnergyHistory(requested, hours)
@@ -154,7 +157,12 @@ function printReport() {
 </script>
 
 <template>
-  <StationReports v-if="station" />
+  <main v-if="calculated" class="business-page energy-view" aria-labelledby="calculated-report-title">
+    <header class="energy-header"><h1 id="calculated-report-title">运行报表</h1></header>
+    <ReportViewTabs />
+    <CalculatedReport :points="points" :telemetry-error="telemetryError" />
+  </main>
+  <StationReports v-else-if="station" />
   <CustomReportPanel v-else-if="custom" :points="points" :timestamp="timestamp" :telemetry-error="telemetryError" />
   <CalendarReportPanel v-else-if="calendar" :points="points" :timestamp="timestamp" :telemetry-error="telemetryError" />
   <main v-else class="business-page energy-view energy-report" aria-labelledby="report-title">

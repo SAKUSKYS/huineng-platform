@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Box, ChevronLeft, ChevronRight, Maximize, Minimize, PanelBottomClose, PanelBottomOpen, ToggleRight } from 'lucide-vue-next'
+import { Box, Calculator, ChevronLeft, ChevronRight, Maximize, Minimize, PanelBottomClose, PanelBottomOpen, ToggleRight } from 'lucide-vue-next'
+import CalculatedCards from './CalculatedCards.vue'
+import { canViewCalculated } from './useCalculatedReadings'
 import { useSimulationSwitch } from './simulationSwitch'
 import type { Point, Telemetry } from './model'
 import { useAlarmFeed, useMonitorQuery } from './useMonitoringFeed'
@@ -21,6 +23,23 @@ const props = defineProps<{ points: Point[]; telemetry?: Telemetry; telemetryErr
 const control = useSimulationSwitch()
 defineEmits<{ 'toggle-fullscreen': [] }>()
 const query = useMonitorQuery('twin')
+const calculated = computed(() => query.value.get('view') === 'calculated' && canViewCalculated())
+const scene = ref<HTMLElement>()
+function revealPane(selector: string) {
+  void nextTick(() => {
+    const root = scene.value
+    if (root && root.clientWidth < 805) root.querySelector(selector)?.scrollIntoView({block:'start',behavior:motion()})
+  })
+}
+function toggleCalculated() {
+  const opening = !calculated.value
+  updateRouteQuery({ view:opening ? 'calculated' : null })
+  if (opening) revealPane('.cr-twin')
+}
+function locateSource(id: string) {
+  pick(id)
+  revealPane('.tv-stage')
+}
 const view = computed(() => {
   if (!isSolarProject) return selection(query.value.get('zone'), query.value.get('device'))
   const requested = query.value.get('device') ?? query.value.get('point')?.split('.')[0]
@@ -115,7 +134,7 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <main class="twin-page" data-route-motion="off" :class="{ 'twin-collapsed': !expanded }">
+  <main ref="scene" class="twin-page" data-route-motion="off" :class="{ 'twin-collapsed': !expanded }">
     <div class="twin-layout">
       <header class="twin-header">
         <h1>三维看板</h1>
@@ -125,6 +144,8 @@ onBeforeUnmount(() => observer?.disconnect())
           <a v-if="allows('alarms.view') && canOpen('alarms')" href="#/alarms" :class="{ 'has-alarm': unresolved }">未恢复告警 <b>{{ unresolved ?? '—' }}</b></a>
         </div>
         <span class="twin-time" :title="readings.source" :class="{ lost: !connected || telemetry?.scenario === 'offline' }">{{ signal }}</span>
+        <button v-if="canViewCalculated()" type="button" class="twin-action twin-calc" title="虚拟测点"
+          aria-label="虚拟测点" :aria-pressed="calculated" @click="toggleCalculated"><Calculator :size="15" /><span>虚拟测点</span></button>
         <button v-if="control?.available.value.size" type="button" class="twin-action twin-switch-list" title="开关列表"
           aria-label="开关列表" aria-haspopup="dialog" @click="control.list()"><ToggleRight :size="16" /><span>开关列表</span></button>
         <a v-if="library" class="twin-action" :href="library" aria-label="三维模型库" title="三维模型库"><Box :size="15"/><span>模型库</span></a>
@@ -135,7 +156,9 @@ onBeforeUnmount(() => observer?.disconnect())
       </header>
       <div class="twin-main">
         <TwinViewport :view="view" :pins="pins" :switches="readings.switches" :points="points" :frame="readings" :point="selectedPoint" @choose="choose" @pick="pick"/>
-        <TwinReadings :points="points" :frame="readings" :telemetry="telemetry" :telemetry-error="telemetryError" :zone="view.zone" :device="view.instance ?? view.device" :point="selectedPoint" @pick="pick" />
+        <CalculatedCards v-if="calculated" :device="device" :equipment="readings.devices.map(d => d.id)"
+          :points="points" :telemetry-error="telemetryError" :point="selectedPoint" @pick="locateSource" />
+        <TwinReadings v-else :points="points" :frame="readings" :telemetry="telemetry" :telemetry-error="telemetryError" :zone="view.zone" :device="view.instance ?? view.device" :point="selectedPoint" @pick="pick" />
       </div>
       <section class="twin-rack" aria-label="设备浏览">
         <div class="twin-rack-head">
@@ -168,6 +191,21 @@ onBeforeUnmount(() => observer?.disconnect())
     </div>
   </main>
 </template>
+
+<style scoped>
+.twin-header .twin-calc[aria-pressed="true"] { color: var(--theme-link); background: var(--theme-accent-soft); border-color: var(--theme-accent-border); }
+@container twin-page (width < 1120px) {
+  .twin-header:has(.twin-calc) .twin-action span { display: none; }
+}
+@container twin-page (width < 475px) {
+  .twin-header:has(.twin-calc) { gap: 5px; }
+  .twin-header:has(.twin-calc) .twin-action { padding-inline: 6px; }
+}
+@container twin-page (width < 350px) {
+  .twin-header:has(.twin-calc) .twin-time { display: none; }
+  .twin-header:has(.twin-calc) h1 { margin-right: auto; }
+}
+</style>
 
 <style scoped>
 @container twin-page (width < 375px) {

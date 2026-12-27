@@ -46,6 +46,8 @@
 .reading strong { font-size:28px; line-height:1.2; color:var(--business-blue); overflow-wrap:anywhere; }
 .reading strong.warn { color:var(--theme-warning); font-size:20px; }
 .context { gap:5px 20px; margin-top:10px; }
+.context a { color:var(--business-blue); font-weight:600; }
+.context a:is(:hover,:focus-visible) { text-decoration:underline; }
 .expression { overflow-wrap:anywhere; color:var(--business-muted); margin-top:8px; }
 .expression code { white-space:pre-wrap; font-size:14px; }
 .trend { padding-bottom:6px; }

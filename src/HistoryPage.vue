@@ -12,6 +12,8 @@ import { updateRouteQuery } from './navigation'
 import TrendReview from './TrendReview.vue'
 import HistoryStatistics from './HistoryStatistics.vue'
 import HistoryQuality from './HistoryQuality.vue'
+import CalculatedHistory from './CalculatedHistory.vue'
+import { canTrendCalculated, canViewCalculated } from './useCalculatedReadings'
 import { DAY, siteDayStart } from './energyCalendar'
 import { trendRanges as ranges, trendTime, trendUrl } from './trendReview'
 import { useMonitoringFeed, useMonitorQuery, type HistoryFeed } from './useMonitoringFeed'
@@ -39,12 +41,13 @@ const pointName = computed(() => selectedPoint.value?.name ?? (pointId.value ===
 const deviceName = computed(() => selectedPoint.value?.device ?? (pointId.value === primaryPower ? primaryDeviceName : '测点'))
 const statistics = computed(() => query.value.get('view') === 'statistics')
 const quality = computed(() => query.value.get('view') === 'quality')
+const calculated = computed(() => query.value.get('view') === 'calculated' && canViewCalculated() && canTrendCalculated())
 function showQuality() {
   const start = siteDayStart(query.value.get('date') ?? '')
   updateRouteQuery({ view:'quality', date: start != null && Date.now() - start < 31*DAY ? query.value.get('date') : null,
     hour:null, minute:null }, { replace:false })
 }
-const url = computed(() => statistics.value || quality.value ? '' : trendUrl(pointId.value, hours.value, Number(query.value.get('end')), query.value.get('resolution') === '5m'))
+const url = computed(() => statistics.value || quality.value || calculated.value ? '' : trendUrl(pointId.value, hours.value, Number(query.value.get('end')), query.value.get('resolution') === '5m'))
 const { data, pending, error, updatedAt, refresh } = useMonitoringFeed<HistoryFeed>(url)
 const loadingMessage = computed(() => pending.value && !data.value ? '正在读取历史数据' : undefined)
 const directoryMessage = computed(() => {
@@ -92,11 +95,12 @@ watch([pointId, deviceName], () => {
     <header class="trend-heading">
       <h1 id="trend-title">历史趋势</h1>
       <div class="business-segments" role="group" aria-label="趋势视图">
-        <button type="button" :aria-pressed="!statistics && !quality" @click="updateRouteQuery({ view: null, hour: null, minute: null })">采样曲线</button>
+        <button type="button" :aria-pressed="!statistics && !quality && !calculated" @click="updateRouteQuery({ view: null, hour: null, minute: null })">采样曲线</button>
         <button type="button" :aria-pressed="statistics" @click="updateRouteQuery({ view: 'statistics' })">历史统计</button>
         <button type="button" :aria-pressed="quality" @click="showQuality">采集质量</button>
+        <button v-if="canViewCalculated() && canTrendCalculated()" type="button" :aria-pressed="calculated" @click="updateRouteQuery({ view:'calculated' })">虚拟测点</button>
       </div>
-      <div v-if="!statistics && !quality" class="trend-actions">
+      <div v-if="!statistics && !quality && !calculated" class="trend-actions">
         <span class="trend-sync" :class="{ failed: error }" aria-live="polite"><i />
           {{ error ? (data ? '刷新失败 · 保留上次记录' : '同步失败') : updatedAt ? `更新于 ${trendTime(updatedAt).slice(6)}` : '等待同步' }}
         </span>
@@ -105,6 +109,7 @@ watch([pointId, deviceName], () => {
     </header>
 
     <HistoryQuality v-if="quality" :points="points" />
+    <CalculatedHistory v-else-if="calculated" :points="points" :telemetry-error="telemetryError" />
     <div v-else class="trend-workspace">
       <aside class="business-surface trend-directory" aria-label="趋势测点目录">
         <div class="directory-title"><h2>测点目录</h2><small>{{ points.length }} 项</small></div>
@@ -144,6 +149,7 @@ watch([pointId, deviceName], () => {
 .trend-view { min-width: 0; min-height: 0; overflow: auto; color: var(--business-ink); background: var(--business-bg); }
 .trend-heading, .trend-actions { display: flex; align-items: center; gap: 10px; }
 .trend-heading { flex-wrap: wrap; margin-bottom: var(--business-section-gap); }
+.trend-heading .business-segments { flex-wrap: wrap; }
 .trend-actions { margin-left: auto; flex-wrap: wrap; }
 .trend-sync { color: var(--business-muted); font-size: 13px; }
 .trend-sync.failed { color: var(--business-error); }

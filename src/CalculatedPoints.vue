@@ -14,7 +14,7 @@ import { request, CalcError, asCatalog, asDetail, presets, type Draft, type Cata
 const props = defineProps<{ points: Point[]; telemetryError: boolean }>()
 const params = useMonitorQuery('points')
 const catalog = shallowRef<Catalog>()
-const history = computed(() => canOpen('history') && catalog.value?.canHistory !== false)
+const history = computed(() => canOpen('history') && catalog.value?.canHistory === true)
 const trend = shallowRef<Detail>()
 const preview = shallowRef<Detail>()
 const draft = ref<Draft>()
@@ -332,6 +332,12 @@ async function submit(action: 'preview' | 'save' | 'delete') {
             <div class="context">
               <span>{{ result.source === 'ingest' ? '设备上报' : '网关采集' }} · {{ result.gatewayId }}</span>
               <span>采样 {{ date(result.sampleTime) }}</span><span>最近接收 {{ date(result.lastReceivedAt) }}</span>
+            </div>
+            <div v-if="!draft" class="context">
+              <a v-if="history" :href="routeHref('history',{view:'calculated',calc:result.id})">历史趋势</a>
+              <a v-if="canOpen('reports')" href="#/reports?view=calculated">运行报表</a>
+              <a v-if="canOpen('my-dashboard')" href="#/my-dashboard?view=calculated">我的看板</a>
+              <a v-if="canOpen('twin')" href="#/twin?view=calculated">三维看板</a>
             </div>
           </div>
           <section v-if="history" class="trend">
