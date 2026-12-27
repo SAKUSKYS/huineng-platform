@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import './business-page.css'
 import GatewayScope from './GatewayScope.vue'
+import { defineAsyncPage } from './asyncPage'
 import ReadingDock from './ReadingDock.vue'
 import PointWindow, { type WindowStats } from './PointWindow.vue'
 import SearchHit from './SearchHit.vue'
@@ -12,7 +13,7 @@ import { readingChange, readingChanged } from './readingInspection'
 import { downloadReportCsv } from './energy'
 import { siteDateTime } from './energyCalendar'
 import { computed, ref, shallowRef, watch } from 'vue'
-import { ArrowDown, ArrowUp, ArrowUpDown, Boxes, ChevronDown, ChevronRight, Crosshair, PanelLeftClose, PanelLeftOpen, Search, Server } from 'lucide-vue-next'
+import { ArrowDown, ArrowUp, ArrowUpDown, Boxes, ChevronDown, ChevronRight, Crosshair, PanelLeftClose, PanelLeftOpen, Search, Server, Sigma } from 'lucide-vue-next'
 import { pointOrder, readPreferences } from './observingPreferences'
 import type { Delivery, Doc, Point, StaleReason } from './model'
 import { lastReading, pointDelivery, reasonLabel, sourceBadge } from './readingEvidence'
@@ -26,11 +27,13 @@ import { followLink, routeHref, updateRouteQuery, useMonitorQuery } from './navi
 const props = defineProps<{ pushed?: boolean; delivery?: Delivery; source?: string; points: Point[]; timestamp?: number; telemetryError: boolean; doc?: Doc }>()
 const { rows, origin } = useReadingRows(props)
 const prefs = readPreferences()
-const windowUrl = computed(() => props.pushed && canReadHistory() ? '/api/point-window' : '')
+const params = useMonitorQuery()
+const CalculatedPoints = defineAsyncPage(() => import('./CalculatedPoints.vue'))
+const calculated = computed(() => params.value.get('tab') === 'calculated')
+const windowUrl = computed(() => !calculated.value && props.pushed && canReadHistory() ? '/api/point-window' : '')
 const { data: observations, error: windowError } = useMonitoringFeed<{ end:number; points:Record<string,WindowStats> }>(windowUrl, 10_000)
 const windowRows = computed(() => !windowError.value && observations.value?.points)
 const stats = (p:Point) => windowRows.value ? windowRows.value[p.id] : undefined
-const params = useMonitorQuery()
 const category = ref('')
 const gateway = computed(() => props.delivery?.channels?.find(c => c.gatewayId === params.value.get('gateway')))
 const channelPoints = computed(() => gateway.value ? rows.value.filter(p => p.gatewayId === gateway.value!.gatewayId) : rows.value)
@@ -180,7 +183,8 @@ function canLocate(point: Point) {
 </script>
 
 <template>
-  <main class="business-page points-layout" :class="{ 'tree-hidden': !treeVisible, inspecting: showing && !narrow }">
+  <CalculatedPoints v-if="calculated" :points="rows" :telemetry-error="telemetryError" />
+  <main v-else class="business-page points-layout" :class="{ 'tree-hidden': !treeVisible, inspecting: showing && !narrow }">
     <aside v-if="treeVisible" class="business-surface device-tree" id="point-device-tree" aria-label="测点设备树">
       <div class="tree-title">
         <Boxes :size="17" /><h2>设备目录</h2>
@@ -210,6 +214,7 @@ function canLocate(point: Point) {
         <div class="points-heading">
           <button v-if="!treeVisible" type="button" class="icon-button" title="展开设备目录" aria-label="展开设备目录" aria-expanded="false" aria-controls="point-device-tree" @click="treeVisible = true"><PanelLeftOpen :size="17" /></button>
           <h1 id="points-title">实时测点</h1>
+          <button v-if="pushed" type="button" class="calculated-link" @click="updateRouteQuery({tab:'calculated'}, {replace:false})"><Sigma :size="15" />虚拟测点</button>
         </div>
         <div class="points-control">
           <select class="measure-filter" v-model="category" aria-label="测量类型">
@@ -316,6 +321,8 @@ function canLocate(point: Point) {
 .points-header, .points-heading, .points-control, .points-context { display: flex; align-items: center; gap: 8px; }
 .points-header { justify-content: space-between; flex-wrap: wrap; padding: var(--business-header-space); }
 .points-heading, .points-heading h1 { align-self: start; }
+.calculated-link { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; white-space: nowrap; font-size: 13px; border: 0; color: var(--business-blue); background: transparent; }
+.calculated-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .points-control { flex-wrap: wrap; }
 .search-field, .quality-filter select { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 8px; border: 1px solid var(--theme-border); border-radius: var(--business-control-radius); color: var(--business-ink); background: var(--theme-row); }
 .search-field input { width: clamp(145px, 18vw, 215px); padding: 3px 0; border: 0; background: none; color: inherit; }

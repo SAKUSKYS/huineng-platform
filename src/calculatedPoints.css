@@ -1,0 +1,90 @@
+.calculated { display:flex; flex-direction:column; gap:var(--business-section-gap); min-height:0; min-width:0; overflow:auto; color:var(--business-ink); container:calculated / inline-size; font-size:14px; }
+.calculated h2,.calculated h3,.calculated p { margin:0; }
+.calculated h2 { font-size:17px; overflow-wrap:anywhere; }
+.calculated h3 { font-size:14px; }
+.calculated small,.muted,.limits,.context,.inspector footer,.input-row time { color:var(--business-muted); font-size:12px; font-weight:400; }
+.good { color:var(--business-good); }
+.warn { color:var(--theme-warning); overflow-wrap:anywhere; }
+.top,.actions,.btn,.filter,.entry,.title,.reading,.context,.examples,.formula-bar,.limits,.form-actions { display:flex; align-items:center; gap:8px; }
+.top,.title,.context,.reading,.actions,.form-actions,.examples { flex-wrap:wrap; }
+.top,.title { gap:10px; }
+.top,.title,.form-actions,.formula-bar { flex:none; }
+.actions { margin-left:auto; }
+.btn { flex:none; justify-content:center; gap:5px; min-height:34px; padding:4px 10px; font-size:13px; white-space:nowrap; color:var(--business-ink); background:var(--theme-row); border:1px solid var(--theme-border); border-radius:var(--business-control-radius); }
+.btn:enabled:hover { border-color:var(--business-blue); color:var(--business-blue); }
+.btn.primary { background:var(--theme-accent); color:var(--theme-on-accent); border-color:var(--theme-accent); font-weight:600; }
+.btn.primary:enabled:hover { filter:brightness(1.09); color:var(--theme-on-accent); }
+.btn.danger { color:var(--business-error); border-color:currentColor; }
+.calculated button:disabled { opacity:.5; cursor:default; }
+.blank { display:flex; flex-direction:column; align-items:center; justify-content:center; flex:1; min-height:200px; gap:16px; padding:20px; color:var(--business-muted); }
+.blank h2 { font-size:16px; color:var(--business-ink); }
+.blank .examples { justify-content:center; }
+.workspace { display:grid; flex:1; min-height:min(330px,55dvh); grid-template-columns:clamp(260px,24%,360px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:var(--business-section-gap); }
+.directory { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+.directory header,.title,.editor,.result,.trend,.inputs h3,.inspector footer { padding:12px 16px; }
+.directory header,.title,.editor,.trend,.result { border-bottom:1px solid var(--business-line); }
+.directory header { padding:12px; }
+.directory h2 { font-size:15px; }
+.filter,.name input,textarea { padding:6px 9px; min-height:36px; border:1px solid var(--theme-border); border-radius:var(--business-control-radius); color:inherit; background:var(--theme-row); font:inherit; }
+.filter { margin-top:10px; color:var(--business-muted); }
+.filter input { min-width:0; flex:1; color:var(--business-ink); background:transparent; padding:0; border:0; font:inherit; }
+.filter:focus-within,.name input:focus,textarea:focus { border-color:var(--theme-focus); }
+.entries { overflow:auto; flex:1; }
+.entries p { padding:12px; }
+.entry { width:100%; text-align:left; padding:10px 12px; border:0; border-bottom:1px solid var(--business-rule); background:transparent; color:inherit; }
+.entry>span { min-width:0; flex:1; }
+.entry strong,.entry small { display:block; overflow-wrap:anywhere; }
+.entry b { margin-right:8px; }
+.entry svg { color:var(--business-muted); flex:none; }
+.entry:hover { background:var(--business-hover); }
+.entry[aria-pressed=true] { background:var(--theme-accent-soft); box-shadow:inset 3px 0 var(--business-blue); }
+.entry[aria-pressed=true] strong,.entry:hover svg,.input-row a { color:var(--business-blue); }
+.entry small,.input-row small { margin-top:4px; display:block; }
+.inspector { overflow:auto; min-height:0; }
+.title h2 { flex:auto; }
+.reading { font-weight:600; gap:6px; }
+.reading strong { font-size:28px; line-height:1.2; color:var(--business-blue); overflow-wrap:anywhere; }
+.reading strong.warn { color:var(--theme-warning); font-size:20px; }
+.context { gap:5px 20px; margin-top:10px; }
+.expression { overflow-wrap:anywhere; color:var(--business-muted); margin-top:8px; }
+.expression code { white-space:pre-wrap; font-size:14px; }
+.trend { padding-bottom:6px; }
+.trend h3 { margin-bottom:8px; }
+.plot.comparison-plot { height:clamp(165px,25dvh,310px); }
+.input-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(6em,30%) auto; align-items:center; text-align:right; border-top:1px solid var(--business-rule); padding:8px 16px; gap:12px; overflow-wrap:anywhere; }
+.input-row>div { text-align:left; }
+.input-row a:hover { text-decoration:underline; }
+.inspector footer { border-top:1px solid var(--business-line); text-align:right; overflow-wrap:anywhere; }
+.editor { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+.name { display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:center; }
+.name input { width:100%; }
+.formula-bar { gap:5px; }
+.formula-bar label { margin-right:5px; }
+.op { font:600 16px monospace; min-width:32px; padding:4px; }
+textarea { width:100%; resize:vertical; min-height:78px; font:15px/1.55 monospace; }
+.examples .btn { min-height:30px; color:var(--business-blue); }
+.limits { justify-content:space-between; }
+.form-actions { justify-content:flex-end; }
+.narrow { display:none; }
+@container calculated (max-width: 730px) {
+  .workspace { grid-template-columns:minmax(0,1fr); }
+  .workspace:not(.list-open) .directory,.workspace.list-open .inspector { display:none; }
+  .narrow { display:flex; }
+  .count { display:none; }
+  .top,.actions,.examples { gap:6px; }
+  .btn { min-height:36px; padding:5px 8px; }
+  .name input,.filter input,textarea { font-size:16px; }
+  .title,.editor,.result,.trend,.inputs h3,.inspector footer,.input-row { padding:10px; }
+  .input-row { gap:6px; font-size:13px; }
+}
+@container calculated (max-width: 480px) {
+  .top .actions { width:100%; justify-content:flex-end; }
+  .input-row { grid-template-columns:minmax(0,1fr) minmax(6em,40%); row-gap:2px; }
+  .input-row>div { grid-row:span 2; }
+  .input-row time { grid-column:2; }
+  .expression code { font-size:13px; }
+  .editor { gap:8px; }
+  .op { min-height:34px; min-width:29px; padding:2px; }
+  .formula-bar { gap:4px; }
+  .top .actions .good { margin-right:auto; font-size:12px; }
+}
