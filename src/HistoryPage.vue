@@ -10,6 +10,7 @@ import { primaryPower, primaryDeviceName } from './stationDefaults'
 import { canCompare, isAnalog } from './pointDisplay'
 import { updateRouteQuery } from './navigation'
 import TrendReview from './TrendReview.vue'
+import HistoryStatistics from './HistoryStatistics.vue'
 import { trendRanges as ranges, trendTime, trendUrl } from './trendReview'
 import { useMonitoringFeed, useMonitorQuery, type HistoryFeed } from './useMonitoringFeed'
 
@@ -34,7 +35,8 @@ const hours = computed(() => ranges.find(range => range.hours === Number(query.v
 const selectedPoint = computed(() => props.points.find(point => point.id === pointId.value))
 const pointName = computed(() => selectedPoint.value?.name ?? (pointId.value === primaryPower ? '有功功率' : pointId.value))
 const deviceName = computed(() => selectedPoint.value?.device ?? (pointId.value === primaryPower ? primaryDeviceName : '测点'))
-const url = computed(() => trendUrl(pointId.value, hours.value, Number(query.value.get('end')), query.value.get('resolution') === '5m'))
+const statistics = computed(() => query.value.get('view') === 'statistics')
+const url = computed(() => statistics.value ? '' : trendUrl(pointId.value, hours.value, Number(query.value.get('end')), query.value.get('resolution') === '5m'))
 const { data, pending, error, updatedAt, refresh } = useMonitoringFeed<HistoryFeed>(url)
 const loadingMessage = computed(() => pending.value && !data.value ? '正在读取历史数据' : undefined)
 const directoryMessage = computed(() => {
@@ -81,7 +83,11 @@ watch([pointId, deviceName], () => {
   <main class="business-page trend-view" aria-labelledby="trend-title">
     <header class="trend-heading">
       <h1 id="trend-title">历史趋势</h1>
-      <div class="trend-actions">
+      <div class="business-segments" role="group" aria-label="趋势视图">
+        <button type="button" :aria-pressed="!statistics" @click="updateRouteQuery({ view: null })">采样曲线</button>
+        <button type="button" :aria-pressed="statistics" @click="updateRouteQuery({ view: 'statistics' })">历史统计</button>
+      </div>
+      <div v-if="!statistics" class="trend-actions">
         <span class="trend-sync" :class="{ failed: error }" aria-live="polite"><i />
           {{ error ? (data ? '刷新失败 · 保留上次记录' : '同步失败') : updatedAt ? `更新于 ${trendTime(updatedAt).slice(6)}` : '等待同步' }}
         </span>
@@ -113,7 +119,8 @@ watch([pointId, deviceName], () => {
         </div>
       </aside>
 
-      <TrendReview :series="series" :hours="hours" :unit="unit" :empty="emptyMessage" :loading-message="loadingMessage"
+      <HistoryStatistics v-if="statistics" :point="pointId" :name="deviceName + ' · ' + pointName" />
+      <TrendReview v-else :series="series" :hours="hours" :unit="unit" :empty="emptyMessage" :loading-message="loadingMessage"
         :error="error && !data" :focus-time="focusTime" :link-compare="selectedPoint && canCompare(selectedPoint, points)">
         <div class="chart-title-group">
           <h2 id="trend-chart-title">{{ deviceName }} · {{ pointName }}</h2><code>{{ pointId }}</code>
@@ -126,7 +133,8 @@ watch([pointId, deviceName], () => {
 <style scoped>
 .trend-view { min-width: 0; min-height: 0; overflow: auto; color: var(--business-ink); background: var(--business-bg); }
 .trend-heading, .trend-actions { display: flex; align-items: center; gap: 10px; }
-.trend-heading { justify-content: space-between; flex-wrap: wrap; margin-bottom: var(--business-section-gap); }
+.trend-heading { flex-wrap: wrap; margin-bottom: var(--business-section-gap); }
+.trend-actions { margin-left: auto; flex-wrap: wrap; }
 .trend-sync { color: var(--business-muted); font-size: 13px; }
 .trend-sync.failed { color: var(--business-error); }
 .trend-button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--theme-border); border-radius: var(--business-control-radius); color: var(--business-blue); background: var(--theme-surface); }
