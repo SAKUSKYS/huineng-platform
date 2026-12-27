@@ -232,46 +232,67 @@ def full_simulated_meter(edge, ids, port):
         raise failed[0]
 
 
-def dashboard(port, login):
+def dashboard(port, login, shared):
     # Keep the temporary sign-in out of both the command line and the filesystem.
     program = r"""
 const { chromium } = require('playwright-core')
-const { origin, login } = JSON.parse(require('fs').readFileSync(0, 'utf8'))
+const { origin, login, shared } = JSON.parse(require('fs').readFileSync(0, 'utf8'))
 ;(async () => {
   const browser = await chromium.launch(process.env.EDGE_PATH ?
     { executablePath: process.env.EDGE_PATH } : { channel: 'msedge' })
   try {
-    const page = await browser.newPage({ serviceWorkers: 'block' })
-    page.setDefaultTimeout(7500)
-    await page.route('**/*', route => new URL(route.request().url()).origin === origin ?
-      route.continue() : route.abort())
+    async function signIn() {
+      const page = await browser.newPage({ serviceWorkers: 'block' })
+      page.setDefaultTimeout(7500)
+      await page.route('**/*', route => new URL(route.request().url()).origin === origin ?
+        route.continue() : route.abort())
+      await page.goto(origin + '/#/my-dashboard')
+      await page.getByLabel('账号', { exact: true }).fill(login.username)
+      await page.getByLabel('密码', { exact: true }).fill(login.password)
+      const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/session/login')
+      await page.getByRole('button', {name:'登录',exact:true}).click()
+      if (!(await response).ok()) throw Error('登录失败')
+      await page.getByRole('heading', { name: '我的看板', exact: true }).waitFor()
+      return page
+    }
+    const page = await signIn()
     const button = name => page.getByRole('button', { name, exact: true })
-    await page.goto(origin + '/#/my-dashboard')
-    await page.getByLabel('账号', { exact: true }).fill(login.username)
-    await page.getByLabel('密码', { exact: true }).fill(login.password)
-    const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/session/login')
-    await button('登录').click()
-    if (!(await response).ok()) throw Error('登录失败')
-    await page.getByRole('heading', { name: '我的看板', exact: true }).waitFor()
     await button('新建看板').click()
     await page.getByLabel('看板名称').fill('澄江值班看板')
     await button('创建看板').click()
     await button('澄江值班看板').waitFor()
+    if (shared) {
+      const saved = page.waitForResponse(r => new URL(r.url()).pathname === '/api/analysis/dashboards' && r.request().method() === 'POST')
+      await button('保存布局').click()
+      const reply = await saved
+      if (!reply.ok() || (await reply.json()).revision !== 1) throw Error('未收到首版布局')
+      await button('编辑看板').waitFor()
+    }
     await page.reload()
     await button('澄江值班看板').waitFor()
+    if (shared) {
+      const another = await signIn()
+      await another.getByRole('button', {name:'澄江值班看板',exact:true}).waitFor()
+    }
   } finally {
     await browser.close()
   }
 })().catch(error => { console.error(error.name); process.exitCode = 1 })
 """
     result = subprocess.run(["node", "-e", program], cwd=ROOT, capture_output=True,
-                            input=json.dumps(dict(origin=f"http://127.0.0.1:{port}", login=login)),
+                            input=json.dumps(dict(origin=f"http://127.0.0.1:{port}", login=login, shared=shared)),
                             encoding="utf-8", timeout=50)
     check(not result.returncode, "浏览器登录或看板创建、刷新复核失败")
-    print("值班员已在独立浏览器新建看板，刷新后仍可见。", flush=True)
+    print("值班员看板已保存并通过独立会话重读。" if shared else "旧版本机看板刷新后可见。", flush=True)
 
 
-def verify_recovery(root, port, backup, viewer, login, owner, first_at, *, statistics):
+def verify_dashboard(client):
+    result = client.call("/api/analysis/dashboards")
+    check(result["revision"] == 1 and any(b["name"] == "澄江值班看板" for b in result["value"]["boards"]),
+          "值班员看板或版本丢失")
+
+
+def verify_recovery(root, port, backup, viewer, login, owner, first_at, *, statistics, shared=False):
     """This root is a second, unopened copy of the synthetic install, never a live customer."""
     command(root, "scripts/backup_project.py", "verify", ID, str(backup))
     command(root, "scripts/backup_project.py", "restore", ID, str(backup))
@@ -283,6 +304,8 @@ def verify_recovery(root, port, backup, viewer, login, owner, first_at, *, stati
         session = duty.call("/api/session/login", login)
         check(session["user"]["permissions"] == ["monitor.view"], "恢复后值班员权限发生变化")
         duty.call("/api/telemetry")
+        if shared:
+            verify_dashboard(duty)
         duty.call("/api/accounts", expected=403)
         duty.call("/api/history?point=in1.p&hours=1", expected=403)
         admin = Client(port)
@@ -320,12 +343,13 @@ def run(args):
             prepare(root, port, gateway, release_version(args.base))
         with running(root):
             verify_site(port, "1.0.0")
+            shared = args.browser and tuple(map(int, args.base.split("."))) >= (2, 14, 26)
             viewer, login, owner = accounts(port, args.require_setup_lock)
             edge, ids, first_at = sample(root, gateway, viewer)
             check(Client(port).call("/api/service-health")["status"] == "degraded", "缺测未标记降级")
             with full_simulated_meter(edge, ids, port):
                 if args.browser:
-                    dashboard(port, login)
+                    dashboard(port, login, shared)
                 viewer.call("/api/telemetry")
                 for version in ("1.0.1", "1.0.0"):
                     command(root, "scripts/upgrade_project.py", ID, version)
@@ -333,6 +357,8 @@ def run(args):
                     again = Client(port)
                     again.call("/api/session/login", login)
                     again.call("/api/telemetry")
+                    if shared:
+                        verify_dashboard(again)
                     print("切换及值班账号复核通过", version, flush=True)
             backups = list((root / "data").rglob(".upgrade-*/business.sqlite3"))
             check(len(backups) == 2, "缺少升级备份")
@@ -351,7 +377,7 @@ def run(args):
             package.extractall(target)
             recovery = root.parent / "recovery"
             package.extractall(recovery)
-        verify_recovery(recovery, port, current, viewer, login, owner, first_at,
+        verify_recovery(recovery, port, current, viewer, login, owner, first_at, shared=shared,
                         statistics=(root / "releases/power-room" / args.base / "runtime/history_statistics.py").is_file())
         with running(target):
             verify_site(port, "1.0.0")
