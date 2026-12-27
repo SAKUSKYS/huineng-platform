@@ -1,0 +1,12 @@
+{
+  "projectId": "power-room",
+  "release": "2.14.26",
+  "digest": "02b3a9a1ab234dcf74d2ef3ea0c15eaf1d87f1bb2eb30dac376a276cc00a01eb",
+  "schemaVersion": "1",
+  "managementApi": "v1",
+  "frontendVersion": "0.21.24",
+  "backendVersion": "0.21.20",
+  "sourceProject": "enterprise-demo",
+  "sourceRelease": "0.21.26",
+  "sourceDigest": "e9dca3c0a8c4b1ae2ae554b4ad5e7592bb359d487220b92c767ee0635ad885b0"
+}

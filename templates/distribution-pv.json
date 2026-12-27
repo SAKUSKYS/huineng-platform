@@ -2,7 +2,7 @@
   "id": "distribution-pv",
   "name": "配电与光伏",
   "sourceProject": "enterprise-demo",
-  "sourceRelease": "0.21.25",
+  "sourceRelease": "0.21.26",
   "home": "overview",
   "modules": [
     "twin",
