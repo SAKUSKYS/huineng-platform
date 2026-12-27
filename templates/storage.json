@@ -2,7 +2,7 @@
   "id": "storage",
   "name": "储能电站运营平台",
   "sourceProject": "storage-station",
-  "sourceRelease": "1.13.14",
+  "sourceRelease": "1.13.15",
   "home": "storage",
   "modules": [
     "storage",
