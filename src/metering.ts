@@ -5,6 +5,9 @@ export const meterMedia = {
   electricity: { label: '电', unit: 'kWh', sku: 'E', rate: 0.785, seedUsage: 32500 },
   water: { label: '水', unit: 'm³', sku: 'W', rate: 4.35, seedUsage: 680 },
   gas: { label: '气', unit: 'm³', sku: 'G', rate: 3.7, seedUsage: 490 },
+  steam: { label: '蒸汽', unit: 't', sku: 'S', rate: 210, seedUsage: 115 },
+  cooling: { label: '冷量', unit: 'kWh', sku: 'C', rate: 0.28, seedUsage: 25300 },
+  compressedAir: { label: '压缩空气', unit: 'Nm³', sku: 'A', rate: 0.16, seedUsage: 18300 },
 } as const
 export type Medium = keyof typeof meterMedia
 export type Meter = { id: string; code: string; name: string; medium: Medium; role: 'supply' | 'branch'; multiplier: number; serial: string; dailyLimit: number }
@@ -54,8 +57,14 @@ export const recentClosedMonth = (now: number) => moveMonth(siteDate(now).slice(
 
 export function metersFor(medium: Medium) {
   const configuration = meterMedia[medium]
-  const names = medium === 'electricity' ? ['配电总表', '生产用电', '公共用电'] : medium === 'water' ?
-    ['进水总表', '生产用水', '生活用水'] : ['燃气总表', '工艺用气', '食堂用气']
+  const names = {
+    electricity: ['配电总表', '生产用电', '公共用电'],
+    water: ['进水总表', '生产用水', '生活用水'],
+    gas: ['燃气总表', '工艺用气', '食堂用气'],
+    steam: ['蒸汽总表', '烘干用汽', '热处理用汽'],
+    cooling: ['供冷总表', '生产供冷', '办公供冷'],
+    compressedAir: ['压缩空气总表', '装配供气', '包装供气'],
+  }[medium]
   return names.map((name, index): Meter => {
     const code = `${configuration.sku}-${index + 1}`
     return { id: code, code, name, role: index ? 'branch' : 'supply', medium, serial: `${configuration.sku}0${index + 1}-2401`,

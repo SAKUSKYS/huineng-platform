@@ -72,6 +72,11 @@ try {
       await root.getByLabel('W-2 分户名称').fill('厂区一')
       await button('气').click()
       await root.getByLabel('G-2 分户名称').fill('厂区一')
+      for (const [name, prefix, unit] of [['蒸汽','S','t'],['冷量','C','kWh'],['压缩空气','A','Nm³']]) {
+        await button(name).click()
+        await root.getByLabel(prefix+'-2 分户名称').fill('厂区一')
+        assert.equal(await root.locator('dt').first().innerText(), '总表 / '+unit)
+      }
       await button('电').click()
       assert.equal(await root.getByLabel('E-2 分户名称').inputValue(),'厂区一')
     }
@@ -80,7 +85,7 @@ try {
     const csv=await readFile(await (await captured).path(),'utf8')
     assert.match(csv,/2026-10.*厂区一.*总计/s)
     if (account) assert.match(csv,/总计（元）","150"/)
-    else assert.match(csv,/电费（元）.*水费（元）.*气费（元）/s)
+    else assert.match(csv,/电费（元）.*水费（元）.*气费（元）.*蒸汽费（元）.*冷量费（元）.*压缩空气费（元）/s)
     for (const width of [1440,800,390,320]) {
       await page.setViewportSize({width,height:970})
       await page.waitForTimeout(80)

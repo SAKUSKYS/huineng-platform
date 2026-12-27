@@ -21,7 +21,7 @@ async function request(suffix: string, signal: AbortSignal, input?: object) {
 function validMeter(meter: Meter) {
   return meter && typeof meter.name === 'string' && !!meter.name && typeof meter.serial === 'string' &&
     typeof meter.id === 'string' && meter.id === meter.code && Object.hasOwn(meterMedia, meter.medium) &&
-    /^[EWG]-[1-9]\d*$/.test(meter.id) && meter.id[0] === meterMedia[meter.medium].sku &&
+    /^[A-Z]-[1-9]\d*$/.test(meter.id) && meter.id[0] === meterMedia[meter.medium].sku &&
     meter.role === (meter.id.endsWith('-1') ? 'supply' : 'branch') &&
     Number.isSafeInteger(meter.multiplier) && meter.multiplier > 0 && meter.multiplier <= 10_000_000 &&
     Number.isSafeInteger(meter.dailyLimit) && meter.dailyLimit > 0

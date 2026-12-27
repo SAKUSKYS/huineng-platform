@@ -98,7 +98,8 @@ class MeteringTests(unittest.TestCase):
         release = json.loads((root / "projects/power-room/project.json").read_text("utf-8"))
         self.site.stop_server()
         self.site.start_server(release=dict(release, mode="customer"))
-        self.post(REGISTER, meter(medium="water"), 400)
+        for medium in ("water", "gas", "steam", "cooling", "compressedAir"):
+            self.post(REGISTER, meter(medium=medium), 400)
         self.post(REGISTER, meter())
         paths = {item["path"] for item in self.site.server.api_catalog()["items"]}
         self.assertTrue(paths.issuperset(ROUTES))
@@ -107,6 +108,25 @@ class MeteringTests(unittest.TestCase):
         self.assertEqual(self.site.signed(self.admin, "GET", BOOK)[0], 404)
         self.post(READING, reading("2024-01-03", 0), 404)
         self.assertFalse(any(item["path"] in ROUTES for item in self.site.server.api_catalog()["items"]))
+
+    def test_steam_cooling_and_compressed_air_are_independent_and_durable(self):
+        for medium, prefix in (("steam", "S"), ("cooling", "C"), ("compressedAir", "A")):
+            with self.subTest(medium=medium):
+                self.post(REGISTER, meter(serial=prefix + "0001", medium=medium))
+                self.post(REGISTER, meter(serial=prefix + "0002", medium=medium))
+                for i in (1, 2):
+                    key = f"{prefix}-{i}"
+                    self.post(READING, reading("2024-02-01", 1000, meterId=key))
+                    self.post(READING, reading("2024-03-01", 3500 - 500*i, meterId=key))
+                self.post(BILL, bill(meterId=prefix + "-2"), 400)
+                self.post(BILL, bill(meterId=prefix + "-1"))
+        book = self.read()
+        self.assertEqual([r["id"] for r in book["meters"]], ["S-1", "S-2", "C-1", "C-2", "A-1", "A-2"])
+        self.assertEqual([r["medium"] for r in book["bills"]], ["steam", "cooling", "compressedAir"])
+        self.assertTrue(all(r["usage"] == "20000000" and r["amount"] == "1500" for r in book["bills"]))
+        self.site.stop_server()
+        self.site.start_server()
+        self.assertEqual(book, self.read())
 
     def test_archive_recomputes_from_boundary_readings_and_persists(self):
         self.post(REGISTER, meter())

@@ -18,7 +18,8 @@ REGISTER = BOOK + "/meters"
 READING = BOOK + "/readings"
 BILL = BOOK + "/bills"
 ROUTES = {BOOK: ("GET",), REGISTER: ("POST",), READING: ("POST",), BILL: ("POST",)}
-MEDIA = {"electricity": "E", "water": "W", "gas": "G"}
+MEDIA = {"electricity": "E", "water": "W", "gas": "G",
+         "steam": "S", "cooling": "C", "compressedAir": "A"}
 ZONE = timezone(timedelta(hours=8))
 DAY = 86_400_000
 MAX_BOTTOM = 9_999_999_999_999
