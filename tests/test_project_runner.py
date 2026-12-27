@@ -165,17 +165,24 @@ class ProjectRunnerTests(unittest.TestCase):
             db.execute("CREATE TABLE upgrade_marker(value TEXT)")
             db.execute("INSERT INTO upgrade_marker VALUES ('east')")
 
-        def upgrade(version, success):
+        def upgrade(version, success, *options):
             result = subprocess.run([sys.executable, "-B", "-X", "utf8", str(script), "park-east",
-                                     version, "--config", str(self.config)], cwd=self.root, capture_output=True,
+                                     version, "--config", str(self.config), *options], cwd=self.root, capture_output=True,
                                     encoding="utf-8", timeout=60)
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode == 0, success, output)
             return output
 
         package = build_release("park-east", "1.1.0", self.root)
-        self.assertIn(package.manifest["digest"], upgrade("1.1.0", True))
+        switched = upgrade("1.1.0", True)
+        self.assertIn(package.manifest["digest"], switched)
+        self.assertIn("gateway 新实时帧已签收，待补传 0 帧", switched)
         current = records(self.config)
+        selected = (folder / "active.json").read_bytes()
+        self.assertIn("运行复核通过", upgrade("1.1.0", True, "--verify-only"))
+        self.assertIn("未切换", upgrade("1.0.0", False, "--verify-only"))
+        self.assertEqual(records(self.config), current)
+        self.assertEqual((folder / "active.json").read_bytes(), selected)
         self.assertNotEqual(current["east"]["run"], initial["east"]["run"])
         pointer = (folder / "active.json").read_bytes()
         backups = list(database.parent.glob(".upgrade-*/business.sqlite3"))
@@ -232,6 +239,42 @@ HuinengServer.management_manifest = mismatched
         self.assertEqual(records(self.config), restored)
         self.assertEqual((folder / "active.json").read_bytes(), pointer)
         self.assertEqual(len(list(database.parent.glob(".upgrade-*/business.sqlite3"))), 3)
+
+    def test_delivery_timeout_keeps_the_new_healthy_release_for_read_only_recheck(self):
+        self.prepare()
+        scripts = self.root / "scripts"
+        scripts.mkdir()
+        for name in ("upgrade_project.py", "backup_project.py"):
+            shutil.copyfile(ROOT / "scripts" / name, scripts / name)
+        self.publish("east", "1.0.0")
+        self.publish("west", "1.0.0")
+        self.launch("start")
+        initial = records(self.config)
+        build_release("park-east", "1.1.0", self.root)
+        # Inject only the final acceptance failure into the temporary launcher.
+        program = """
+import sys
+from unittest.mock import patch
+from scripts import upgrade_project as upgrade
+with patch.object(upgrade, "confirm_delivery", side_effect=ValueError("gateway 待补传 5 帧")):
+    upgrade.upgrade("park-east", "1.1.0", sys.argv[1])
+"""
+        trial = subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", program, str(self.config)],
+                               cwd=self.root, capture_output=True, encoding="utf8", timeout=50)
+        self.assertNotEqual(trial.returncode, 0)
+        self.assertIn("已切换，采集验收未通过", trial.stderr)
+        self.assertIn("--verify-only", trial.stderr)
+        self.assertEqual(json.loads(self.get("east"))["release"], "1.1.0")
+        active = records(self.config)
+        for name in initial.keys() - {"east"}:
+            self.assertEqual(initial[name], active[name])
+        verify = subprocess.run([sys.executable, "-B", "-X", "utf8", str(scripts / "upgrade_project.py"),
+                                 "park-east", "1.1.0", "--verify-only", "--config", str(self.config)],
+                                cwd=self.root, capture_output=True, encoding="utf8", timeout=40)
+        self.assertEqual(verify.returncode, 0, verify.stderr)
+        self.assertIn("运行复核通过", verify.stdout)
+        self.assertEqual(active, records(self.config))
+        self.assertEqual(len(list((self.root / "data/instances/east").glob(".upgrade-*/snapshot.json"))), 1)
 
     def test_foreground_uses_the_release(self):
         self.prepare()

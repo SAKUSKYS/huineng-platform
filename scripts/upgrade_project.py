@@ -43,6 +43,85 @@ def confirm_running(plan, target, *, wait=0):
     return worker
 
 
+def confirm_gateways(plan, target, *, wait=15, before=None, fresh=True):
+    """Check every managed channel. Never generate keys or change link/queue state."""
+    members = plan.gateway_groups.get(target.id, ())
+    if not members:
+        return {}
+    workers = manager.records(plan.config)
+    bindings = plan.channel_bindings(target)
+    clients = {}
+    for member in members:
+        name = member.id
+        worker = workers.get(name)
+        if (not worker or worker["port"] != member.port
+                or worker.get("signature") != plan.instance_signature(member)):
+            raise ValueError(f"{name} 本机网关身份或配置不一致")
+        if before is not None and (name not in before or before[name]["run"] != worker["run"]):
+            raise ValueError(f"{name} 网关在切换期间已重启，请复核本站采集")
+        if name in plan.field_queues:
+            from gateway.client import GatewayClient, GatewayUnavailable
+            try:
+                options = plan.gateway_options(target, member, bindings.get(name), existing_only=True)
+                clients[name] = GatewayClient(target.id, options)
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"{name} 无法读取本站已配对的网关通道") from exc
+
+    # The project may answer a health request before a gateway has delivered to
+    # the new process. Require a *new* acknowledged live frame after startup.
+    deadline = time.monotonic() + wait
+    started = time.time_ns() // 1_000_000
+    while True:
+        issues, result = [], {}
+        for member in members:
+            name = member.id
+            run = workers[name]["run"]
+            if manager.probe(member.port, run, member) != "healthy":
+                issues.append(f"{name} 尚未恢复健康")
+                continue
+            if name not in clients:
+                # External ingest has no local queue to attest.
+                result[name] = dict(run=run)
+                continue
+            try:
+                status = clients[name].edge_link("status")
+            except GatewayUnavailable:
+                issues.append(f"{name} 未取得队列回执")
+                continue
+            if before is not None:
+                if status["expired"] != before[name]["expired"]:
+                    raise ValueError(f"{name} 过期帧计数已变化，请核对补传记录")
+                if status["replayed"] < before[name]["replayed"]:
+                    raise ValueError(f"{name} 补传计数已回退，请核对队列状态")
+            last = status.get("lastDeliveredAt")
+            if status["paused"] or not status["healthy"]:
+                issues.append(f"{name} 上报已暂停或历史补传异常")
+            elif status["pending"] or status["bytes"]:
+                issues.append(f"{name} 待补传 {status['pending']} 帧，队列 {status['bytes']} 字节")
+            elif fresh and (type(last) is not int or not started < last <= time.time_ns() // 1_000_000):
+                issues.append(f"{name} 等待新的实时回执")
+            else:
+                result[name] = dict(run=run, expired=status["expired"], replayed=status["replayed"])
+        if not issues:
+            return result
+        if time.monotonic() >= deadline:
+            raise ValueError("，".join(issues))
+        time.sleep(.35)
+
+
+def confirm_delivery(plan, target, *, before=None):
+    reports = confirm_gateways(plan, target, before=before)
+    confirm_running(plan, target)
+    for name, current in reports.items():
+        if "replayed" in current:
+            delta = f"，切换期间补传 {current['replayed'] - before[name]['replayed']} 帧" if before else ""
+            print(f"{name} 新实时帧已签收，待补传 0 帧{delta}")
+        else:
+            print(f"{name} 接收服务正常，外部现场队列需单独核验")
+    if not reports:
+        print("本站无本机托管网关，未核验现场采集链路。")
+
+
 def restore(plan, trial, target, pointer, original):
     old = plan.release_for(target)
     new = trial.release_for(target).manifest
@@ -67,7 +146,7 @@ def restore(plan, trial, target, pointer, original):
     confirm_running(plan, target, wait=12)
 
 
-def upgrade(project_id, version, config):
+def upgrade(project_id, version, config, *, verify_only=False):
     config = Path(config).resolve()
     project, _ = folders(manager.ROOT, project_id)
     pointer = inside(project, "active.json")
@@ -80,6 +159,13 @@ def upgrade(project_id, version, config):
             raise ValueError("部署清单未绑定该项目")
         original = pointer.read_bytes()
         old = plan.release_for(target).manifest
+        if verify_only:
+            if old["release"] != version:
+                raise ValueError("当前运行版本与核验版本不一致，未切换")
+            confirm_running(plan, target, wait=3)
+            confirm_delivery(plan, target)
+            print(f"{target.id} 运行复核通过  {project_id}@{version}  {old['digest']}")
+            return
         if old["release"] == version:
             raise ValueError("目标版本已选定，无需切换")
         package = preflight_release(project_id, version, manager.ROOT)
@@ -93,11 +179,13 @@ def upgrade(project_id, version, config):
         running = confirm_running(plan, target, wait=3)
         peers = {item["port"]: item for item in manager.records(config).values()}
         trial.paired_targets(target, peers, restart=False)
+        before = confirm_gateways(plan, target, wait=4, fresh=False)
         backup = backup_database(plan, target, upgrade=new)
         print(f"业务库已备份到 {backup}", flush=True)
         if (manager.Deployment(config).signature != plan.signature or pointer.read_bytes() != original
                 or confirm_running(plan, target)["run"] != running["run"]):
             raise ValueError("备份期间配置、指针或实例发生变化，未切换")
+        confirm_gateways(plan, target, wait=4, before=before, fresh=False)
         activate_release(project_id, version, manager.ROOT, config=config)
         try:
             manager.stop(config, target.id)
@@ -106,9 +194,16 @@ def upgrade(project_id, version, config):
         except (Exception, KeyboardInterrupt) as failure:
             try:
                 restore(plan, trial, target, pointer, original)
+                confirm_delivery(plan, target, before=before)
             except Exception as recovery:
                 raise ValueError(f"切换失败（{failure}），自动回退未确认（{recovery}）。请人工核对，业务库未覆盖。") from recovery
             raise ValueError(f"切换失败（{failure}），已恢复 {target.id} 原版本 {old['release']} 并确认健康。") from failure
+        # A slow backlog is not a reason to restart an already healthy project.
+        try:
+            confirm_delivery(trial, target, before=before)
+        except (ValueError, OSError, HTTPException) as exc:
+            raise ValueError(f"{project_id}@{version} 已切换，采集验收未通过（{exc}）。保留当前版本，"
+                             "请核对本站链路并加 --verify-only 复查。") from exc
         print(f"{target.id} 已确认健康  {project_id}@{version}  {new['digest']}")
         return backup
 
@@ -117,9 +212,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="备份并切换一个已运行的本机客户项目，保留网关和其他实例。")
     parser.add_argument("project")
     parser.add_argument("version")
+    parser.add_argument("--verify-only", action="store_true", help="只复核运行版本、本机网关回执和待补传队列，不切换版本")
     parser.add_argument("--config", type=Path, default=manager.DEFAULT_CONFIG)
     args = parser.parse_args()
     try:
-        upgrade(args.project, args.version, args.config)
+        upgrade(args.project, args.version, args.config, verify_only=args.verify_only)
     except (OSError, ValueError, sqlite3.Error, HTTPException) as exc:
         parser.error(str(exc))

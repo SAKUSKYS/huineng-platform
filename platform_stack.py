@@ -137,10 +137,10 @@ def project_path(value):
     return (ROOT / value).resolve()
 
 
-def channel_key(path):
+def channel_key(path, *, existing_only=False):
     """A channel is shared by two processes. Publish the whole key atomically."""
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if not path.exists():
+    if not existing_only and not path.exists():
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         pending = path.with_name(uuid4().hex + ".pending")
         with os.fdopen(os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
             file.write(token_urlsafe(32))
@@ -712,13 +712,13 @@ class Deployment:
             channel += "." + self.binding_digest(identity)
         return self.key_path(channel, customer)
 
-    def gateway_options(self, owner, gateway, bindings):
+    def gateway_options(self, owner, gateway, bindings, *, existing_only=False):
         options = dict(id=gateway.id, port=gateway.port, mode=gateway.mode, push=True, intervalMs=2000)
         channel = "gateway"
         if bindings:
             channel += "." + gateway.id
             options.update(devices=[b["deviceId"] for b in bindings], bindings=bindings)
-        options["secret"] = channel_key(self.key_path(channel, owner))
+        options["secret"] = channel_key(self.key_path(channel, owner), existing_only=existing_only)
         return options
 
     def service(self, target, *, dedicated=False):
