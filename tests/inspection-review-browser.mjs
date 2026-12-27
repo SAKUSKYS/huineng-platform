@@ -38,7 +38,10 @@ try {
         return route.fulfill({json:{devices:[device],orders:saved}})
       }
       if(path==='/api/inspections') return route.fulfill({json:{plans,devices:[device]}})
-      if(path==='/api/inspection-records') return route.fulfill({json:url.searchParams.has('id') ? records.find(r=>r.id===url.searchParams.get('id')) : {records,devices:[device]}})
+      if(path==='/api/inspection-records') {
+        const record=records.find(r=>r.id===url.searchParams.get('id'))
+        return route.fulfill({json:record ? {...record,signed:true,signature:[[5,6,30,50,260,90],[320,12,330,220]]} : {records,devices:[device]}})
+      }
       if(path==='/api/telemetry') return route.fulfill({json:{timestamp:now,points:[],scenario:'normal'}})
       return route.fulfill({json:{events:[]}})
     })
@@ -62,6 +65,10 @@ try {
     await main.locator('[data-inspection-record-id="R1"] a').first().click()
     const detail=page.getByRole('dialog')
     await detail.getByRole('link',{name:/正常/}).waitFor()
+    const ink=detail.getByRole('img',{name:'现场签名'})
+    await ink.waitFor()
+    assert.equal(await ink.locator('polyline').count(),2)
+    assert(await ink.evaluate(el=>el.getBoundingClientRect().right<=innerWidth))
     assert.equal(await detail.getByRole('button',{name:'创建工单'}).count(),viewer?0:1)
     await detail.getByRole('button',{name:'关闭详情'}).click()
     await button('清除筛选').click()

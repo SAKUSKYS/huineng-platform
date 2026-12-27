@@ -1,6 +1,7 @@
 """Device inspection plans and immutable execution records."""
 
 from contextlib import closing, contextmanager
+import json
 import sqlite3
 
 from operations import INSPECTION_RECORD_PREFIX, OPERATOR, OperationsError, numeric_id, text_value, work_code
@@ -9,6 +10,23 @@ from operations import INSPECTION_RECORD_PREFIX, OPERATOR, OperationsError, nume
 DAY_MS = 86_400_000
 PLAN_PREFIX = "IP-"
 MAX_SCHEDULE = 253_370_764_800_000
+
+
+def signature_json(strokes):
+    # Store coordinates only. Never accept markup, image URLs, or client identity.
+    if not isinstance(strokes, list) or not 1 <= len(strokes) <= 48:
+        raise OperationsError(400, "现场签名应为 1 至 48 笔。")
+    count = 0
+    for stroke in strokes:
+        if not isinstance(stroke, list) or len(stroke) < 4 or len(stroke) % 2:
+            raise OperationsError(400, "现场签名笔迹不完整。")
+        count += len(stroke) // 2
+        if count > 1024 or any(type(n) is not int or not 0 <= n < (768 if i % 2 == 0 else 256)
+                               for i, n in enumerate(stroke)):
+            raise OperationsError(400, "现场签名超出范围。")
+        if not any(n != stroke[i % 2] for i, n in enumerate(stroke)):
+            raise OperationsError(400, "现场签名笔迹为空。")
+    return json.dumps(strokes, separators=(",", ":"))
 
 
 class InspectionStore:
@@ -47,6 +65,12 @@ class InspectionStore:
                 CREATE INDEX IF NOT EXISTS ops_inspection_record_plan
                 ON ops_inspection_record(plan_id, id DESC)
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS ops_inspection_signature (
+                    record_id INTEGER PRIMARY KEY REFERENCES ops_inspection_record(id),
+                    strokes TEXT NOT NULL
+                )
+            """)
 
     @contextmanager
     def read(self):
@@ -71,13 +95,18 @@ class InspectionStore:
 
     @staticmethod
     def record_data(row):
-        return {
+        data = {
             "id": f"{INSPECTION_RECORD_PREFIX}{row['id']:06d}", "planId": f"{PLAN_PREFIX}{row['plan_id']:06d}",
             "planName": row["plan_name"], "device": row["device"], "checklist": row["checklist"],
             "dueAt": row["due_at"], "executedAt": row["executed_at"], "result": row["result"],
             "note": row["note"], "actor": row["actor"],
             "workOrderId": work_code(row["work_id"]) if row["work_id"] is not None else None,
         }
+        if row["signed_id"] is not None:
+            data["signed"] = True
+            if "strokes" in row.keys():
+                data["signature"] = json.loads(row["strokes"])
+        return data
 
     @staticmethod
     def get_plan(db, plan_id):
@@ -102,7 +131,8 @@ class InspectionStore:
             if plan_code:
                 return self.plan_data(self.get_plan(db, numeric_id(plan_code, PLAN_PREFIX, "计划")))
             rows = db.execute("SELECT * FROM ops_inspection_plan ORDER BY active DESC, next_due, id")
-            return {"plans": [self.plan_data(row) for row in rows], "devices": list(self.devices)}
+            return {"plans": [self.plan_data(row) for row in rows], "devices": list(self.devices),
+                    "supportsSignature": True}
 
     def save(self, body):
         device = text_value(body, "device", "设备", 100, required=True)
@@ -149,6 +179,7 @@ class InspectionStore:
         if result not in ("normal", "abnormal"):
             raise OperationsError(400, "请选择有效的巡检结果。")
         note = text_value(body, "note", "巡检说明", 1000, required=result == "abnormal")
+        signature = signature_json(body["signature"]) if "signature" in body else None
         with self.write() as db:
             plan = self.current_plan(db, body)
             if not plan["active"]:
@@ -162,6 +193,9 @@ class InspectionStore:
                 INSERT INTO ops_inspection_record(plan_id, device, plan_name, checklist, due_at, executed_at, result, note, actor)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (plan_id, plan["device"], plan["name"], plan["checklist"], due, now, result, note, actor)).lastrowid
+            if signature:
+                db.execute("INSERT INTO ops_inspection_signature(record_id, strokes) VALUES (?, ?)",
+                           (record_id, signature))
             db.execute("""
                 UPDATE ops_inspection_plan SET next_due = ?, last_run = ?, revision = revision + 1 WHERE id = ?
             """, (next_due, now, plan_id))
@@ -170,9 +204,10 @@ class InspectionStore:
     @classmethod
     def get_record(cls, db, record_id):
         row = db.execute("""
-            SELECT record.*, work.id AS work_id
+            SELECT record.*, work.id AS work_id, sign.record_id AS signed_id, sign.strokes
             FROM ops_inspection_record AS record
             LEFT JOIN ops_work_order AS work ON work.inspection_record_id = record.id
+            LEFT JOIN ops_inspection_signature AS sign ON sign.record_id = record.id
             WHERE record.id = ?
         """, (record_id,)).fetchone()
         if row is None:
@@ -184,8 +219,9 @@ class InspectionStore:
             if record_code:
                 return self.get_record(db, numeric_id(record_code, INSPECTION_RECORD_PREFIX, "巡检记录"))
             return {"records": [self.record_data(row) for row in db.execute("""
-                SELECT record.*, work.id AS work_id
+                SELECT record.*, work.id AS work_id, sign.record_id AS signed_id
                 FROM ops_inspection_record AS record
                 LEFT JOIN ops_work_order AS work ON work.inspection_record_id = record.id
+                LEFT JOIN ops_inspection_signature AS sign ON sign.record_id = record.id
                 ORDER BY executed_at DESC, record.id DESC
             """)], "devices": list(self.devices)}

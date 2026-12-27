@@ -97,9 +97,10 @@ READS = {
     "report-archive": "stationName source today minDate maxDate canManage items points schedule", "project-directory": "sites",
     "enterprise-operations": "timestamp sites", "live": "version doc", "example": "name items wires",
     "draft": "revision doc version publishedRevision", "workorders": "orders devices",
-    "inspections": "plans devices", "inspection-records": "records devices",
+    "inspections": "plans devices supportsSignature", "inspection-records": "records devices",
 }
 OPTIONAL_FIELDS = {
+    "inspection-records": "signed signature",
     "telemetry": "site delivery energy",
     "history": "transport recent stepMs backfillRanges gatewayId today yesterday",
     "edge-collection": "channels devices",
@@ -270,6 +271,13 @@ def describe(path, method, points, provider=False):
     if key == "project-runtime" and action and not provider:
         item["note"] = ("数据库明细包含最近 8 份本机备份的登记时间、版本、文件状态和完整校验时间。"
                         "运行巡检仅读取登记和文件属性，不执行整库校验。")
+    if key == "inspections" and action:
+        item["note"] = "列表中的 supportsSignature 表示本站支持巡检登记附现场签名。"
+    if key == "inspections/execute":
+        item["note"] = ("可选 signature 为 1 至 48 笔手写轨迹，每笔按 x、y 交替传整数，至少两个不同位置。"
+                        "x 取 0 至 767，y 取 0 至 255，合计最多 1024 个点。登记成功后随详情返回。")
+    if key == "inspection-records" and action:
+        item["note"] = "已签记录带 signed 标记。仅按 id 查询单条记录时返回 signature 笔迹。"
     if key == "alarm" and action:
         item["note"] = "站端告警的 stationRule 保留触发版本、回差、读数与结束依据。closedManually 为真表示人工结束。"
     if key == "feeder-review" and action:

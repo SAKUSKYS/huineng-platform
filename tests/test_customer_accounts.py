@@ -346,6 +346,37 @@ class CustomerAccountTests(unittest.TestCase):
         self.assertEqual(history["records"], [dict(record, workOrderId=order["id"]), initial["record"]])
         self.assertEqual(initial["record"]["actor"], "本机运维")
 
+    def test_inspection_signature_is_optional_bounded_and_detail_only(self):
+        admin = self.setup_admin()
+        path, execute, records = "/api/inspections", "/api/inspections/execute", "/api/inspection-records"
+        self.assertIs(self.signed(admin, "GET", path)[1]["supportsSignature"], True)
+        _, plan, _ = self.signed(admin, "POST", path, dict(device="照明回路", name="机柜巡检", checklist="检查通风",
+                                                          intervalDays=7, nextDue=now_ms()))
+        base = dict(id=plan["id"], revision=plan["revision"], result="normal")
+        for malformed in (None, "name", [], [1], [[1, 2]], [[1, 2, 3]], [[0, 0, 0, 0]], [[True, 0, 1, 2]],
+                          [[-1, 2, 3, 4]], [[768, 0, 1, 2]], [[1, 256, 2, 3]], [[1, 2, 3, 4]] * 49,
+                          [[0, 0, 1, 2] * 513]):
+            response = self.signed(admin, "POST", execute, dict(base, signature=malformed))
+            self.assertEqual(response[0], 400, malformed)
+        ink = [[1, 2, 20, 40, 120, 160], [200, 250, 767, 255]]
+        payload = dict(base, signature=ink, actor="other")
+        code, saved, _ = self.signed(admin, "POST", execute, payload)
+        self.assertEqual(code, 201)
+        row = saved["record"]
+        self.assertEqual(row["signature"], ink)
+        self.assertEqual(row["actor"], ADMIN["username"])
+        self.assertEqual(self.signed(admin, "POST", execute, payload)[0], 409)
+        listing = self.signed(admin, "GET", records)[1]["records"]
+        self.assertEqual(len(listing), 1)
+        self.assertTrue(listing[0]["signed"])
+        self.assertNotIn("signature", listing[0])
+        detail = records + "?id=" + row["id"]
+        self.assertEqual(self.signed(admin, "GET", detail)[1], row)
+        user = self.create_account(admin, username="outside", denials=["inspections.view", "inspections.manage"])
+        outside = self.change_password(self.log_in(user["username"], INITIAL_PASSWORD))
+        self.assertEqual(self.signed(outside, "GET", detail)[0], 403)
+        self.assertEqual(self.signed(outside, "POST", execute, payload)[0], 403)
+
     def test_field_handover_photos_and_event_scope(self):
         import base64
         admin = self.setup_admin()

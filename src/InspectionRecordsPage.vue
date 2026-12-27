@@ -28,6 +28,17 @@ const detailUrl = computed(() => recordId.value ? `/api/inspection-records?id=${
 const { data: record, error: detailError } = useMonitoringFeed<InspectionRecord>(detailUrl)
 const { busy, error: mutationError, submit } = useOpsMutation()
 const records = computed(() => data.value?.records ?? [])
+const ink = computed(() => {
+  const strokes = record.value?.signature
+  if (!Array.isArray(strokes) || !strokes.length || strokes.length > 48) return []
+  let count = 0
+  for (const stroke of strokes) {
+    if (!Array.isArray(stroke) || stroke.length < 4 || stroke.length % 2) return []
+    count += stroke.length / 2
+    if (count > 1024 || stroke.some((n, i) => !Number.isInteger(n) || n < 0 || n >= (i % 2 ? 256 : 768))) return []
+  }
+  return strokes.map(stroke => stroke.join(' '))
+})
 const from = opsFilter(query,'from')
 const to = opsFilter(query,'to')
 const actor = opsFilter(query,'actor')
@@ -156,6 +167,15 @@ async function createOrder(entry: InspectionRecord) {
           <div><dt>记录人</dt><dd>{{ record.actor }}</dd></div>
           <div class="ops-full"><dt>检查内容</dt><dd class="ops-paragraph">{{ record.checklist }}</dd></div>
           <div class="ops-full"><dt>巡检说明</dt><dd class="ops-paragraph">{{ record.note || '—' }}</dd></div>
+          <div v-if="record.signed" class="ops-full">
+            <dt>现场签名</dt>
+            <dd>
+              <svg v-if="ink.length" class="inspection-signature" role="img" aria-label="现场签名" viewBox="0 0 768 256">
+                <polyline v-for="(points, index) in ink" :key="index" :points="points" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span v-else>签名暂不可用</span>
+            </dd>
+          </div>
           <div v-if="nearby?.previous"><dt>同设备同计划 · 上次</dt><dd>
             <a class="detail-link" :href="detailHref({record:nearby.previous.id})">{{ inspectionTime(nearby.previous.executedAt) }} · {{ resultLabels[nearby.previous.result] }}</a>
           </dd></div>
@@ -174,3 +194,6 @@ async function createOrder(entry: InspectionRecord) {
   </main>
 </template>
 <style scoped src="./inspectionLayout.css"></style>
+<style scoped>
+.inspection-signature { display:block; width:min(100%, 320px); height:auto; border:1px solid currentColor; background:#f0f6fc; color:#153656 }
+</style>

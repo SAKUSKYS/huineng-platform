@@ -7,8 +7,9 @@ export type InspectionPlan = {
 export type InspectionRecord = {
   id: string; planId: string; planName: string; device: string; checklist: string; dueAt: number
   executedAt: number; result: 'normal' | 'abnormal'; note: string; actor: string; workOrderId: string | null
+  signed?: boolean; signature?: number[][]
 }
-export type InspectionPlanFeed = { plans: InspectionPlan[]; devices: string[] }
+export type InspectionPlanFeed = { plans: InspectionPlan[]; devices: string[]; supportsSignature?: boolean }
 export type InspectionRecordFeed = { records: InspectionRecord[]; devices: string[] }
 export const resultLabels = { normal: '正常', abnormal: '异常' } as const
 
