@@ -33,6 +33,13 @@ class ArchiveDocumentsTests(unittest.TestCase):
         self.assertEqual(len(anchors), len(entries))
         self.assertIn("doc-gateway-2", anchors)
         self.assertIn("doc-pvgateways", anchors)
+        self.assertIn("doc-handover", anchors)
+        self.assertIn("doc-backup", anchors)
+        self.assertIn('href="#doc-backup"', by_id["handover"]["html"])
+        self.assertIn('href="#doc-backup"', by_id["storage"]["html"])
+        for text in ("backup_project.py create", "backup_project.py verify", "backup_project.py restore",
+                     "--verify-only", "外部采集端", "旧登录会话"):
+            self.assertIn(text, by_id["backup"]["html"])
         self.assertIn('href="#doc-pvgateways"', by_id["gateway"]["html"])
         self.assertIn("pv-west", by_id["pvgateways"]["html"])
         self.assertIn("pv-east", by_id["pvgateways"]["html"])
