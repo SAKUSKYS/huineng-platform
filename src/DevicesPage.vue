@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import SearchHit from './SearchHit.vue'
 import './business-page.css'
-import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
-import { ArrowDown, ArrowUp, ArrowUpDown, Search, Star } from 'lucide-vue-next'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { ArrowDown, ArrowUp, ArrowUpDown, QrCode, Search, Star } from 'lucide-vue-next'
 import GatewayScope from './GatewayScope.vue'
 import type { Delivery, Point } from './model'
 import { formatValue } from './useWorkbench'
@@ -22,6 +22,8 @@ import { currentStation } from './siteScope'
 
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean; delivery?: Delivery; source?: string }>()
 const { rows, origin } = useReadingRows(props)
+const DeviceLabels = defineAsyncComponent(() => import('./DeviceLabels.vue'))
+const labelsOpen = shallowRef(false)
 const states = Object.keys(healthLabel) as DeviceHealth[]
 const statuses = [{ id: 'all', name: '全部状态' }, ...states.map(id => ({ id, name: healthLabel[id] }))]
 const query = useMonitorQuery()
@@ -155,9 +157,11 @@ function setSort(key: typeof sortKey.value) {
         <span v-for="s of summary" :key="s.id"><i :class="s.id + '-dot'" />{{ healthLabel[s.id] }} <b>{{ s.count }}</b></span>
         <span v-if="alarmCount"><i class="alarm-dot" />越限测点 <b>{{ alarmCount }}</b></span>
         <span v-if="sourceBadge(origin)" :title="gateway?.gatewayId ?? (delivery?.channels?.length ? undefined : delivery?.gatewayId)">{{ origin }}</span>
+        <button class="ops-button" :disabled="!visibleDevices.length" @click="labelsOpen = true"><QrCode :size="15"/>设备标签</button>
       </div>
     </header>
 
+    <DeviceLabels v-if="labelsOpen" :devices="visibleDevices" :points="rows" @close="labelsOpen = false" />
     <div class="device-workspace" :class="{ inspecting: showing && !narrow }">
     <section class="business-surface device-list" aria-label="设备清单">
       <GatewayScope :delivery="delivery" :points="rows" :error="telemetryError" :selected="gateway?.gatewayId ?? ''"
