@@ -45,6 +45,7 @@ class ArchiveDocumentsTests(unittest.TestCase):
         self.assertIn("pv-east", by_id["pvgateways"]["html"])
         self.assertIn("doc-progress20261221", anchors)
         self.assertIn("doc-changelog", anchors)
+        self.assertIn("doc-roadmap", anchors)
         self.assertIn('href="#doc-changelog"', by_id["progress20261221"]["html"])
         for doc in docs:
             key, body = doc["id"], doc["html"]

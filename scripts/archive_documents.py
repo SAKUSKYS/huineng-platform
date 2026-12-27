@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # 固定编号也是页面书签。新增条目只需补充清单和相关链接。
 CATALOG = (
     ("changelog", "开发日志", "架构与部署", "docs/开发日志.md"),
+    ("roadmap", "平台功能交付清单", "架构与部署", "docs/平台功能交付清单.md"),
     ("progress20261221", "开发进度与架构 · 2026-12-21", "架构与部署", "docs/开发进度与架构-20261221.md"),
     ("deploy", "平台连接与站点部署", "站点部署", "docs/汇能项目架构与部署.md"),
     ("local", "多层服务与本机部署", "站点部署", "docs/多层服务与本机部署.md"),
@@ -43,7 +44,8 @@ CATALOG = (
     ("tcdelivery", "ThingsCloud 调研 · 权限与交付", "平台调研", "docs/ThingsCloud调研-权限与交付.md"),
 )
 RELATED = {
-    "changelog": ("versions", "handover", "storage"),
+    "changelog": ("roadmap", "versions", "handover", "storage"),
+    "roadmap": ("changelog", "handover", "storage", "alarms", "inspection"),
     "progress20261221": ("changelog", "switching", "twin", "settings", "heartbeat"),
     "switching": ("twin", "gateway", "settings"),
     "deploy": ("local", "versions", "gateway"), "local": ("monitor", "heartbeat"),
