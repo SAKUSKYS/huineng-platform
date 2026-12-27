@@ -1,0 +1,68 @@
+.efficiency-page {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.efficiency-page .business-surface { min-width: 0; }
+.efficiency-page .energy-button { min-height: 34px; padding-inline: 9px; }
+.eff-grid .benchmark-actions select { min-width: 160px; }
+.efficiency-page .benchmark-bar span, .efficiency-page dt, .eff-help { color: var(--theme-text-muted); font-size: 12px; }
+.efficiency-page .benchmark-bar .ok { color: var(--theme-success); }
+.efficiency-page .benchmark-bar .warn, .efficiency-page .warn { color: var(--theme-warning); }
+.eff-budgets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.eff-budgets article { padding: 10px 14px; display: grid; gap: 8px; align-content: space-between; }
+.eff-budgets article + article { border-left: 1px solid var(--business-rule); }
+.eff-use { display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; color: var(--theme-text-muted); }
+.eff-use strong { color: var(--theme-text); font-size: clamp(20px, 2.1vw, 28px); }
+.eff-use b { margin-left: auto; color: var(--theme-text); }
+.eff-meter { background: var(--theme-row); height: 6px; }
+.eff-meter i { display: block; height: 100%; background: var(--theme-chart-primary); }
+.eff-meter.over i { background: var(--theme-warning); }
+.eff-grid { display: grid; grid-template-columns: minmax(280px, 30%) minmax(0, 1fr); gap: var(--business-section-gap); }
+.eff-grid .benchmark-table { table-layout: fixed; }
+.eff-grid .benchmark-table :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
+.eff-grid .benchmark-table :is(th, td):nth-child(2) { width: 40%; }
+.eff-grid .benchmark-table .eff-meter { height: 4px; margin-top: 4px; }
+.eff-numbers { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin: 0; padding: 6px 0; }
+.eff-numbers div { padding: 0 12px; overflow-wrap: anywhere; }
+.eff-numbers div + div { border-left: 1px solid var(--business-rule); }
+.eff-numbers dd { margin: 2px 0 0; font-size: 19px; font-weight: 650; }
+.eff-summary, .eff-detail, .eff-help { padding: 7px 12px; }
+.eff-detail { border-top: 1px solid var(--business-rule); }
+.eff-help { padding-top: 0; }
+.eff-legend::before { content: ''; display: inline-block; width: 9px; height: 9px; background: var(--theme-chart-primary); margin-right: 6px; }
+.eff-chart {
+  display: grid;
+  grid-template-columns: repeat(24,minmax(0,1fr));
+  margin: 10px 12px 24px;
+  height: 130px;
+  background: linear-gradient(var(--business-rule) 1px, transparent 1px) 0 0 / 100% 25%;
+  border-bottom: 1px solid var(--business-rule);
+}
+.eff-chart button {
+  position: relative; appearance: none; border: 0; padding: 0; color: var(--theme-text-muted); background: none;
+  display: flex; align-items: end; gap: 4%; justify-content: center; cursor: pointer; min-width: 0;
+}
+.eff-chart button[aria-pressed=true] { background: color-mix(in srgb, var(--theme-link) 14%, transparent); }
+.eff-chart button:focus-visible { outline: 2px solid var(--theme-focus); }
+.eff-chart button.missing { background: repeating-linear-gradient(135deg, var(--business-rule), transparent 4px); }
+.eff-chart button.incomplete { border-bottom: 2px solid var(--theme-warning); }
+.eff-chart i { display: block; width: 34%; background: var(--theme-chart-primary); }
+.eff-legend.after::before, .eff-chart i + i { background: var(--theme-chart-3); }
+.eff-chart small { position: absolute; top: 100%; padding-top: 4px; font-size: 11px; }
+.efficiency-page .benchmark-table .chosen { background: color-mix(in srgb, var(--theme-link) 9%, transparent); }
+.efficiency-page button.detail-link + button { margin-left: 18px; }
+@container (max-width: 925px) {
+  .eff-grid { grid-template-columns: minmax(0,1fr); }
+  .eff-grid > :last-child { grid-row: 1; }
+}
+@container (max-width: 555px) {
+  .eff-budgets { grid-template-columns: minmax(0, 1fr); }
+  .eff-budgets article + article { border: 0; border-top: 1px solid var(--business-rule); }
+  .eff-numbers { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 6px; }
+  .eff-numbers :nth-child(3) { border: 0; }
+  .efficiency-page .benchmark-actions select { max-width: min(56vw, 190px); }
+  .eff-grid .benchmark-actions select { min-width: 120px; }
+  .eff-chart { height: 110px; }
+  .eff-budgets article { padding-inline: 9px; }
+}

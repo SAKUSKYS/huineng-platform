@@ -22,7 +22,7 @@ export function prepareCircuits(circuits: PowerCircuit[], history: Map<string, H
 export type PowerTrace = ReturnType<typeof prepareCircuits>[number]
 
 // Split at the zero crossing before integration. Import and reverse flow must not cancel.
-function splitDirections(intervals: Interval[]) {
+export function splitDirections(intervals: Interval[]) {
   const forward: Interval[] = [], reverse: Interval[] = []
   function add(start: number, end: number, a: number, b: number) {
     forward.push({ start, end, startPower: Math.max(0, a), endPower: Math.max(0, b) })
