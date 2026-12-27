@@ -1,20 +1,17 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
-import { mkdtemp, readFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { chooseField } from './select-fields.mjs'
+import { planningStation } from './planning-browser-fixture.mjs'
 
-const temp = await mkdtemp(join(tmpdir(), 'load-planning-'))
-const server = spawn('python', ['-B', 'server.py', '--db', join(temp, 'demo.sqlite'), '--port', '0',
-  '--dist', process.env.HUINENG_TEST_DIST || 'dist'], { windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'] })
-const browser = await chromium.launch({ channel: 'msedge', headless: true })
+const server = await planningStation()
+let browser
 const errors = []
 try {
-  const start = server.stdout.read() ?? (await once(server.stdout, 'data'))[0]
-  const url = String(start).match(/http:\/\/127\.0\.0\.1:\d+\//)[0]
+  browser = await chromium.launch(process.env.HUINENG_TEST_BROWSER ?
+    {executablePath:process.env.HUINENG_TEST_BROWSER} : {channel:'msedge'})
+  const { url } = server
   const page = await browser.newPage({ viewport: { width: 1366, height: 840 }, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce' })
   const shot = async name => {
     if (process.env.HUINENG_TEST_SCREENSHOTS) await page.screenshot({ path: join(process.env.HUINENG_TEST_SCREENSHOTS, name + '.png') })
@@ -146,6 +143,6 @@ try {
   assert.deepEqual(errors, [])
   console.log('Load forecast, draft, demand response, replay, CSV, distribution circuits and mobile layout passed.')
 } finally {
-  await browser.close()
-  server.kill()
+  await browser?.close()
+  await server.close()
 }

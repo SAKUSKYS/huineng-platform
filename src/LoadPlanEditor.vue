@@ -6,8 +6,9 @@ import { adjustPlan, slotLabel, type Adjustment, type LoadPlan, type Power } fro
 
 const props = defineProps<{
   title: string; current?: LoadPlan; forecast: Power[]; index: number; error: string
+  project: boolean; busy: boolean; needsReload: boolean
 }>()
-defineEmits<{ close: []; save: [LoadPlan] }>()
+defineEmits<{ close: []; save: [LoadPlan]; reload: [] }>()
 const edit = reactive<Adjustment>({
   from: props.current ? props.index : 0, to: props.current ? props.index + 1 : 48,
   mode: 'scale', amount: 0, threshold: props.current?.threshold ?? 10,
@@ -24,8 +25,9 @@ const preview = computed(() => {
 })
 </script>
 <template>
-  <OpsDialog :title="current ? '调整用电计划' : '按预测编制计划'" :subtitle="title" @close="$emit('close')">
-    <form @submit.prevent="preview.plan && $emit('save', preview.plan)">
+  <OpsDialog :title="current ? '调整用电计划' : '按预测编制计划'" :subtitle="title" :busy="busy" @close="$emit('close')">
+    <form @submit.prevent="!busy && !needsReload && preview.plan && $emit('save', preview.plan)">
+      <fieldset :disabled="busy || needsReload">
       <div class="edit-row">
         <label class="energy-field">起始时刻<select v-model="edit.from"><option v-for="(label, i) in times.slice(0,48)" :key="i" :value="i">{{ label }}</option></select></label>
         <label class="energy-field">结束时刻<select v-model="edit.to"><option v-for="(label, i) in times.slice(1)" :key="i" :value="i+1">{{ label }}</option></select></label>
@@ -47,17 +49,20 @@ const preview = computed(() => {
         调整后合计 <strong>{{ numberText(preview.energy) }} kWh</strong> · {{ preview.count }}/48 段
         <span v-if="preview.count! < 48">（部分时段）</span>
       </div>
+      </fieldset>
       <p class="warn" v-if="error || preview.error" role="alert">{{ error || preview.error }}</p>
       <footer>
-        <span>仅保存在本机，不下发控制</span>
-        <button class="energy-button" type="button" @click="$emit('close')">取消</button>
-        <button class="energy-button energy-primary" :disabled="!preview.plan">保存草案</button>
+        <span>{{ project ? '保存至项目库 · 当前账号' : '仅保存在本机' }}，不下发控制</span>
+        <button class="energy-button" type="button" :disabled="busy" @click="$emit('close')">取消</button>
+        <button v-if="needsReload" class="energy-button" type="button" @click="$emit('reload')">放弃修改并重载</button>
+        <button v-else class="energy-button energy-primary" :disabled="!preview.plan || busy">{{ busy ? '保存中…' : '保存草案' }}</button>
       </footer>
     </form>
   </OpsDialog>
 </template>
 <style scoped>
-form { display: grid; gap: 14px; color: var(--energy-soft); }
+form,fieldset { display: grid; gap: 14px; color: var(--energy-soft); }
+fieldset { min-width:0; padding:0; margin:0; border:0; }
 .edit-row, footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
 input { width: 104px; }
 .energy-link { background: none; border: 0; padding: 0; }

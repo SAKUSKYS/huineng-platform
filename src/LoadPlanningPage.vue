@@ -6,6 +6,9 @@ import { Download, RefreshCw, SquarePen } from 'lucide-vue-next'
 import LoadAnalysisTabs from './LoadAnalysisTabs.vue'
 import LoadPlanEditor from './LoadPlanEditor.vue'
 import LoadProjectionChart from './LoadProjectionChart.vue'
+import OpsDialog from './OpsDialog.vue'
+import { readPlan, writePlan } from './analysisRecords'
+import { usePlanningRecord } from './usePlanningRecord'
 import { coverageText, downloadReportCsv, numberText, type EnergyHours, type PowerCircuit } from './energy'
 import { DAY, siteDate, siteDateTime, siteDayStart } from './energyCalendar'
 import { forecastLoad, parsePlan, planStorageKey, reviewLoad, type LoadPlan } from './loadPlanning'
@@ -55,36 +58,69 @@ const storageKey = computed(() => !response.value && userScope.value
   ? planStorageKey(userScope.value, props.siteKey, source.value, props.circuit.id, date.value) : undefined)
 const responseKey = computed(() => userScope.value
   ? 'huineng.responses.v1.' + JSON.stringify([userScope.value, props.siteKey, source.value, props.circuit.id]) : undefined)
-const plan = shallowRef<LoadPlan>()
+const records = usePlanningRecord<LoadPlan | null, LoadPlan>(
+  () => !response.value ? [props.siteKey, props.circuit.id, date.value] : undefined,
+  signal => readPlan(props.circuit.id, date.value, signal),
+  (revision, value, signal) => writePlan(props.circuit.id, date.value, revision, value, signal),
+)
+const { project, editable, snapshot:record, reading, saving, failure, ready } = records
+const localPlan = shallowRef<LoadPlan>()
+const plan = computed(() => project.value ? record.value?.value ?? undefined : localPlan.value)
 const storageError = ref('')
 const editing = ref(false)
+const importing = ref(false)
 const saveError = ref('')
+const available = computed(() => ready.value && (project.value || (!!storageKey.value && !storageError.value)))
+const importable = computed(() => project.value && editable.value && record.value?.value === null && localPlan.value)
+const importEnergy = computed(() => localPlan.value?.values.reduce<number>((sum, value) => sum + (value ?? 0) / 2, 0))
 const showAlerts = ref(false)
 const forReview = computed(() => planning.value && !!plan.value)
 const trial = computed(() => (plan.value?.createdAt ?? stationClock.value) >= siteDayStart(date.value)!)
 const locked = computed(() => plan.value && !trial.value && stationClock.value >= siteDayStart(date.value)!)
 watch(locked, value => { if (value) editing.value = false })
-function readPlan() {
-  plan.value = undefined
+function readLocal() {
+  localPlan.value = undefined
   storageError.value = ''
   const key = storageKey.value
-  if (!key) return
-  try { plan.value = parsePlan(localStorage.getItem(key)) }
+  if (!key || !editable.value) return
+  try { localPlan.value = parsePlan(localStorage.getItem(key)) }
   catch { storageError.value = '无法读取本机计划，请检查浏览器存储或本机草案格式。' }
 }
-watch(storageKey, () => { editing.value = false; readPlan() }, { immediate: true })
-watch([date, planning, () => props.circuit.id], () => { showAlerts.value = false; editing.value = false })
+function closeEditors() {
+  importing.value = editing.value = false
+  saveError.value = ''
+}
+watch([storageKey, editable], () => { closeEditors(); readLocal() }, { immediate: true })
+watch([date, planning, records.key, () => props.circuit.id], () => {
+  showAlerts.value = false
+  closeEditors()
+})
 function syncPlan(event: StorageEvent) {
   if (event.key === storageKey.value || event.key === null) {
-    editing.value = false
-    readPlan()
+    if (!project.value) editing.value = false
+    importing.value = false
+    readLocal()
   }
+}
+function reloadPlan() {
+  closeEditors()
+  if (project.value) void records.reload()
+  readLocal()
+}
+function refreshAll() {
+  if (project.value) reloadPlan()
+  void refresh()
 }
 onMounted(() => window.addEventListener('storage', syncPlan))
 onBeforeUnmount(() => window.removeEventListener('storage', syncPlan))
 
 const forecast = computed(() => forecastLoad(feed.value?.samples ?? [], date.value, latest.value))
 const report = computed(() => reviewLoad(forecast.value, forReview.value ? plan.value : undefined))
+const canOpenPlan = computed(() => {
+  if (!planning.value && plan.value) return true
+  if (!available.value || locked.value) return false
+  return plan.value ? !!feed.value : !!report.value.count && !pending.value && !stale.value
+})
 const backtest = computed(() => date.value === tomorrow.value
   ? reviewLoad(forecastLoad(feed.value?.samples ?? [], yesterday.value, latest.value)) : report.value)
 const index = computed(() => {
@@ -117,13 +153,26 @@ function toggleAlerts() {
   if (showAlerts.value && visibleRows.value.length) select(visibleRows.value[0].index)
 }
 function openPlan() {
+  if (!canOpenPlan.value) return
   if (plan.value && !planning.value) return updateRouteQuery({ tab: 'plan', date: date.value, slot: index.value })
   saveError.value = ''
   editing.value = true
 }
-function savePlan(next: LoadPlan) {
+async function savePlan(next: LoadPlan) {
+  if (!available.value || locked.value || (!editing.value && !importing.value)) return
+  if (project.value) {
+    const scope = records.key.value
+    const slot = index.value
+    const target = date.value
+    const { baseline, values, threshold, createdAt, updatedAt } = next
+    if (await records.save({ baseline, values, threshold, createdAt, updatedAt }) && scope === records.key.value) {
+      closeEditors()
+      updateRouteQuery({ tab:'plan', date:target, slot })
+    }
+    return
+  }
   const key = storageKey.value
-  if (!key || locked.value) return
+  if (!key) return
   try {
     if (localStorage.getItem(key) !== (plan.value ? JSON.stringify(plan.value) : null)) {
       saveError.value = '草案已在其他窗口修改，请重新载入页面。'
@@ -133,7 +182,7 @@ function savePlan(next: LoadPlan) {
     const now = Math.max(stationClock.value, plan.value?.updatedAt ?? 0)
     const saved = { ...next, createdAt: plan.value?.createdAt ?? now, updatedAt: now }
     localStorage.setItem(key, JSON.stringify(saved))
-    plan.value = saved
+    localPlan.value = saved
     editing.value = false
     updateRouteQuery({ tab: 'plan', date: date.value, slot })
   } catch { saveError.value = '未能保存，请检查浏览器存储空间。' }
@@ -173,7 +222,7 @@ function exportCsv() {
 </script>
 
 <template>
-  <DemandResponsePage v-if="response" :circuits="circuits" :circuit="circuit" :site="siteName || stationName"
+  <DemandResponsePage v-if="response" :circuits="circuits" :circuit="circuit" :site="siteName || stationName" :site-key="siteKey"
     :samples="feed?.samples" :storage-key="responseKey" :latest="latest" :clock="stationClock" :status="status" :source="source"
     :pending="pending" :error="!!failures.length" @refresh="refresh" />
   <main v-else class="business-page energy-view projection" aria-labelledby="projection-title">
@@ -183,9 +232,10 @@ function exportCsv() {
         <LoadAnalysisTabs :active="planning ? 'plan' : 'forecast'" :point="circuit.id" :date="date" :slot="index" />
       </div>
       <div class="energy-actions">
-        <button class="energy-button" :disabled="!requested.length || pending" @click="refresh"><RefreshCw :size="15" />刷新</button>
+        <button class="energy-button" :disabled="!requested.length || pending || reading || saving" @click="refreshAll"><RefreshCw :size="15" />刷新</button>
         <button class="energy-button" :disabled="!feed || (planning && !plan)" @click="exportCsv"><Download :size="15" />导出 CSV</button>
-        <button v-if="!planning || !locked" class="energy-button energy-primary" :disabled="!storageKey || !!storageError || (!plan && (!report.count || pending || stale))"
+        <button v-if="(!planning && plan) || (editable && (!planning || !locked))" class="energy-button energy-primary"
+          :disabled="!canOpenPlan"
           @click="openPlan"><SquarePen :size="15" />{{ action }}</button>
       </div>
     </header>
@@ -201,15 +251,25 @@ function exportCsv() {
       </div>
       <span class="energy-status" :class="{ warn: failures.length || telemetryError }" role="status"><i />{{ status }}</span>
     </div>
-    <p v-if="storageError" class="message warn" role="alert">{{ storageError }}</p>
-    <p v-else-if="!feed" class="energy-empty">{{ status }}</p>
-    <template v-if="feed">
-      <p v-if="planning && !storageError" class="message">
+    <p v-if="failure && !editing && !importing" class="message warn" role="alert">
+      {{ failure }}{{ record ? ' 保留上次读取结果。' : '' }} <button class="energy-link" @click="reloadPlan">重新载入</button>
+    </p>
+    <p v-if="reading" class="message" role="status">正在读取项目计划…</p>
+    <p v-if="storageError && (!project || record?.value === null)" class="message warn" role="alert">{{ storageError }}</p>
+    <p v-if="!feed && !forReview" class="energy-empty">{{ status }}</p>
+    <template v-if="feed || forReview">
+      <p v-if="planning && (project ? record && !reading && !failure : !storageError)" class="message">
         <template v-if="plan">
-          {{ trial ? '历史试编' : '日前草案' }} · {{ siteDateTime(plan.updatedAt, true) }} 保存于本机 · 不下发控制
+          {{ trial ? '历史试编' : '日前草案' }} · {{ siteDateTime(plan.updatedAt, true) }}
+          {{ project ? '项目库 · V' + record?.revision : '保存于本机' }} · 不下发控制
           {{ locked ? ' · 已进入执行日，只读复核' : '' }}
         </template>
+        <template v-else-if="project">目标日暂无项目计划 · 预测参考</template>
         <template v-else>当日尚无本机计划，以下为预测参考。{{ report.count ? '可按预测编制草案，仅保存在本机。' : '' }}</template>
+      </p>
+      <p v-if="importable && available" class="message migration">
+        本机草案 · {{ date }} · {{ siteDateTime(importable.updatedAt, true) }}
+        <button class="energy-link" @click="importing = true">迁入项目库</button>
       </p>
       <p v-if="report.count < 48" class="message warn" role="status">
         {{ 48 - report.count }} 段{{ forReview ? '未编制' : '同期覆盖不足' }}，空白段不计入合计。{{ !forReview ? '每段至少需要两个完整同期日。' : '' }}
@@ -275,7 +335,20 @@ function exportCsv() {
       </section>
       <p class="energy-note">近七日 5 分钟历史按时长积分，缺测断开。预测取目标日前第 2 至 6 天的完整同期均值，回测沿用同一规则。偏差率 =（实绩 − {{ forReview ? '计划' : '预测' }}）÷ {{ forReview ? '计划' : '预测' }}绝对值，零分母留空。</p>
       <LoadPlanEditor v-if="editing" :title="circuit.name + ' · ' + date + (trial ? ' · 历史试编' : ' · 日前草案')" :current="plan"
-        :forecast="forecast.map(s => s.forecast)" :index="index" :error="saveError" @close="editing = false" @save="savePlan" />
+        :forecast="forecast.map(s => s.forecast)" :index="index" :error="failure || saveError" :project="project" :busy="saving"
+        :needs-reload="!!failure" @reload="reloadPlan" @close="editing = false" @save="savePlan" />
+      <OpsDialog v-if="importing && importable" title="迁入用电计划" :subtitle="circuit.name + ' · ' + date"
+        :busy="saving" @close="closeEditors">
+        <div class="import-plan">
+          <strong>{{ importable.values.filter(v => v !== null).length }}/48 段 · {{ numberText(importEnergy) }} kWh · 阈值 ±{{ importable.threshold }}%</strong>
+          <p>仅迁入当前草案，保留本机原件。项目库按当前时间记录，已进入执行日的计划将标为历史试编。</p>
+          <p v-if="failure" class="warn" role="alert">{{ failure }}</p>
+          <footer><button class="energy-button" :disabled="saving" @click="closeEditors">取消</button>
+            <button v-if="failure" class="energy-button" @click="reloadPlan">重新载入</button>
+            <button v-else class="energy-button energy-primary" :disabled="!available" @click="savePlan(importable)">{{ saving ? '迁入中…' : '确认迁入' }}</button>
+          </footer>
+        </div>
+      </OpsDialog>
     </template>
   </main>
 </template>
@@ -284,6 +357,9 @@ function exportCsv() {
 .energy-heading { gap: 16px; }
 .message { padding: 6px 10px; margin: 0 0 var(--business-section-gap); background: var(--energy-hover); color: var(--energy-accent); font-size: 12px; }
 .message.warn { background: var(--energy-warning-soft); }
+.message.migration,.import-plan footer { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.import-plan { display:grid; gap:14px; line-height:1.6; }
+.import-plan footer { justify-content:flex-end; }
 .projection .warn { color: var(--energy-warning); }
 .projection .ok { color: var(--energy-success); }
 .energy-grid { grid-template-columns: minmax(0, 1fr) clamp(284px, 29%, 400px); align-items: stretch; }
