@@ -25,6 +25,11 @@ const query = useMonitorQuery()
 const options = [1, 7, 30, 90, 365]
 const days = computed(() => options.find(n => n === Number(query.value.get('days'))) ?? 1)
 const date = computed(() => query.value.get('date') || '')
+const hour = computed(() => {
+  const h = query.value.get('hour')
+  return days.value === 1 && h != null && /^([0-9]|1[0-9]|2[0-3])$/.test(h) ? Number(h) : null
+})
+const clockHour = (n: number) => String(n).padStart(2, '0') + ':00'
 const data = shallowRef<Report>()
 const failure = ref('')
 const pending = ref(false)
@@ -34,6 +39,7 @@ const endDate = computed(() => date.value || today.value)
 const range = computed(() => {
   const params = new URLSearchParams({ point: props.point, days: String(days.value) })
   if (date.value) params.set('date', date.value)
+  if (hour.value != null) params.set('hour', String(hour.value))
   return '/api/history-statistics?' + params
 })
 
@@ -57,6 +63,9 @@ async function load() {
     if (request.signal.aborted) return
     if (report.point !== props.point || report.days !== days.value || !report.summary || !Array.isArray(report.buckets)
       || !Number.isSafeInteger(report.generatedAt) || !report.stepMs) throw new Error()
+    const startDay = siteDayStart(date.value || siteDate(report.generatedAt))
+    if (startDay == null || report.start !== startDay - (days.value-1)*DAY + (hour.value ?? 0)*HOUR ||
+      (hour.value != null && report.end > report.start + HOUR)) throw new Error()
     today.value = siteDate(report.generatedAt)
     data.value = report
     failure.value = ''
@@ -81,7 +90,7 @@ onBeforeUnmount(() => { window.clearInterval(timer); active?.abort() })
 
 function choose(span: number, day = date.value, drill = false) {
   const valid = day >= earliest(span) && day <= today.value && siteDayStart(day) !== null
-  updateRouteQuery({ days: span, date: valid ? day : null }, { replace: !drill })
+  updateRouteQuery({ days: span, date: valid ? day : null, hour: null }, { replace: !drill })
 }
 function changeDate(event: Event) {
   const input = event.currentTarget as HTMLInputElement
@@ -116,7 +125,7 @@ const plot = computed(() => {
   const end = selected.at(-1)?.time ?? start
   const ticks = selected.length > 12 ? undefined : selected.filter((_, i) =>
     i === 0 || i === selected.length - 1 || i === Math.floor(selected.length / 2)).map(row => row.time)
-  const hours = data.value?.stepMs !== DAY && end - start < DAY ? 24 : days.value * 24
+  const hours = hour.value != null ? 1 : data.value?.stepMs !== DAY && end - start < DAY ? 24 : days.value * 24
   return { rows: selected, sparse, hours, ticks, window: { start, end: Math.max(start + 1, end) } }
 })
 const series = computed(() => dimensions.map(metric => ({
@@ -149,8 +158,9 @@ function download() {
     ...records.value.map(row => [props.name, props.point, report.unit, source, report.gatewayId, step.value, exact(row.time),
       !row.count ? '无记录' : row.backfillCount ? '含补传' : '有记录', row.count, row.backfillCount,
       row.avg, row.max, exact(row.maxAt), row.min, exact(row.minAt), exact(row.firstAt), exact(row.lastAt),
-      exact(report.generatedAt), exact(report.lastReceivedAt), report.stale ? '已失效' : '正常']),
-  ], [props.point, '历史统计', siteDate(report.start), endDate.value, filter.value].join('-') + '.csv')
+      exact(report.generatedAt), exact(report.lastReceivedAt), failure.value ? '上次快照' : report.stale ? '已失效' : '正常']),
+  ], [props.point, '历史统计', siteDate(report.start), endDate.value,
+    ...(hour.value == null ? [] : [hour.value + '时']), filter.value].join('-') + '.csv')
 }
 </script>
 
@@ -165,14 +175,15 @@ function download() {
         <label>{{ days === 1 ? '日期' : '截至' }}
           <input type="date" :min="earliest(days)" :max="today" :value="endDate" @change="changeDate">
         </label>
+        <button v-if="hour != null" class="text-link" type="button" @click="choose(1)">返回全天</button>
         <button v-if="date" class="text-link" type="button" @click="choose(days, '')">今天</button>
         <button type="button" class="action" :disabled="pending" @click="load"><RefreshCw :size="14" />刷新</button>
       </header>
       <template v-if="data">
         <div class="stat-context" aria-live="polite">
-          <span>{{ siteDate(data.start) }}{{ days === 1 ? '' : ' 至 ' + endDate }} · 北京时间 · 按{{ step }}</span>
+          <span>{{ siteDate(data.start) }}{{ days === 1 ? '' : ' 至 ' + endDate }} <b v-if="hour != null">{{ clockHour(hour) }}–{{ clockHour(hour+1) }}</b> · 北京时间 · 按{{ step }}</span>
           <span>{{ historyLabel(data.source) }} · {{ data.gatewayId }}</span>
-          <span :class="{ warn: data.stale }">{{ data.stale ? '采集已失效 · ' : '' }}最近接收 {{ stamp(data.lastReceivedAt) }}</span>
+          <span :class="{ warn: data.stale }">{{ data.stale ? '采集已失效 · ' : failure ? '上次快照 · ' : '' }}最近接收 {{ stamp(data.lastReceivedAt) }}</span>
           <span v-if="failure" class="warn">{{ failure }}</span>
         </div>
         <div class="metrics">

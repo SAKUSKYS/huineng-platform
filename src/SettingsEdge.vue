@@ -160,6 +160,7 @@ onBeforeUnmount(() => {
         <h3>离线补传记录</h3>
         <span>平台已签收 {{ count(data.backfill.frames) }} 帧 · 北京时间</span>
         <button v-if="records.length > 1" type="button" :aria-pressed="longestFirst" @click="longestFirst = !longestFirst">延迟最长优先</button>
+        <a v-if="canOpen('history') && data.mode !== 'unbound'" :href="routeHref('history', { view: 'quality', gateway: data.gatewayId })">采集质量</a>
         <a v-if="canOpen('history')" :href="routeHref('history', { hours: 1, point: data.devices?.length ? data.devices[0] + '.p' : undefined })">历史趋势</a>
       </div>
       <EdgePointReview v-if="data.backfill.frames || data.backfill.pointReview || data.backfill.lastGapReview"

@@ -1,0 +1,112 @@
+// Part of history-statistics-browser.mjs. Synthetic response fixtures never enter site data.
+import assert from 'node:assert/strict'
+import { mkdir, readFile } from 'node:fs/promises'
+
+const minute = 60_000
+function qualityFixture(midnight, generatedAt, previous) {
+  const start = midnight - (previous ? minute*1440 : 0)
+  const end = previous ? midnight : generatedAt - generatedAt % minute
+  const channel = (gatewayId, points, since = 0) => ({
+    gatewayId, source:'ingest', lastReceivedAt:generatedAt - 1500, connected:true, observedFrom:start + since*minute,
+    points:points.map((id,i) => {
+      let minutes = '1'.repeat((end-start) / minute - since)
+      if (since === 0) {
+        minutes = minutes.slice(0,56) + '0000000' + minutes.slice(63)
+        if (i === 0) minutes = minutes.slice(0,63) + '0022211' + minutes.slice(70)
+      }
+      return {point:id, stale:i===1, minutes, count:minutes.replaceAll('0','').length*2,
+        backfillCount:minutes.replaceAll(/[^2]/g,'').length}
+    })
+  })
+  return {start,end,generatedAt,channels:[
+    channel('gateway-east',['in1.p','in1.i']),
+    channel('gateway-west',Array.from({length:18},(_,i)=>'west.'+i),100),
+  ]}
+}
+
+export async function verifyQuality(page, origin, midnight, generatedAt, calls) {
+  let state = 200
+  await page.route('**/api/history-quality*', route => {
+    const url = new URL(route.request().url())
+    const previous = url.searchParams.get('date') === '2026-12-26'
+    if (url.origin !== origin) return route.abort()
+    const result = qualityFixture(midnight,generatedAt,previous)
+    if (state === 'invalid') result.channels[0].points[0].minutes += '9'
+    return route.fulfill({status:state === 'invalid' ? 200 : state,json:state === 200 || state === 'invalid'?result:{}})
+  })
+  const panel = page.getByRole('region',{name:'采集质量',exact:true})
+  const button = name => panel.getByRole('button',{name,exact:true})
+  const row = panel.locator('.record').first()
+  const detail = panel.getByRole('region',{name:'in1.p 采集明细',exact:true})
+  await page.setViewportSize({width:1680,height:1000})
+  await page.goto(origin + '/#/history?view=quality')
+  await row.waitFor()
+  assert.equal(await panel.locator('.record').count(),16)
+  await button('下一页').click()
+  assert.equal(await panel.locator('.record').count(),4)
+  await button('上一页').click()
+  await panel.getByRole('button',{name:/gateway-west/}).click()
+  assert.equal(await panel.locator('.record .partial').count(),0)
+  await panel.getByRole('button',{name:/全部测点/}).click()
+  await button('有缺口 2').click()
+  assert.equal(await panel.locator('.record').count(),2)
+  assert.equal(await panel.locator('.record .partial').count(),4)
+  await button('含补传 1').click()
+  assert.equal(await panel.locator('.record').count(),1)
+  const csv = page.waitForEvent('download')
+  await button('导出 CSV').click()
+  const content = await readFile(await (await csv).path(),'utf8')
+  assert.equal(await panel.locator('.metrics dd').first().innerText(),'98.1%')
+  assert.equal(content.trim().split('\n').length,2)
+  assert.match(content,/00:56–01:03 网关下全部测点无样本.*01:03–01:05 部分测点无样本.*01:05–01:08 含补传/)
+  await button('全部 20').click()
+  await panel.getByRole('searchbox').fill('进线')
+  assert.equal(await panel.locator('.record').count(),2)
+  assert.ok(await panel.locator('mark').count() >= 2)
+  const firstHour = row.locator('.hours button').first()
+  await firstHour.focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await detail.waitFor()
+  assert.match(await detail.innerText(),/01:00–02:00/)
+  assert.equal(await detail.locator('.minute-track i.missing').count(),5)
+  assert.equal(await detail.locator('.minute-track i.replay').count(),3)
+  for (const width of [1680,1440,1250,1120,1024,920,768,600,430,390,360,320]) {
+    await page.setViewportSize({width,height:900})
+    const overflow = await panel.evaluate(async target => {
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      return [target, target.closest('main'), document.documentElement, ...target.querySelectorAll(
+        '.metrics, .quality-top, .row, .detail, .record, .legend, .compact-selects, header, .hours, .business-segments, .date-tools')].
+        filter(e=>e.scrollWidth > e.clientWidth + 1).map(e=>[e.className,e.scrollWidth-e.clientWidth])
+    })
+    assert.deepEqual(overflow,[],width+'px layout overflow '+JSON.stringify(overflow))
+    if (process.argv.includes('--capture')) {
+      await mkdir('.qa/history-statistics',{recursive:true})
+      await page.screenshot({path:'.qa/history-statistics/quality-'+width+'.png'})
+    }
+  }
+  await page.setViewportSize({width:1310,height:920})
+  await detail.getByRole('link',{name:'分钟明细'}).click()
+  const stats = page.getByRole('region',{name:'历史统计'})
+  await stats.locator('.metrics').waitFor()
+  assert.equal(calls.at(-1).get('hour'),'1')
+  assert.match(await stats.innerText(), /01:00–02:00/)
+  await stats.getByRole('button',{name:'返回全天'}).click()
+  await stats.locator('.metrics').waitFor()
+  assert.equal(calls.at(-1).has('hour'),false)
+  await page.goBack()
+  await detail.waitFor()
+  await button('前一天').click()
+  await panel.getByText(/截至 24:00/).waitFor()
+  await button('今天').click()
+  await panel.getByText(/截至 08:00/).waitFor()
+  state = 'invalid'
+  await button('刷新').click()
+  await panel.getByText('刷新失败 · 保留上次记录').waitFor()
+  assert.equal(await panel.locator('.record').count(),2)
+  state = 403
+  await button('刷新').click()
+  await panel.getByRole('alert').filter({hasText:'当前账号无法读取采集质量'}).waitFor()
+  assert.equal(await panel.locator('.record').count(),0)
+  console.log('Quality: channels, cross-hour gaps, replay, export, keyboard, hourly navigation, failed snapshots and 320–1680px passed')
+}

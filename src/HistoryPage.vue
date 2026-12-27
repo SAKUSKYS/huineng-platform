@@ -11,6 +11,8 @@ import { canCompare, isAnalog } from './pointDisplay'
 import { updateRouteQuery } from './navigation'
 import TrendReview from './TrendReview.vue'
 import HistoryStatistics from './HistoryStatistics.vue'
+import HistoryQuality from './HistoryQuality.vue'
+import { DAY, siteDayStart } from './energyCalendar'
 import { trendRanges as ranges, trendTime, trendUrl } from './trendReview'
 import { useMonitoringFeed, useMonitorQuery, type HistoryFeed } from './useMonitoringFeed'
 
@@ -36,7 +38,13 @@ const selectedPoint = computed(() => props.points.find(point => point.id === poi
 const pointName = computed(() => selectedPoint.value?.name ?? (pointId.value === primaryPower ? '有功功率' : pointId.value))
 const deviceName = computed(() => selectedPoint.value?.device ?? (pointId.value === primaryPower ? primaryDeviceName : '测点'))
 const statistics = computed(() => query.value.get('view') === 'statistics')
-const url = computed(() => statistics.value ? '' : trendUrl(pointId.value, hours.value, Number(query.value.get('end')), query.value.get('resolution') === '5m'))
+const quality = computed(() => query.value.get('view') === 'quality')
+function showQuality() {
+  const start = siteDayStart(query.value.get('date') ?? '')
+  updateRouteQuery({ view:'quality', date: start != null && Date.now() - start < 31*DAY ? query.value.get('date') : null,
+    hour:null }, { replace:false })
+}
+const url = computed(() => statistics.value || quality.value ? '' : trendUrl(pointId.value, hours.value, Number(query.value.get('end')), query.value.get('resolution') === '5m'))
 const { data, pending, error, updatedAt, refresh } = useMonitoringFeed<HistoryFeed>(url)
 const loadingMessage = computed(() => pending.value && !data.value ? '正在读取历史数据' : undefined)
 const directoryMessage = computed(() => {
@@ -84,10 +92,11 @@ watch([pointId, deviceName], () => {
     <header class="trend-heading">
       <h1 id="trend-title">历史趋势</h1>
       <div class="business-segments" role="group" aria-label="趋势视图">
-        <button type="button" :aria-pressed="!statistics" @click="updateRouteQuery({ view: null })">采样曲线</button>
+        <button type="button" :aria-pressed="!statistics && !quality" @click="updateRouteQuery({ view: null, hour: null })">采样曲线</button>
         <button type="button" :aria-pressed="statistics" @click="updateRouteQuery({ view: 'statistics' })">历史统计</button>
+        <button type="button" :aria-pressed="quality" @click="showQuality">采集质量</button>
       </div>
-      <div v-if="!statistics" class="trend-actions">
+      <div v-if="!statistics && !quality" class="trend-actions">
         <span class="trend-sync" :class="{ failed: error }" aria-live="polite"><i />
           {{ error ? (data ? '刷新失败 · 保留上次记录' : '同步失败') : updatedAt ? `更新于 ${trendTime(updatedAt).slice(6)}` : '等待同步' }}
         </span>
@@ -95,7 +104,8 @@ watch([pointId, deviceName], () => {
       </div>
     </header>
 
-    <div class="trend-workspace">
+    <HistoryQuality v-if="quality" :points="points" />
+    <div v-else class="trend-workspace">
       <aside class="business-surface trend-directory" aria-label="趋势测点目录">
         <div class="directory-title"><h2>测点目录</h2><small>{{ points.length }} 项</small></div>
         <label class="directory-search">

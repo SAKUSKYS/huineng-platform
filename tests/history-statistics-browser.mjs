@@ -4,6 +4,7 @@ import { readFile, mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { verifyQuality } from './history-quality-browser.mjs'
 
 const server = await createServer({
   configFile: false, root: 'projects/enterprise-demo', publicDir: '../../public', plugins: [vue()],
@@ -19,8 +20,8 @@ function snapshot(params, empty, sparse) {
   const elapsed = params.get('date') ? Date.parse(params.get('date') + 'T00:00:00+08:00') : midnight
   const stepMs = days === 1 ? 60_000 : days > 30 ? day : 3_600_000
   const point = params.get('point')
-  const start = elapsed - (days - 1) * day
-  const end = Math.min(elapsed + day, generatedAt + 1)
+  const start = elapsed - (days - 1) * day + Number(params.get('hour')) * 3600000
+  const end = Math.min(params.has('hour') ? start + 3600000 : elapsed + day, generatedAt + 1)
   const buckets = Array.from({length:Math.ceil((end-start)/stepMs)}, (_,i) => {
     const time = start + i * stepMs
     if (empty || i % 7 === 1 || (sparse && time < end - stepMs * 4)) return { ...columns, time }
@@ -149,6 +150,8 @@ try {
   await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/history'),
     page.getByRole('button',{name:'采样曲线'}).click()])
   assert.equal(historyCalls,1)
+  sparse = false
+  await verifyQuality(page,origin,midnight,generatedAt,calls)
   assert.deepEqual(errors,[])
   console.log('History statistics: date ranges, filters, gaps, late readings, CSV, drilldown, stale, offline and 320–1440px passed')
 } finally {
