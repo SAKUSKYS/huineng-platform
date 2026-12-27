@@ -77,6 +77,31 @@ class StationRulesAPI(unittest.TestCase):
                            sentAt=self.now, samples={"in1.p": [self.now, value]}))
         self.call(PUSH_PATH, body, headers={SIGNATURE: signature(self.secret.encode(), body)})
 
+    def test_group_any_freezes_trigger_and_recovery_readings_for_primary_archive(self):
+        self.start()
+        account = {}
+        self.call("/api/session/setup", dict(username="chief", name="值长", password=token_hex(16)),
+                  capture=account)
+        extra = dict(pointId="out1.i", operator="gt", threshold=50, recovery=45)
+        rule = dict(RULE, logic="any", conditions=[extra], holdSeconds=0)
+        self.call(body=dict(action="save", rule=rule), headers=account)
+        for power, current in ((60, 70), (50, 43)):
+            self.now += 2000
+            body = encode(dict(customerId="park", gatewayId="meter", mode="ingest", scenario=None,
+                               sentAt=self.now, samples={"in1.p": [self.now, power], "out1.i": [self.now, current]}))
+            self.call(PUSH_PATH, body, headers={SIGNATURE: signature(self.secret.encode(), body)})
+        snapshot = self.call(headers=account)
+        self.assertEqual(snapshot["rules"][0]["state"], "normal")
+        identifier = snapshot["events"][1]["alarmId"]
+        detail = self.call("/api/alarm?id=" + identifier, headers=account)["stationRule"]
+        self.assertEqual(detail["logic"], "any")
+        self.assertEqual(detail["conditions"], [extra])
+        self.assertEqual(detail["triggerReadings"]["out1.i"], [self.now - 2000, 70])
+        self.assertEqual(detail["endReadings"]["out1.i"], [self.now, 43])
+        capture = self.call("/api/alarm-capture?id=" + identifier, headers=account)
+        self.assertEqual(capture["point"], "in1.p")
+        self.assertEqual(capture["samples"][0], dict(time=self.now - 2000, value=60, breakBefore=False))
+
     def test_unattended_with_restart_alarms_dispatch_and_work_order(self):
         self.start()
         self.call(headers=ROLE, expect=403)

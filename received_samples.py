@@ -1099,7 +1099,7 @@ class ReceivedSamples:
                 if not point or point in self._review_points()]
 
     def alarm_evidence(self, db, alarm_id):
-        return station_rules.alarm_evidence(db, self.stream, alarm_id)
+        return station_rules.alarm_evidence(db, self.stream, alarm_id, self._review_points())
 
     def alarms(self, timestamp):
         with self.read() as db:

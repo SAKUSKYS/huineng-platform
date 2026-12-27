@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, ref, type Ref } from 'vue'
 import { followLink, returnToRoute, routeHref, updateRouteQuery, type PageRoute } from './navigation'
 import { useMonitorQuery, type AlarmEvent, type AlarmLevel } from './useMonitoringFeed'
 import { apiFetch } from './session'
+import type { StationCondition, StationReadings } from './stationRules'
 
 export const priorities = { low: '低', normal: '普通', high: '高', urgent: '紧急' } as const
 export const workStates = { pending: '待处理', in_progress: '处理中', completed: '已完工' } as const
@@ -15,6 +16,8 @@ export type AlarmDetails = AlarmEvent & {
     id: string; name: string; version: number; operator: 'gt' | 'lt'; threshold: number
     recovery: number; holdSeconds: number; triggerValue: number; endValue: number | null
     closedBy: string | null; reason: string | null
+    logic?: 'all' | 'any'; conditions?: StationCondition[]
+    triggerReadings?: StationReadings; endReadings?: StationReadings | null
   }
 }
 export type WorkOrder = {

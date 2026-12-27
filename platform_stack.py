@@ -832,6 +832,18 @@ class Deployment:
         if not gateway:
             return
         with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+            # A pre-combination runtime would present even a disabled group as
+            # an editable single-point rule. Do not silently discard conditions.
+            if any(col[1] == "condition_set" for col in db.execute("PRAGMA table_info(station_rule)")):
+                combined = db.execute("""
+                    SELECT 1 FROM received_stream AS s JOIN station_rule AS r ON r.stream=s.id
+                    WHERE s.gateway=? AND s.mode=? AND r.condition_set IS NOT NULL LIMIT 1
+                """, (gateway.id, gateway.mode)).fetchone()
+                if combined:
+                    source = self.release_for(target).runtime / "station_rules.py"
+                    if not source.is_file() or b"CONDITION_SET_VERSION = 1" not in source.read_bytes():
+                        raise ValueError(f"{target.id} 当前采集流仍有组合规则，目标版本不支持多条件值守。"
+                                         "请先处理活动告警，并删除组合规则或改为单测点规则。")
             active = db.execute("""
                 SELECT 1 FROM received_stream AS s JOIN station_rule AS r ON r.stream=s.id
                 WHERE s.gateway=? AND s.mode=? AND (r.enabled=1 OR r.alarm_id IS NOT NULL)

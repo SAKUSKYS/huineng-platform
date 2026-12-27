@@ -98,6 +98,28 @@ class StationRollbackTests(unittest.TestCase):
         self.select("2.0.0")
         self.stack.validate_database(self.site, claim=True)
 
+    def test_combination_never_becomes_a_single_threshold_after_rollback(self):
+        self.schema()
+        self.rule(stream=3)
+        self.rule(enabled=0)
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("UPDATE station_rule SET condition_set='{}' WHERE stream=3")
+        self.select("2.0.0")
+        self.stack.validate_database(self.site)
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("UPDATE station_rule SET condition_set='{}' WHERE stream=1")
+        with self.assertRaisesRegex(ValueError, "组合规则"):
+            self.stack.validate_database(self.site)
+        self.release("2.1.0")
+        folder = self.root / "releases/east-project/2.1.0"
+        (folder / "runtime/station_rules.py").write_bytes(Path("station_rules.py").read_bytes())
+        info = json.loads((folder / "release.json").read_bytes())
+        info.pop("digest")
+        info["digest"] = project_release.checksum(folder, info)
+        project_release.write(folder / "release.json", info)
+        self.select("2.1.0")
+        self.stack.validate_database(self.site)
+
     def test_active_alarm_even_if_disabled_and_each_module_is_required(self):
         self.schema()
         self.rule(enabled=0, alarm=47)

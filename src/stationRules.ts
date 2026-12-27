@@ -17,15 +17,20 @@ export function starterPoints(points: ReadonlyMap<string, Point>, profile?: stri
   return result
 }
 
-export type StationConfig = {
-  id: string | null
-  version: number
-  name: string
-  enabled: boolean
+export type StationCondition = {
   pointId: string
   operator: 'gt' | 'lt'
   threshold: number
   recovery: number
+}
+export type StationReadings = Record<string, [number, number]>
+export type StationConfig = StationCondition & {
+  id: string | null
+  version: number
+  name: string
+  enabled: boolean
+  logic?: 'all' | 'any'
+  conditions?: StationCondition[]
   holdSeconds: number
   level: AlarmLevel
 }
@@ -40,6 +45,7 @@ export type StationRule = StationConfig & {
   since: number | null
   sampleTime: number | null
   value: number | null
+  readings?: StationReadings | null
   alarmId: string | null
   updatedAt: number
   updatedBy: string
@@ -78,7 +84,7 @@ export function dispatchChannels(item: Dispatch) {
     .filter(key => item.channels[key] > 0).map(key => channels[key] + ' ' + item.channels[key]).join(' · ')
 }
 
-export type StationEvent = Pick<StationConfig, 'version' | 'pointId' | 'level' | 'operator' | 'threshold' | 'recovery' | 'holdSeconds'> & {
+export type StationEvent = Pick<StationConfig, 'version' | 'pointId' | 'level' | 'operator' | 'threshold' | 'recovery' | 'holdSeconds' | 'logic' | 'conditions'> & {
   id: string
   ruleId: string
   ruleName: string
@@ -89,6 +95,7 @@ export type StationEvent = Pick<StationConfig, 'version' | 'pointId' | 'level' |
   actor: string
   reason?: string
   dispatch?: Dispatch
+  readings?: StationReadings
 }
 
 export type StationSnapshot = { rules: StationRule[]; events: StationEvent[]; canManage: boolean }
@@ -121,12 +128,16 @@ export async function requestStationRules(input?: StationMutation): Promise<Stat
 // Send only editable fields. Never replay an alarm state or sample as configuration.
 export function configuration(rule: StationRule): StationConfig {
   const { id, version, name, enabled, pointId, operator, threshold, recovery, holdSeconds, level } = rule
-  return { id, version, name, enabled, pointId, operator, threshold, recovery, holdSeconds, level }
+  const group = rule.conditions ? { logic: rule.logic, conditions: rule.conditions.map(c => ({ ...c })) } : {}
+  return { id, version, name, enabled, pointId, operator, threshold, recovery, holdSeconds, level, ...group }
 }
 
-export type StationDraft = Omit<StationConfig, 'threshold' | 'recovery' | 'holdSeconds'> & {
+type DraftCondition = Pick<StationCondition, 'operator' | 'pointId'> & {
   threshold: number | ''
   recovery: number | ''
+}
+export type StationDraft = Omit<StationConfig, 'threshold' | 'recovery' | 'holdSeconds' | 'conditions'> & DraftCondition & {
+  conditions?: DraftCondition[]
   holdSeconds: number | ''
 }
 
@@ -135,17 +146,41 @@ export function newStationDraft(point?: Point): StationDraft {
     operator: 'gt', threshold: '', recovery: '', holdSeconds: 0, level: 2 }
 }
 
-export function validateDraft(draft: StationDraft): StationConfig | string {
-  const { name, pointId, threshold, recovery, holdSeconds, operator } = draft
-  if (!name.trim() || name.trim().length > 60) return '规则名称需填写 1 至 60 个字符。'
+function validateCondition({ pointId, threshold, recovery, operator }: DraftCondition): StationCondition | string {
   if (!pointId) return '请选择测点。'
   if (threshold === '' || recovery === '' || ![threshold, recovery].every(n => Number.isFinite(n) && Math.abs(n) <= 1e9))
     return '触发与恢复阈值必须在 ±10 亿以内。'
   if (operator === 'gt' && recovery > threshold) return '上限规则的恢复阈值不能高于触发阈值。'
   if (operator === 'lt' && recovery < threshold) return '下限规则的恢复阈值不能低于触发阈值。'
+  return { pointId, threshold, recovery, operator }
+}
+
+export function validateDraft(draft: StationDraft): StationConfig | string {
+  const { name, holdSeconds, conditions, logic, ...rest } = draft
+  if (!name.trim() || name.trim().length > 60) return '规则名称需填写 1 至 60 个字符。'
+  const primary = validateCondition(draft)
+  if (typeof primary === 'string') return primary
   if (holdSeconds === '' || !Number.isInteger(holdSeconds) || holdSeconds < 0 || holdSeconds > 3600)
     return '连续保持需填写 0 至 3600 的整数秒。'
-  return { ...draft, name: name.trim(), threshold, recovery, holdSeconds }
+  const result: StationConfig = { ...rest, ...primary, name: name.trim(), holdSeconds }
+  if (conditions) {
+    if (conditions.length > 3) return '最多支持 4 个测点。'
+    const seen = new Set([primary.pointId])
+    result.logic = logic ?? 'all'
+    result.conditions = []
+    for (const item of conditions) {
+      const condition = validateCondition(item)
+      if (typeof condition === 'string') return '条件 ' + (seen.size + 1) + ' · ' + condition
+      if (seen.has(condition.pointId)) return '组合规则中的测点不能重复。'
+      seen.add(condition.pointId)
+      result.conditions.push(condition)
+    }
+  }
+  return result
+}
+
+export function groupLabel(rule: Pick<StationConfig, 'logic' | 'conditions'>) {
+  return (rule.conditions?.length ?? 0) + 1 + ' 项 · ' + (rule.logic === 'any' ? '任一满足' : '全部满足')
 }
 
 export function limits(rule: Pick<StationConfig, 'operator' | 'threshold' | 'recovery'>, unit = '') {

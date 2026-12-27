@@ -5,6 +5,7 @@ import { alarmLevelNames, alarmState, alarmStateLabel } from './alarmLevels'
 import type { Point } from './model'
 import OpsActivity from './OpsActivity.vue'
 import OpsDialog from './OpsDialog.vue'
+import StationRuleReadings from './StationRuleReadings.vue'
 import { navigateTo, routeHref } from './navigation'
 import WorkOrderForm from './WorkOrderForm.vue'
 import { allows, canOpen } from './permissions'
@@ -62,12 +63,17 @@ function orderSaved(order: WorkDetails) {
       </section>
       <section v-if="rule" class="ops-section" data-station-rule>
         <h3>站端值守 · {{ rule.name }} <small>V{{ rule.version }}</small></h3>
+        <StationRuleReadings v-if="rule.conditions && event.pointId" :rule="rule" :primary="event.pointId"
+          :points="points" :readings="rule.triggerReadings" :ended="rule.endReadings" event />
         <dl class="ops-grid">
+          <div v-if="rule.conditions"><dt>连续保持</dt><dd>{{ rule.holdSeconds ? rule.holdSeconds + ' 秒' : '即时触发' }}</dd></div>
+          <template v-else>
           <div><dt>触发条件</dt><dd>{{ rule.operator === 'gt' ? '高于' : '低于' }} {{ reading(rule.threshold) }} · {{ rule.holdSeconds ? '持续 ' + rule.holdSeconds + ' 秒' : '即时触发' }}</dd></div>
           <div><dt>触发读数</dt><dd>{{ reading(rule.triggerValue) }}</dd></div>
           <div><dt>恢复条件</dt><dd>{{ rule.operator === 'gt' ? '≤' : '≥' }} {{ reading(rule.recovery) }}</dd></div>
+          </template>
           <div v-if="event.closedManually"><dt>停用人</dt><dd>{{ rule.closedBy }}</dd></div>
-          <div v-else><dt>恢复读数</dt><dd>{{ reading(rule.endValue) }}</dd></div>
+          <div v-else-if="!rule.conditions"><dt>恢复读数</dt><dd>{{ reading(rule.endValue) }}</dd></div>
           <div v-if="event.closedManually" class="ops-full"><dt>停用原因</dt><dd>{{ rule.reason }}</dd></div>
         </dl>
         <div v-if="event.end === null && canOpen('automation')" class="ops-line-actions">

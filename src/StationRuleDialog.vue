@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { Plus, X } from 'lucide-vue-next'
 import OpsDialog from './OpsDialog.vue'
 import { alarmLevelNames } from './alarmLevels'
 import { siteDateTime } from './energyCalendar'
@@ -23,10 +24,28 @@ const form = ref({ ...props.draft })
 const reason = ref('')
 const issue = ref('')
 const point = computed(() => props.points.find(p => p.id === form.value.pointId))
+const byId = computed(() => new Map(props.points.map(p => [p.id, p])))
+const count = computed(() => 1 + (form.value.conditions?.length ?? 0))
 const pointIssue = computed(() => point.value && readingReason(point.value, props.delivery, props.telemetryError))
 const sample = computed(() => !pointIssue.value && isLivePoint(point.value) ? point.value : null)
 const title = computed(() => props.action === 'disable' ? '强制停用站端规则' : props.action === 'delete' ? '删除站端规则'
   : form.value.id ? '编辑站端规则' : '新建站端规则')
+
+function addCondition() {
+  if (count.value >= 4) return
+  form.value.logic ??= 'all'
+  form.value.conditions ??= []
+  form.value.conditions.push({ pointId: '', operator: 'gt', threshold: '', recovery: '' })
+  issue.value = ''
+}
+
+function secondaryReading(id: string) {
+  const p = byId.value.get(id)
+  if (!p) return '—'
+  const unavailable = readingReason(p, props.delivery, props.telemetryError)
+  if (unavailable) return reasonLabel(unavailable)
+  return isLivePoint(p) ? p.value + ' ' + p.unit : '—'
+}
 
 function example() {
   const p = sample.value
@@ -68,7 +87,14 @@ function submit() {
             <option v-for="(label, level) in alarmLevelNames" :key="level" :value="level">{{ label }}</option>
           </select>
         </label>
-        <label class="ops-field ops-full"><span>值守测点</span>
+        <div v-if="count > 1" class="ops-full station-combination">
+          <div class="business-segments" role="group" aria-label="组合逻辑">
+            <button type="button" :aria-pressed="form.logic === 'all'" @click="form.logic = 'all'">全部满足</button>
+            <button type="button" :aria-pressed="form.logic === 'any'" @click="form.logic = 'any'">任一满足</button>
+          </div>
+          <span>{{ form.logic === 'any' ? '全部恢复后结束' : '任一恢复后结束' }} · 缺测暂停判断</span>
+        </div>
+        <label class="ops-field ops-full"><span>{{ count > 1 ? '条件 1 · 主测点（事件定位与留档）' : '值守测点' }}</span>
           <select v-model="form.pointId" aria-label="值守测点" required>
             <option value="" disabled>请选择测点</option>
             <option v-if="form.pointId && !point" :value="form.pointId">{{ form.pointId }} · 暂无数据</option>
@@ -90,7 +116,40 @@ function submit() {
         <label class="ops-field"><span>恢复阈值 {{ form.operator === 'gt' ? '≤' : '≥' }} {{ point?.unit }}</span>
           <input v-model.number="form.recovery" aria-label="恢复阈值" type="number" required step="any" min="-1000000000" max="1000000000" />
         </label>
-        <label class="automation-choice ops-full"><input v-model="form.enabled" type="checkbox" />保存后启用</label>
+        <section v-for="(condition, index) in form.conditions" :key="index"
+          class="ops-full station-extra" :aria-label="'条件 ' + (index + 2)">
+          <div class="station-extra-head">
+            <b>条件 {{ index + 2 }}</b>
+            <span v-if="condition.pointId">{{ secondaryReading(condition.pointId) }}</span>
+            <button type="button" class="ops-button" :aria-label="'移除条件 ' + (index + 2)"
+              @click="form.conditions?.splice(index, 1); issue = ''"><X :size="14" />移除</button>
+          </div>
+          <label class="ops-field station-input-point"><span>关联测点</span>
+            <select v-model="condition.pointId" :aria-label="'条件 ' + (index + 2) + ' 测点'" required>
+              <option value="" disabled>请选择测点</option>
+              <option v-if="condition.pointId && !byId.has(condition.pointId)" :value="condition.pointId">{{ condition.pointId }} · 暂无数据</option>
+              <option v-for="p in points" :key="p.id" :value="p.id">{{ p.device }} · {{ highlightName(p) }} · {{ p.id }}</option>
+            </select>
+          </label>
+          <label class="ops-field"><span>方向</span>
+            <select v-model="condition.operator" :aria-label="'条件 ' + (index + 2) + ' 方向'">
+              <option value="gt">上限</option><option value="lt">下限</option>
+            </select>
+          </label>
+          <label class="ops-field"><span>触发 {{ condition.operator === 'gt' ? '>' : '<' }} {{ byId.get(condition.pointId)?.unit }}</span>
+            <input v-model.number="condition.threshold" type="number" :aria-label="'条件 ' + (index + 2) + ' 触发值'"
+              required step="any" min="-1000000000" max="1000000000" />
+          </label>
+          <label class="ops-field"><span>恢复 {{ condition.operator === 'gt' ? '≤' : '≥' }} {{ byId.get(condition.pointId)?.unit }}</span>
+            <input v-model.number="condition.recovery" type="number" :aria-label="'条件 ' + (index + 2) + ' 恢复值'"
+              required step="any" min="-1000000000" max="1000000000" />
+          </label>
+        </section>
+        <div class="ops-full station-combination">
+          <button type="button" class="ops-button" :disabled="count >= Math.min(4, points.length)"
+            @click="addCondition"><Plus :size="14" />添加条件</button>
+          <label class="automation-choice"><input v-model="form.enabled" type="checkbox" />保存后启用</label>
+        </div>
       </template>
       <template v-else-if="action === 'disable'">
         <p class="ops-error ops-full">强制停用会人工结束当前告警，并记录操作原因。</p>

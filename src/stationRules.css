@@ -20,6 +20,35 @@
   color: var(--theme-text-muted);
 }
 .station-example { padding: 6px 10px; background: var(--theme-row); }
+.station-combination, .station-extra-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.station-combination > span, .station-extra-head span { font-size: 12px; color: var(--theme-text-muted); }
+.station-combination .business-segments button[aria-pressed="true"] {
+  color: var(--theme-link);
+  background: var(--theme-accent-soft);
+  font-weight: 600;
+}
+.station-extra {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 10px;
+  min-width: 0;
+  border-top: 1px solid var(--theme-border);
+}
+.station-extra-head, .station-input-point { grid-column: 1 / -1; }
+.station-extra-head button { margin-left: auto; }
+.station-extra-head span { font-variant-numeric: tabular-nums; }
+.station-extra .ops-field { min-width: 0; }
+@media (max-width: 460px) {
+  .station-extra { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .station-extra .station-input-point + label { grid-column: 1 / -1; }
+}
 .ops-dialog .automation-form.station-rule-form .ops-form-actions { margin-inline: 0; padding-inline: 0; }
 .station-columns {
   display: grid;

@@ -54,6 +54,85 @@ class StationRulesTests(unittest.TestCase):
         self.assertTrue(self.store.accept(frame(ms, value, at, **kwargs)))
         return self.read(ms)["rules"][0]
 
+    def pair(self, ms, current, power, *, current_at=None, power_at=None):
+        item = frame(ms, current, current_at)
+        if power is not None:
+            item["samples"]["in1.p"] = [T + (ms if power_at is None else power_at), power]
+        self.assertTrue(self.store.accept(item))
+        return self.read(ms)["rules"][0]
+
+    def test_group_all_hold_waits_for_both_clocks_and_survives_missing_and_restart(self):
+        extra = dict(pointId="in1.p", operator="lt", threshold=80, recovery=85)
+        self.save(logic="all", conditions=[extra], holdSeconds=4)
+        self.assertEqual(self.pair(0, 110, 90)["state"], "normal")
+        self.assertEqual(self.pair(1000, 110, 74)["state"], "pending")
+        self.assertEqual(self.pair(2000, 110, None)["state"], "waiting")
+        self.assertEqual(self.pair(3000, 110, 74)["since"], T + 3000)
+        self.assertEqual(self.pair(7000, 112, 74, power_at=3000)["state"], "pending")
+        self.assertEqual(self.pair(8000, 114, 77, power_at=6500)["state"], "pending")
+        self.store = ReceivedSamples(self.docs, "meter", "ingest")
+        active = self.pair(9000, 111, 73, power_at=8200)
+        self.assertEqual((active["state"], active["sampleTime"]), ("active", T + 9000))
+        self.assertEqual(active["readings"], {POINT: [T + 9000, 111], "in1.p": [T + 8200, 73]})
+        original = self.read(9000)
+        self.assertTrue(self.store.accept_backfill([frame(8500, 90)], T + 9500))
+        self.assertEqual(self.read(9500), original)
+        self.assertEqual(self.pair(10000, 90, None)["alarmId"], active["alarmId"])
+        self.store.check_timeout(T + 18000)
+        self.assertIsNone(self.read(18000)["rules"][0]["readings"])
+        self.assertEqual(self.pair(19000, 98, 82)["state"], "active")
+        self.assertEqual(self.pair(20000, 98, 85)["state"], "normal")
+        events = self.read(20000)["events"]
+        self.assertEqual([e["kind"] for e in events], ["recovery", "trigger", "created"])
+        self.assertEqual(events[0]["readings"]["in1.p"], [T + 20000, 85])
+        self.assertEqual(events[1]["readings"], active["readings"])
+        self.assertEqual(self.read(20000, {POINT}), dict(events=[], rules=[]))
+        self.change(dict(action="delete", id=active["id"], version=1), 21000)
+        number = int(active["alarmId"].split("-")[1])
+        with self.store.read() as db:
+            detail = self.store.alarm_evidence(db, number)["stationRule"]
+            self.assertEqual(detail["conditions"], [extra])
+            self.assertEqual(detail["triggerReadings"], active["readings"])
+            self.assertEqual(detail["endReadings"], events[0]["readings"])
+            self.store.review_scope = {POINT}
+            self.assertNotIn("stationRule", self.store.alarm_evidence(db, number))
+
+    def test_group_any_recovery_requires_all_and_primary_sample_stays_truthful(self):
+        self.save(logic="any", conditions=[dict(pointId="in1.p", operator="lt", threshold=80, recovery=85)])
+        self.assertEqual(self.pair(0, 55, 91)["state"], "normal")
+        active = self.pair(1000, 57, 75)
+        self.assertEqual(active["state"], "active")
+        event, = self.store.alarms(T + 1000)["events"]
+        self.assertEqual((event["pointId"], event["start"]), (POINT, T + 1000))
+        self.assertNotIn("高于", event["message"])
+        self.assertEqual(self.pair(2000, 99, 90)["state"], "active")
+        self.assertEqual(self.pair(3000, 95, 90)["state"], "normal")
+        self.assertEqual(self.pair(4000, 99, 75, current_at=3500)["state"], "normal")
+        # Secondary at 4000 is only usable once a new primary can anchor it.
+        self.assertEqual(self.pair(5000, 99, 73, current_at=4500)["state"], "active")
+        event = self.read(5000)["events"][0]
+        self.assertEqual(event["readings"], {POINT: [T + 4500, 99], "in1.p": [T + 4000, 75]})
+        self.assertEqual(event["time"], T + 4500)
+
+    def test_group_rejects_bad_conditions_and_legacy_overwrite(self):
+        extra = dict(pointId="in1.p", operator="lt", threshold=80, recovery=85)
+        for item in (dict(logic="all"), dict(logic="either", conditions=[extra]),
+                     dict(logic="any", conditions=None), dict(logic="all", conditions=[extra] * 4),
+                     *(dict(logic="all", conditions=[c]) for c in [
+                         1, {}, dict(extra, operator="ge"), dict(extra, x=1), dict(extra, pointId=POINT),
+                         dict(extra, pointId="pv1.p"), dict(extra, recovery=79), dict(extra, threshold=True)])):
+            with self.subTest(item=item), self.assertRaises(RuleError):
+                self.save(**item)
+        group = self.save(logic="all", conditions=[extra])
+        key = dict(id=group["id"], version=1)
+        with self.assertRaises(RuleError):
+            self.save(**key)
+        with self.assertRaises(RuleError):
+            self.change(dict(action="delete", **key), allowed={POINT})
+        single = self.save(**key, logic="all", conditions=[])
+        self.assertNotIn("conditions", single)
+        self.assertEqual(self.pair(1000, 101, None)["state"], "active")
+
     def test_hold_requires_new_measurements_and_survives_restart(self):
         self.assertEqual(self.read(0), dict(rules=[], events=[]))
         self.save(holdSeconds=5)

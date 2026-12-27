@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
 import StationRuleDialog from './StationRuleDialog.vue'
 import StationRuleTrend from './StationRuleTrend.vue'
+import StationRuleReadings from './StationRuleReadings.vue'
 import { alarmLevelNames } from './alarmLevels'
 import { siteDateTime } from './energyCalendar'
 import type { Delivery, Point } from './model'
@@ -12,7 +13,7 @@ import { highlightName } from './pointDisplay'
 import { project } from './projectProfile'
 import { readingReason, reasonLabel, sourceLabel } from './readingEvidence'
 import { session } from './session'
-import { configuration, dispatchChannels, dispatchSummary, eventKinds, limits, newStationDraft,
+import { configuration, dispatchChannels, dispatchSummary, eventKinds, groupLabel, limits, newStationDraft,
   requestStationRules, starterPoints, stationStates, StationError, type StationDraft, type StationMutation,
   type StationRule, type StationSnapshot } from './stationRules'
 import './stationRules.css'
@@ -56,6 +57,7 @@ function reading(value: number | null, id: string) {
   return value == null ? '—' : String(value) + (unit ? ' ' + unit : '')
 }
 function sampleIssue(rule: StationRule) {
+  if (rule.conditions?.length) return '等待完整采样'
   const point = pointsById.value.get(rule.pointId)
   const reason = point && readingReason(point, props.delivery, props.telemetryError)
   return reason ? reasonLabel(reason) : '暂无有效采样'
@@ -192,8 +194,8 @@ async function submit(change: StationMutation) {
             <div class="station-row station-head"><span>规则 / 测点</span><span>触发 / 恢复</span><span>采样值</span><span>状态</span></div>
             <button v-for="rule in rules" :key="rule.id" class="station-row" type="button" :data-station-rule="rule.id"
               :aria-current="rule.id === selected?.id ? 'true' : undefined" @click="select(rule)">
-              <span><strong>{{ rule.name }}</strong><small>{{ pointName(rule.pointId) }}</small></span>
-              <span>{{ limits(rule) }}<small>{{ rule.holdSeconds ? '保持 ' + rule.holdSeconds + ' 秒' : '即时触发' }}</small></span>
+              <span><strong>{{ rule.name }}</strong><small>{{ rule.conditions ? groupLabel(rule) : pointName(rule.pointId) }}</small></span>
+              <span>{{ rule.conditions ? pointName(rule.pointId) : limits(rule) }}<small>{{ rule.holdSeconds ? '保持 ' + rule.holdSeconds + ' 秒' : '即时触发' }}</small></span>
               <span>{{ reading(rule.value, rule.pointId) }}<small v-if="rule.sampleTime">{{ siteDateTime(rule.sampleTime, true).slice(11) }}</small></span>
               <span :data-rule-state="rule.state">{{ stationStates[rule.state] }}</span>
             </button>
@@ -203,14 +205,19 @@ async function submit(change: StationMutation) {
               <h2>{{ selected.name }}</h2>
               <b :data-rule-state="selected.state">{{ stationStates[selected.state] }}</b>
             </header>
+            <StationRuleReadings v-if="selected.conditions" :rule="selected" :primary="selected.pointId"
+              :points="points" :readings="selected.readings" />
             <dl>
-              <dt>测点</dt><dd>{{ pointName(selected.pointId) }}<small>{{ selected.pointId }}</small></dd>
-              <dt>站端采样</dt><dd>
+              <template v-if="!selected.conditions">
+                <dt>测点</dt><dd>{{ pointName(selected.pointId) }}<small>{{ selected.pointId }}</small></dd>
+                <dt>触发 / 恢复</dt><dd>{{ limits(selected, pointsById.get(selected.pointId)?.unit) }}</dd>
+              </template>
+              <dt v-if="!selected.conditions || (selected.enabled && !selected.sampleTime)">站端采样</dt>
+              <dd v-if="!selected.conditions || (selected.enabled && !selected.sampleTime)">
                 <strong>{{ reading(selected.value, selected.pointId) }}</strong>
                 <small v-if="selected.sampleTime">{{ siteDateTime(selected.sampleTime, true) }}</small>
                 <small v-else-if="selected.enabled">{{ sampleIssue(selected) }}{{ selected.state === 'active' ? ' · 告警未恢复' : '' }}</small>
               </dd>
-              <dt>触发 / 恢复</dt><dd>{{ limits(selected, pointsById.get(selected.pointId)?.unit) }}</dd>
               <dt>连续保持</dt><dd>{{ selected.holdSeconds ? selected.holdSeconds + ' 秒' : '无需保持' }} · {{ alarmLevelNames[selected.level] }}</dd>
               <template v-if="selected.since">
                 <dt>{{ selected.state === 'pending' ? '开始保持' : '告警开始' }}</dt><dd>{{ siteDateTime(selected.since, true) }}</dd>
@@ -260,7 +267,9 @@ async function submit(change: StationMutation) {
                 <small>{{ siteDateTime(event.time, true) }}</small>
               </span>
               <span>{{ event.ruleName }} · v{{ event.version }}<small>{{ event.pointId }} · {{ alarmLevelNames[event.level] }}</small></span>
-              <span>{{ reading(event.value, event.pointId) }}<small>{{ limits(event) }} · {{ event.holdSeconds }} 秒</small></span>
+              <span>{{ reading(event.value, event.pointId) }}<small>{{ event.conditions ? groupLabel(event) : limits(event) }} · {{ event.holdSeconds }} 秒</small>
+                <small v-for="extra in event.conditions" :key="extra.pointId">{{ extra.pointId }} · {{ event.readings ? reading(event.readings[extra.pointId]?.[1] ?? null, extra.pointId) : limits(extra) }}</small>
+              </span>
               <span v-if="event.dispatch" :data-dispatch="event.dispatch.status">
                 {{ dispatchSummary(event.dispatch) }}
                 <small v-if="event.dispatch.assigned">{{ dispatchChannels(event.dispatch) }}</small>

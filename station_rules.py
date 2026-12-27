@@ -1,5 +1,6 @@
 """Site-local threshold rules. Callers own the SQLite transaction and access checks."""
 
+import json
 from math import isfinite
 import sqlite3
 from uuid import uuid4
@@ -12,6 +13,9 @@ from operations import STATION_ALARM_PREFIX
 RULE_LIMIT = 100
 RULE_FIELDS = {"id", "version", "name", "enabled", "pointId", "operator",
                "threshold", "recovery", "holdSeconds", "level"}
+CONDITION_FIELDS = {"pointId", "operator", "threshold", "recovery"}
+CONDITION_SET_VERSION = 1  # Checked by the deployment preflight before rolling back.
+GROUP_LIMIT = 4
 
 
 class RuleError(Exception):
@@ -50,6 +54,13 @@ def ensure_schema(db):
                   ON station_rule_event(alarm_id) WHERE kind='trigger'""")
     db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS station_rule_end
                   ON station_rule_event(alarm_id) WHERE kind IN ('recovery','disabled')""")
+    # Existing rules keep their original contract. Each event owns its condition
+    # set and source timestamps, independent of future edits to the live rule.
+    for table in ("station_rule", "station_rule_event"):
+        columns = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+        for column in ("condition_set", "observed"):
+            if column not in columns:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
 
 
 def _rows(db, sql, args):
@@ -58,17 +69,22 @@ def _rows(db, sql, args):
     return cur.execute(sql, args)
 
 
-def alarm_evidence(db, stream, alarm_id):
+def _visible(row, permitted):
+    return row["point_id"] in permitted and (not row["condition_set"] or all(
+        item["pointId"] in permitted for item in json.loads(row["condition_set"])["conditions"]))
+
+
+def alarm_evidence(db, stream, alarm_id, permitted=None):
     """Read the immutable trigger definition, even if the rule has since been edited or deleted."""
     row = _rows(db, """
         SELECT raised.*, ended.kind AS end_kind, ended.value AS end_value,
-               ended.actor AS closed_by, ended.reason AS end_reason
+               ended.actor AS closed_by, ended.reason AS end_reason, ended.observed AS end_samples
         FROM station_rule_event AS raised
         LEFT JOIN station_rule_event AS ended ON ended.alarm_id=raised.alarm_id
             AND ended.stream=raised.stream AND ended.kind IN ('recovery','disabled')
         WHERE raised.kind='trigger' AND raised.stream=? AND raised.alarm_id=?
     """, (stream, alarm_id)).fetchone()
-    if row is None:
+    if row is None or (permitted is not None and not _visible(row, permitted)):
         return {}
     manual = row["end_kind"] == "disabled"
     result = dict(stationRule=dict(
@@ -76,26 +92,31 @@ def alarm_evidence(db, stream, alarm_id):
         threshold=row["threshold"], recovery=row["recovery"], holdSeconds=row["hold_seconds"],
         triggerValue=row["value"], endValue=row["end_value"],
         closedBy=row["closed_by"] if manual else None, reason=row["end_reason"] if manual else None))
+    if row["condition_set"]:
+        result["stationRule"].update(json.loads(row["condition_set"]),
+                                     triggerReadings=json.loads(row["observed"]),
+                                     endReadings=json.loads(row["end_samples"]) if row["end_samples"] else None)
     if manual:
         result["closedManually"] = True
     return result
 
 
-def _record(db, rule, kind, at, actor, *, value=None, alarm_id=None, reason=None):
+def _record(db, rule, kind, at, actor, *, value=None, alarm_id=None, reason=None, observed=None):
     db.execute("""
         INSERT INTO station_rule_event(stream,rule_id,rule_name,version,point_id,level,kind,
-            time,value,alarm_id,actor,operator,threshold,recovery,hold_seconds,reason)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            time,value,alarm_id,actor,operator,threshold,recovery,hold_seconds,reason,condition_set,observed)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     """, (rule["stream"], rule["id"], rule["name"], rule["version"], rule["point_id"],
           rule["level"], kind, at, value, alarm_id, actor, rule["operator"],
-          rule["threshold"], rule["recovery"], rule["hold_seconds"], reason))
+          rule["threshold"], rule["recovery"], rule["hold_seconds"], reason, rule["condition_set"], observed))
 
 
 def _definition(row):
     return dict(version=row["version"], pointId=row["point_id"], operator=row["operator"],
                 threshold=row["threshold"], recovery=row["recovery"], holdSeconds=row["hold_seconds"],
                 level=row["level"], alarmId=(STATION_ALARM_PREFIX + str(row["alarm_id"])
-                                              if row["alarm_id"] is not None else None))
+                                              if row["alarm_id"] is not None else None),
+                **(json.loads(row["condition_set"]) if row["condition_set"] else {}))
 
 
 def _public_rule(row, now):
@@ -108,10 +129,13 @@ def _public_rule(row, now):
         state = "waiting"
     else:
         state = "pending" if row["since"] is not None else "normal"
-    return dict(_definition(row), id=row["id"], name=row["name"], enabled=bool(row["enabled"]),
+    result = dict(_definition(row), id=row["id"], name=row["name"], enabled=bool(row["enabled"]),
                 state=state, since=row["since"] if state in ("active", "pending") else None,
                 sampleTime=row["sample_time"] if fresh else None, value=row["value"] if fresh else None,
                 updatedAt=row["updated_at"], updatedBy=row["updated_by"])
+    if row["condition_set"]:
+        result["readings"] = json.loads(row["observed"]) if fresh else None
+    return result
 
 
 def read_rules(db, stream, permitted, now):
@@ -120,14 +144,18 @@ def read_rules(db, stream, permitted, now):
         return dict(rules=[], events=[])
     rules = [_public_rule(row, now) for row in _rows(
         db, "SELECT * FROM station_rule WHERE stream=? ORDER BY updated_at DESC, id", (stream,))
-        if row["point_id"] in permitted]
+        if _visible(row, permitted)]
     marks = ",".join("?" for _ in visible)
     events = []
     for row in _rows(db, f"""SELECT * FROM station_rule_event WHERE stream=? AND point_id IN ({marks})
                              ORDER BY id DESC LIMIT 100""", (stream, *visible)):
+        if not _visible(row, permitted):
+            continue
         events.append(dict(_definition(row), id="event-" + str(row["id"]), ruleId=row["rule_id"],
                            ruleName=row["rule_name"], kind=row["kind"], time=row["time"],
                            value=row["value"], actor=row["actor"], reason=row["reason"]))
+        if row["observed"]:
+            events[-1]["readings"] = json.loads(row["observed"])
     return dict(rules=rules, events=events)
 
 
@@ -137,29 +165,47 @@ def _text(value, limit, field):
     return value.strip()
 
 
-def _validate(rule, permitted):
-    if not isinstance(rule, dict) or rule.keys() != RULE_FIELDS:
-        raise RuleError("规则字段不完整或包含未知字段。")
+def _condition(rule, permitted):
     point = rule["pointId"]
     if not isinstance(point, str) or point not in permitted or point not in KNOWN_POINTS:
         raise RuleError("请选择本站可用的测点。")
-    if type(rule["enabled"]) is not bool or rule["operator"] not in ("gt", "lt"):
-        raise RuleError("启用状态或比较方向无效。")
-    if type(rule["holdSeconds"]) is not int or not 0 <= rule["holdSeconds"] <= 3600:
-        raise RuleError("保持时间必须为 0 至 3600 的整数秒。")
-    if type(rule["level"]) is not int or rule["level"] not in (1, 2, 3):
-        raise RuleError("告警级别无效。")
+    if rule["operator"] not in ("gt", "lt"):
+        raise RuleError("比较方向无效。")
     high, low = rule["threshold"], rule["recovery"]
     if any(type(v) not in (int, float) or not -1e9 <= v <= 1e9 or not isfinite(v) for v in (high, low)):
         raise RuleError("触发值和恢复值必须是 ±10 亿以内的有限数值。")
     if (rule["operator"] == "gt" and low > high) or (rule["operator"] == "lt" and low < high):
         raise RuleError("高限恢复值不能高于触发值，低限恢复值不能低于触发值。")
-    return _text(rule["name"], 60, "规则名称")
+    return point
+
+
+def _validate(rule, permitted):
+    if not isinstance(rule, dict) or rule.keys() not in (RULE_FIELDS, RULE_FIELDS | {"logic", "conditions"}):
+        raise RuleError("规则字段不完整或包含未知字段。")
+    if type(rule["enabled"]) is not bool:
+        raise RuleError("启用状态无效。")
+    if type(rule["holdSeconds"]) is not int or not 0 <= rule["holdSeconds"] <= 3600:
+        raise RuleError("保持时间必须为 0 至 3600 的整数秒。")
+    if type(rule["level"]) is not int or rule["level"] not in (1, 2, 3):
+        raise RuleError("告警级别无效。")
+    seen = {_condition(rule, permitted)}
+    logic, extra = rule.get("logic", "all"), rule.get("conditions", [])
+    if logic not in ("all", "any") or not isinstance(extra, list) or len(extra) >= GROUP_LIMIT:
+        raise RuleError("请选择全部或任一条件，最多支持 4 个测点。")
+    for item in extra:
+        if not isinstance(item, dict) or item.keys() != CONDITION_FIELDS:
+            raise RuleError("附加条件字段无效。")
+        point = _condition(item, permitted)
+        if point in seen:
+            raise RuleError("组合规则中的测点不能重复。")
+        seen.add(point)
+    group = json.dumps(dict(logic=logic, conditions=extra), separators=(",", ":")) if extra else None
+    return _text(rule["name"], 60, "规则名称"), group
 
 
 def _find(db, stream, key, permitted):
     row = _rows(db, "SELECT * FROM station_rule WHERE stream=? AND id=?", (stream, key)).fetchone()
-    if not row or row["point_id"] not in permitted:
+    if not row or not _visible(row, permitted):
         raise RuleError("找不到该规则。", 404)
     return row
 
@@ -169,7 +215,7 @@ def change_rule(db, stream, permitted, body, now, actor):
     fields = ("id", "version", "action")
     if action == "save" and set(body) == {"action", "rule"}:
         data = body["rule"]
-        name = _validate(data, permitted)
+        name, group = _validate(data, permitted)
     elif ((action == "delete" and set(body) == set(fields))
           or (action == "disable" and set(body) == {*fields, "reason"})):
         data = body
@@ -190,6 +236,8 @@ def change_rule(db, stream, permitted, body, now, actor):
         old = _find(db, stream, key, permitted)
         if old["version"] != version:
             raise RuleError("规则已变更，请刷新后重试。", 409)
+        if action == "save" and old["condition_set"] and "conditions" not in data:
+            raise RuleError("请使用支持组合条件的页面编辑此规则。", 409)
         if old["alarm_id"] is not None and action != "disable":
             raise RuleError("告警尚未恢复，请等待实测恢复或填写原因后人工停用。", 409)
         if old["alarm_id"] is None and action == "disable":
@@ -203,37 +251,42 @@ def change_rule(db, stream, permitted, body, now, actor):
         db.execute("""UPDATE simulation_alarm SET end=max(start, ?), message=message || '（规则已人工停用）'
                       WHERE id=? AND end IS NULL""", (now, old["alarm_id"]))
         db.execute("""UPDATE station_rule SET enabled=0, version=version+1, updated_at=?, updated_by=?,
-                      since=NULL, alarm_id=NULL, valid_until=NULL, sample_time=NULL, value=NULL WHERE id=?""",
+                      since=NULL, alarm_id=NULL, valid_until=NULL, sample_time=NULL, value=NULL, observed=NULL WHERE id=?""",
                    (now, actor, key))
         _record(db, _find(db, stream, key, permitted), "disabled", now, actor,
                 alarm_id=old["alarm_id"], reason=reason)
     else:
         values = (name, data["enabled"], data["pointId"], data["operator"], data["threshold"],
-                  data["recovery"], data["holdSeconds"], data["level"], now, actor)
+                  data["recovery"], data["holdSeconds"], data["level"], now, actor, group)
         if creating:
             db.execute("""INSERT INTO station_rule(name,enabled,point_id,operator,threshold,recovery,
-                          hold_seconds,level,updated_at,updated_by,id,stream,version)
-                          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)""", (*values, key, stream))
+                          hold_seconds,level,updated_at,updated_by,condition_set,id,stream,version)
+                          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1)""", (*values, key, stream))
             kind = "created"
         else:
             db.execute("""UPDATE station_rule SET name=?,enabled=?,point_id=?,operator=?,threshold=?,
                           recovery=?,hold_seconds=?,level=?,updated_at=?,updated_by=?,version=version+1,
-                          sample_time=NULL,value=NULL,since=NULL,valid_until=NULL WHERE id=?""", (*values, key))
+                          condition_set=?,observed=NULL,sample_time=NULL,value=NULL,since=NULL,valid_until=NULL
+                          WHERE id=?""", (*values, key))
             kind = "disabled" if old["enabled"] and not data["enabled"] else "updated"
         _record(db, _find(db, stream, key, permitted), kind, now, actor)
     return read_rules(db, stream, permitted, now)
 
 
-def _trigger(db, rule, at, value):
+def _trigger(db, rule, at, value, observed):
     device, measure = rule["point_id"].split(".")
     name, unit = MEASURES[measure]
     relation = "高于" if rule["operator"] == "gt" else "低于"
     label = f'{rule["name"]} · {name} {value} {unit} {relation} {rule["threshold"]} {unit}'.strip()
+    if observed:
+        group = json.loads(rule["condition_set"])
+        match = "全部满足" if group["logic"] == "all" else "任一满足"
+        label = f'{rule["name"]} · {1 + len(group["conditions"])} 项条件 · {match}'
     alarm = db.execute("""
         INSERT INTO simulation_alarm(point_id, device, message, level, start) VALUES (?,?,?,?,?)
     """, (rule["point_id"], DEVICE_NAMES[device], label, rule["level"], at)).lastrowid
     db.execute("INSERT INTO received_alarm(alarm_id, stream) VALUES (?,?)", (alarm, rule["stream"]))
-    _record(db, rule, "trigger", at, "站端采集", value=value, alarm_id=alarm)
+    _record(db, rule, "trigger", at, "站端采集", value=value, alarm_id=alarm, observed=observed)
     return alarm
 
 
@@ -242,6 +295,37 @@ def disconnect(db, stream):
     db.execute("""UPDATE station_rule SET valid_until=NULL,
                   since=CASE WHEN alarm_id IS NULL THEN NULL ELSE since END
                   WHERE stream=? AND valid_until IS NOT NULL""", (stream,))
+
+
+def _at_primary(rule, permitted, samples, old, arrival):
+    """Join only fresh inputs at or before the primary device timestamp.
+
+    When meters report asynchronously, a later secondary reading must not be
+    used to explain an earlier primary sample. At most the prior live frame
+    can supply its as-of value. Missing inputs are never filled in.
+    """
+    group = json.loads(rule["condition_set"])
+    anchor = samples[rule["point_id"]]
+    observed = {rule["point_id"]: anchor}
+    crossed = []
+    recovered = []
+    primary = dict(pointId=rule["point_id"], operator=rule["operator"],
+                   threshold=rule["threshold"], recovery=rule["recovery"])
+    for condition in [primary, *group["conditions"]]:
+        point = condition["pointId"]
+        pair = samples.get(point) if point in permitted else None
+        if pair and pair[0] > anchor[0]:
+            pair = old.get(point)
+        if (not pair or pair[0] < rule["updated_at"] or pair[0] > anchor[0]
+                or arrival - pair[0] >= FRESH_MS):
+            return None
+        observed[point] = pair
+        high = condition["operator"] == "gt"
+        crossed.append(pair[1] > condition["threshold"] if high else pair[1] < condition["threshold"])
+        recovered.append(pair[1] <= condition["recovery"] if high else pair[1] >= condition["recovery"])
+    if group["logic"] == "all":
+        return observed, all(crossed), any(recovered)
+    return observed, any(crossed), all(recovered)
 
 
 def evaluate(db, stream, permitted, sent, arrival, samples, old, stale_ms):
@@ -256,42 +340,61 @@ def evaluate(db, stream, permitted, sent, arrival, samples, old, stale_ms):
         last = rule["sample_time"]
         until = rule["valid_until"]
         continuous = until is not None and arrival < until
-        if not pair or pair[0] < rule["updated_at"]:
+        group = _at_primary(rule, permitted, samples, old, arrival) if pair and rule["condition_set"] else None
+        previous = rule["observed"]
+        if not pair or pair[0] < rule["updated_at"] or (rule["condition_set"] and not group):
             if until is not None:
-                updates.append((last, rule["value"], None, since if alarm else None, alarm, rule["id"]))
+                updates.append((last, rule["value"], None, since if alarm else None, alarm, previous, rule["id"]))
             continue
         at, value = pair
-        deadline = min(sent + stale_ms, at + FRESH_MS)
+        repeated = (last is not None and at <= last) or (point in old and old[point][0] == at)
+        if group:
+            inputs, crossed, recovered = group
+            prior = json.loads(previous) if previous else {}
+            earliest = min(p[0] for p in inputs.values())
+            # All devices must advance before an alarm can start or recover.
+            # A contradictory observation can cancel a pending hold immediately.
+            repeated |= any(p[0] <= prior[key][0] for key, p in inputs.items() if key in prior)
+        else:
+            earliest = at
+            high = rule["operator"] == "gt"
+            crossed = value > rule["threshold"] if high else value < rule["threshold"]
+            recovered = value <= rule["recovery"] if high else value >= rule["recovery"]
+        deadline = min(sent + stale_ms, earliest + FRESH_MS)
         # An old sample in a new heartbeat cannot start or complete a hold.
         # A heartbeat after an interruption cannot revalidate a stale point.
-        if (last is not None and at <= last) or (point in old and old[point][0] == at):
-            if continuous and at == last and deadline > until:
-                updates.append((last, rule["value"], deadline, since, alarm, rule["id"]))
-            elif not continuous and until is not None:
-                updates.append((last, rule["value"], None, since if alarm else None, alarm, rule["id"]))
+        if repeated:
+            if continuous:
+                if group and prior:
+                    deadline = min(deadline, min(p[0] for p in prior.values()) + FRESH_MS)
+                if not alarm and not crossed:
+                    since = None
+                if deadline > until or since != rule["since"]:
+                    updates.append((last, rule["value"], max(deadline, until), since, alarm, previous, rule["id"]))
+            elif until is not None:
+                updates.append((last, rule["value"], None, since if alarm else None, alarm, previous, rule["id"]))
             continue
 
-        high = rule["operator"] == "gt"
+        observed = json.dumps(inputs, separators=(",", ":")) if group else None
+        boundary = inputs.keys() if group else (point,)
         if alarm is not None:
-            recovered = value <= rule["recovery"] if high else value >= rule["recovery"]
             if recovered:
                 db.execute("UPDATE simulation_alarm SET end=? WHERE id=? AND end IS NULL", (at, alarm))
-                _record(db, rule, "recovery", at, "站端采集", value=value, alarm_id=alarm)
+                _record(db, rule, "recovery", at, "站端采集", value=value, alarm_id=alarm, observed=observed)
                 since = alarm = None
-                edges.add(point)
+                edges.update(boundary)
         else:
-            crossed = value > rule["threshold"] if high else value < rule["threshold"]
             if not crossed:
                 since = None
             else:
                 if since is None or not continuous:
                     since = at
-                if at - since >= rule["hold_seconds"] * 1000:
-                    alarm = _trigger(db, rule, at, value)
+                if not rule["hold_seconds"] or earliest - since >= rule["hold_seconds"] * 1000:
+                    alarm = _trigger(db, rule, at, value, observed)
                     since = at
-                    edges.add(point)
-        updates.append((at, value, deadline, since, alarm, rule["id"]))
+                    edges.update(boundary)
+        updates.append((at, value, deadline, since, alarm, observed, rule["id"]))
     if updates:
         db.executemany("""UPDATE station_rule SET sample_time=?,value=?,valid_until=?,
-                          since=?,alarm_id=? WHERE id=?""", updates)
+                          since=?,alarm_id=?,observed=? WHERE id=?""", updates)
     return edges

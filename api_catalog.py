@@ -305,7 +305,8 @@ def describe(path, method, points, provider=False):
                         "dispatch 记录订阅分配结果，不代表送达。canManage 表示可修改。")
         else:
             item["note"] = ("save 新建或更新规则，delete 删除，disable 人工结束活动告警并停用。"
-                            "修改需带版本号，版本冲突返回 409。")
+                            "修改需带版本号，版本冲突返回 409。主测点可另配最多 3 条 conditions，"
+                            "每条含 pointId、operator、threshold、recovery。logic 取 all 或 any，保持时长适用于整组。")
     if key == "fire-monitoring" and action:
         item["note"] = "各通道独立判断时效。传入 point 时返回趋势，采样数组为毫秒时标、点值与设备上报状态。现场事件 imageAt 只指向同通道前后 1.5 秒内最近的一帧，无画面时为空。"
     if key in ("equipment-monitoring", "vision-monitoring") and action:
