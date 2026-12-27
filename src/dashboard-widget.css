@@ -32,3 +32,17 @@
 .widget-ranking-zero { position: absolute; z-index: 1; inset-block: -1px; width: 1px; background: var(--theme-input-border); }
 .widget-ranking-fill { position: absolute; inset-block: 0; background: var(--theme-link); }
 .widget-ranking-empty { color: var(--theme-text-muted); }
+
+.board-card header > div { min-width: 0; overflow-wrap: anywhere; }
+.board-inspect {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  text-align: start; color: var(--theme-link); background: none; padding: 0;
+  border: 0; font: inherit; cursor: pointer; overflow-wrap: anywhere;
+}
+.board-inspect svg { flex: none; }
+.board-inspect:hover, .board-inspect:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.board-inspect:focus-visible { outline: 2px solid var(--theme-link); outline-offset: 2px; }
+.widget-ranking .board-inspect { display: block; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.board-quality[data-quality="stale"] { color: var(--theme-warning); }
+.board-time { display: flex; align-items: baseline; gap: .45em; flex-wrap: wrap; }
+.board-time small { margin-inline-start: auto; overflow-wrap: anywhere; }
