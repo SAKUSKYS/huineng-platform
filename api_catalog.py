@@ -27,6 +27,8 @@ NAMES = {
     "analysis/report-templates": "个人报表模板", "analysis/tariffs": "个人分时电价与对照方案",
     "analysis/solar-options": "个人光伏测算参数", "analysis/storage-options": "个人储能测算参数",
     "analysis/dashboards": "我的看板布局",
+    "analysis/benchmark": "工序与产品单耗台账",
+    "analysis/efficiency": "回路用能预算与节能项目",
     "metering": "用能计量台账", "metering/meters": "表计建档",
     "metering/readings": "登记抄表与换表", "metering/bills": "用能账单归档",
     "history-statistics": "测点历史统计", "history-quality": "分钟采集质量",
@@ -70,7 +72,7 @@ READS = {
     "vision-monitoring": "mode generatedAt channels cameras events track frame frameTimes",
     "health": "ok", "service-health": "role instanceId status checkedAt uptimeSeconds components summary",
     "service-inventory": "role instanceId port generatedAt access sites",
-    "management/v1/manifest": "instanceId projectId release frontendVersion backendVersion schemaVersion capabilities role mode managementApi routes digest",
+    "management/v1/manifest": "instanceId projectId release frontendVersion backendVersion schemaVersion capabilities role mode managementApi digest",
     "service-status": "generatedAt intervalSeconds staleAfterSeconds services events",
     "topology": "generatedAt refreshSeconds infrastructure sites",
     "architecture": "generatedAt intervalSeconds monitorAvailable services",
@@ -100,6 +102,8 @@ READS = {
     "inspections": "plans devices supportsSignature", "inspection-records": "records devices",
 }
 OPTIONAL_FIELDS = {
+    "management/v1/manifest": "routes",
+    "equipment-monitoring": "track",
     "inspection-records": "signed signature",
     "telemetry": "site delivery energy",
     "history": "transport recent stepMs backfillRanges gatewayId today yesterday",
@@ -206,9 +210,11 @@ def describe(path, method, points, provider=False):
                           if method == "GET" else "提交 siteId、revision、value（selected、boards），恢复默认传 null。"
                           "最多 20 个看板，每板 60 个组件，共 240 个。统一登录只读，版本冲突返回 409。"))
     elif key in {"analysis/plan", "analysis/responses", "analysis/report-templates", "analysis/tariffs",
-               "analysis/solar-options", "analysis/storage-options"}:
+               "analysis/solar-options", "analysis/storage-options", "analysis/benchmark", "analysis/efficiency"}:
         scope, value = {"analysis/plan": ("point、date（北京时间）", "当日负荷计划"),
                         "analysis/responses": ("point", "单条响应方案，返回按保存时间倒序排列的方案列表"),
+                        "analysis/benchmark": ("", "version 为 1，含工序 processes、产品 products 和产量 production"),
+                        "analysis/efficiency": ("point", "日预算 daily、周预算 weekly 及节能项目 projects。项目按基准日与评估日对照"),
                         "analysis/report-templates": ("", "完整模板列表，最多 30 条"),
                         "analysis/tariffs": ("", "基础价 plan 与对照规则 book，未设置部分传 null"),
                         "analysis/solar-options": ("source", "installed、hours、pr、price，留空传空字符串"),

@@ -256,6 +256,8 @@ STATION_MODULES = {
     analysis_records.SOLAR: "solar-analysis",
     analysis_records.STORAGE: "storage-analysis",
     analysis_records.DASHBOARDS: "my-dashboard",
+    analysis_records.BENCHMARK: "energy",
+    analysis_records.EFFICIENCY: "energy",
     **{path: "metering" for path in metering.ROUTES},
     **{path: "accounts" for path in ADMIN_ROUTES},
     "/api/audit": "audit-records",

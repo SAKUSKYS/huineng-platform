@@ -20,15 +20,18 @@ PLAN = "/api/analysis/plan"
 RESPONSES = "/api/analysis/responses"
 TEMPLATES = "/api/analysis/report-templates"
 TARIFFS = "/api/analysis/tariffs"
+BENCHMARK = "/api/analysis/benchmark"
+EFFICIENCY = "/api/analysis/efficiency"
 SOLAR = "/api/analysis/solar-options"
 STORAGE = "/api/analysis/storage-options"
 DASHBOARDS = "/api/analysis/dashboards"
 _SETTINGS = {TARIFFS: "分时电价", SOLAR: "光伏测算参数", STORAGE: "储能测算参数"}
-_SCOPE = {PLAN: {"point", "date"}, RESPONSES: {"point"}, TEMPLATES: set(),
+_SCOPE = {PLAN: {"point", "date"}, RESPONSES: {"point"}, TEMPLATES: set(), BENCHMARK: set(), EFFICIENCY: {"point"},
           TARIFFS: set(), SOLAR: {"source"}, STORAGE: {"source"}, DASHBOARDS: set()}
 ROUTES = {path: ("GET", "POST") for path in _SCOPE}
 PERMISSIONS = {path: "monitor.view" if path == DASHBOARDS else "analysis.view" for path in ROUTES}
 _ACTIONS = {PLAN: "analysis.plan.save", RESPONSES: "analysis.response.append",
+            BENCHMARK: "analysis.benchmark.save", EFFICIENCY: "analysis.efficiency.save",
             TEMPLATES: "analysis.templates.save", TARIFFS: "analysis.tariffs.save",
             SOLAR: "analysis.solar.save", STORAGE: "analysis.storage.save", DASHBOARDS: "analysis.dashboards.save"}
 _FIELDS = {"energy", "peak", "peakTime", "minimum", "minimumTime", "average", "coverage", "count", "missing"}
@@ -236,7 +239,7 @@ def _key(path, data, account, allowed, *, writing=False, source=None):
         _require(data["source"] in ("simulation", "ingest"), "采集来源无效。")
         if data["source"] != source:
             raise AccountError("采集来源已变更，请重新加载。", 409)
-    if path in (PLAN, RESPONSES):
+    if path in (PLAN, RESPONSES, EFFICIENCY):
         _point(data["point"], allowed)
     if path == PLAN:
         _time(data["date"])
@@ -321,6 +324,103 @@ def _visible(template, allowed):
     return all(point in allowed for point in template["config"]["circuits"])
 
 
+def _document_id(value):
+    _require(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value), "记录编号不正确。")
+    return value
+
+
+def _visible_book(book, allowed):
+    if book is None:
+        return None
+    processes = [p for p in book["processes"] if p["point"] in allowed]
+    keys = {p["id"] for p in processes}
+    products = [p for p in book["products"] if p["processId"] in keys]
+    ids = {p["id"] for p in products}
+    rows = [r for r in book["production"] if r["productId"] in ids]
+    return dict(version=1, processes=processes, products=products, production=rows)
+
+
+def _benchmark(incoming, prior, allowed, now):
+    """Do not relabel recorded production or replace temporarily hidden circuits."""
+    _fields(incoming, {"version", "processes", "products", "production"})
+    _require(type(incoming["version"]) is int and incoming["version"] == 1)
+    for key, limit in (("processes", 12), ("products", 12), ("production", 4500)):
+        _require(isinstance(incoming[key], list) and len(incoming[key]) <= limit, "记录数超过台账上限。")
+    process_ids, product_ids = {}, {}
+    names = set()
+    for row in incoming["processes"]:
+        _fields(row, {"id", "name", "point"})
+        code = _document_id(row["id"])
+        _point(row["point"], allowed)
+        row["name"] = _name(row["name"], 40)
+        _require(code not in process_ids and row["point"] not in process_ids.values()
+                 and row["name"].casefold() not in names, "工序编号、名称和回路必须唯一。")
+        process_ids[code] = row["point"]
+        names.add(row["name"].casefold())
+    names = set()
+    linked = set()
+    for row in incoming["products"]:
+        _fields(row, {"id", "name", "processId", "unit", "unitTarget", "valueTarget"})
+        code = _document_id(row["id"])
+        process = _document_id(row["processId"])
+        _require(process in process_ids and process not in linked, "请关联未被使用的工序。")
+        _require(row["unit"] in ("件", "套", "kg", "t", "m³"))
+        _require(all(type(row[k]) is int and 0 <= row[k] < 2**53 for k in ("unitTarget", "valueTarget")))
+        row["name"] = _name(row["name"], 40)
+        _require(code not in product_ids and row["name"].casefold() not in names, "产品编号和名称必须唯一。")
+        product_ids[code] = (process, row["unit"])
+        linked.add(process)
+        names.add(row["name"].casefold())
+    days = set()
+    for row in incoming["production"]:
+        _fields(row, {"productId", "day", "quantity", "cents", "source"})
+        product = _document_id(row["productId"])
+        _require(product in product_ids and 0 <= _time(row["day"]) <= now, "产品或生产日期无效。")
+        _require(row["source"] == "manual" and all(type(row[k]) is int and 0 <= row[k] < 2**53
+                                                  for k in ("quantity", "cents")), "请填写实际产量和产值。")
+        key = (product, row["day"])
+        _require(key not in days, "同一产品在同一天只能登记一条产量。")
+        days.add(key)
+    if not prior:
+        return incoming
+    visible = _visible_book(prior, allowed)
+    old_processes = {p["id"]: p["point"] for p in visible["processes"]}
+    old_products = {p["id"]: (p["processId"], p["unit"]) for p in visible["products"]}
+    if not old_processes.keys() <= process_ids.keys() or not old_products.keys() <= product_ids.keys():
+        raise AccountError("可见工序或产品已变更，请重新读取。", 409)
+    for row in visible["production"]:
+        product = row["productId"]
+        process, unit = old_products[product]
+        _require((product, row["day"]) in days and product_ids.get(product) == (process, unit)
+                 and process_ids[process] == old_processes[process], "已有产量须保留原产品、工序、计量回路和单位。")
+    hidden = _visible_book(prior, {p["point"] for p in prior["processes"]} - set(allowed))
+    for key in ("processes", "products"):
+        merged = incoming[key] + hidden[key]
+        _require(len(merged) <= 12 and len({p["id"] for p in merged}) == len(merged)
+                 and len({p["name"].casefold() for p in merged}) == len(merged),
+                 "台账已满或名称与保留记录重复。")
+    _require(len(incoming["production"]) + len(hidden["production"]) <= 4500, "最多保留 4500 条生产记录。")
+    return dict(version=1, **{k: incoming[k] + hidden[k] for k in ("processes", "products", "production")})
+
+
+def _efficiency(value, now):
+    _fields(value, {"daily", "weekly", "projects"})
+    _require(all(value[k] is None or (_number(value[k], 0, 1e10) and value[k] > 0)
+                 for k in ("daily", "weekly")), "电量预算必须为正数。")
+    _require(isinstance(value["projects"], list) and len(value["projects"]) <= 40, "最多保存 40 个节能项目。")
+    ids = set()
+    for row in value["projects"]:
+        _fields(row, {"id", "name", "before", "after", "price"})
+        code = _document_id(row["id"])
+        _require(code not in ids, "项目编号重复。")
+        ids.add(code)
+        row["name"] = _name(row["name"], 40)
+        _require(0 <= _time(row["before"]) < _time(row["after"]) <= now - _DAY,
+                 "基准日应早于评估日，且两日均已结束。")
+        _require(row["price"] is None or _number(row["price"], 0, 10000), "单价须在 0 到 10000 元/kWh 之间。")
+    return value
+
+
 def _result(version, value):
     return dict(siteId=CURRENT_SITE_ID, revision=version, value=value)
 
@@ -359,6 +459,8 @@ class AnalysisRecords:
             items = [json.loads(raw) for raw in items]
         elif path == TEMPLATES:
             items = [item for item in items if _visible(item, allowed_points)]
+        elif path == BENCHMARK:
+            items = _visible_book(items, allowed_points)
         elif path == SOLAR and fixed_dc and items is not None:
             items["installed"] = ""
         return _result(version, items)
@@ -391,6 +493,13 @@ class AnalysisRecords:
                 if path == PLAN:
                     value = stored = _plan(incoming, day, prior, now)
                     detail, target = day, "用电计划"
+                elif path == BENCHMARK:
+                    stored = _benchmark(incoming, prior, allowed_points, now)
+                    value = _visible_book(stored, allowed_points)
+                    detail, target = f"{len(value['production'])} 条生产记录", "能效对标"
+                elif path == EFFICIENCY:
+                    value = stored = _efficiency(incoming, now)
+                    detail, target = f"{len(value['projects'])} 个节能项目", "用能预算与节能项目"
                 elif path == DASHBOARDS:
                     value = stored = _dashboards(incoming, allowed_points, prior)
                     target = "我的看板"
@@ -422,7 +531,7 @@ class AnalysisRecords:
                              ON CONFLICT(owner,kind,point,day) DO UPDATE SET
                              revision=excluded.revision, document=excluded.document""",
                            (*key, version, json.dumps(stored, allow_nan=False)))
-            target_id = path.rsplit("/", 1)[1] if path in _SETTINGS or path == DASHBOARDS else point or "reports"
+            target_id = path.rsplit("/", 1)[1] if path in _SETTINGS or path in (DASHBOARDS, BENCHMARK) else point or "reports"
             CustomerAccounts.audit(db, "operation", _ACTIONS[path], account,
                                    target_id=target_id, target_label=target,
                                    detail=f"{detail} · 修订 {version}")
