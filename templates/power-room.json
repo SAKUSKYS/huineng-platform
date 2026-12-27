@@ -2,7 +2,7 @@
   "id": "power-room",
   "name": "单配电房",
   "sourceProject": "power-room",
-  "sourceRelease": "2.14.19",
+  "sourceRelease": "2.14.20",
   "home": "twin",
   "modules": [
     "twin",
@@ -12,6 +12,9 @@
     "my-dashboard",
     "power-quality",
     "station-monitoring",
+    "fire-monitoring",
+    "equipment-monitoring",
+    "vision-monitoring",
     "screen",
     "history",
     "compare",

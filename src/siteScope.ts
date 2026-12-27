@@ -10,7 +10,7 @@ const stationRoutes = new Set<Route>([
   'alarms', 'automation', 'workorders', 'inspections', 'inspection-records', 'devices', 'device', 'device-groups', 'asset-management', 'editor', 'example',
   'defects', 'shift-handover', 'workload',
   'device-topology', 'spare-parts',
-  'station-monitoring', 'metering',
+  'station-monitoring', 'fire-monitoring', 'equipment-monitoring', 'vision-monitoring', 'metering',
 ])
 
 export function hasCurrentStationAccess(current: Session | undefined = session.value) {

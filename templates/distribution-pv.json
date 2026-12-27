@@ -2,7 +2,7 @@
   "id": "distribution-pv",
   "name": "配电与光伏",
   "sourceProject": "enterprise-demo",
-  "sourceRelease": "0.21.19",
+  "sourceRelease": "0.21.20",
   "home": "overview",
   "modules": [
     "twin",
@@ -13,6 +13,9 @@
     "power-quality",
     "solar-monitoring",
     "station-monitoring",
+    "fire-monitoring",
+    "equipment-monitoring",
+    "vision-monitoring",
     "screen",
     "history",
     "compare",

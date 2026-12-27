@@ -1,0 +1,126 @@
+.watch-page {
+  --watch-blue: var(--theme-link);
+  --watch-tint: color-mix(in srgb, var(--theme-link) 10%, transparent);
+  --watch-line: var(--business-rule);
+  --watch-head: color-mix(in srgb, var(--theme-link) 4%, transparent);
+  --watch-dim: var(--theme-text-muted);
+  --watch-gap: var(--business-section-gap, 10px);
+  --watch-aside: clamp(170px, 13vw, 242px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--watch-gap);
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  font-size: 14px;
+  color: var(--theme-text);
+  scrollbar-color: var(--theme-scrollbar) transparent;
+}
+.watch-page *, .watch-page *::before, .watch-page *::after { box-sizing: border-box; }
+.watch-page :where(h2, p, b, strong, article, section) { margin: 0; }
+.watch-page :where(section, div, main, aside, article, header) { min-width: 0; }
+.watch-page button, .watch-page a { font: inherit; text-decoration: none; color: inherit; }
+.watch-page button { border: 0; background: transparent; padding: 0; cursor: pointer; }
+.watch-page button:disabled { cursor: default; opacity: .58; }
+.watch-page svg { flex-shrink: 0; }
+.watch-page :is(button,a,input,select,[tabindex]):focus-visible { outline: 2px solid var(--theme-focus); outline-offset: -2px; }
+.watch-page :is(.watch-title,.watch-row,.watch-spread,.watch-actions,.watch-head,.watch-head h2,.watch-state,.watch-icon,.watch-link,.watch-button,.watch-segments,.watch-tabs,.watch-tabs button,.watch-search) {
+  display: flex; align-items: center; gap: 8px;
+}
+.watch-page :is(.watch-title,.watch-head,.watch-spread) { justify-content: space-between; }
+.watch-page :is(.watch-title,.watch-head,.watch-actions) { flex-wrap: wrap; }
+.watch-title { flex-shrink: 0; min-height: 38px; }
+.watch-page .watch-title > .watch-row { gap: 16px; flex-wrap: wrap; }
+.watch-page .watch-state { display: inline-flex; gap: 6px; white-space: nowrap; }
+.watch-page .watch-dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.watch-page .normal { color: var(--theme-success); }
+.watch-page .alarm, .watch-page .fault { color: var(--theme-danger); }
+.watch-page .attention { color: var(--theme-warning); }
+.watch-page .offline, .watch-page .watch-muted, .watch-page .watch-source { color: var(--watch-dim); }
+.watch-page .record { color: var(--theme-link); }
+.watch-page :where(.watch-muted,.watch-source,.watch-head small) { font-size: 12px; font-weight: 400; }
+.watch-source > span { font-variant-numeric: tabular-nums; }
+.watch-head { min-height: 46px; flex-shrink: 0; padding: 7px 12px; background: var(--watch-head); border-bottom: 1px solid var(--watch-line); }
+.watch-page .watch-head h2 { font-weight: 650; font-size: 16px; line-height: 1.4; }
+.watch-head h2 svg { color: var(--watch-blue); }
+.watch-head small { color: var(--watch-dim); }
+.watch-panel { overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+.watch-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; }
+.watch-page :is(.watch-icon,.watch-button,.watch-segments,.watch-search,select) {
+  border: 1px solid var(--theme-input-border);
+  border-radius: var(--business-control-radius);
+  background: color-mix(in srgb, var(--theme-surface) 82%, transparent);
+  color: var(--theme-text);
+  font-size: 13px;
+  font-weight: 500;
+  height: 32px;
+  max-width: 100%;
+}
+.watch-page select { padding: 0 5px; }
+.watch-page :is(.watch-icon,.watch-button,.watch-link) { display: inline-flex; justify-content: center; gap: 5px; white-space: nowrap; }
+.watch-page .watch-icon { width: 32px; }
+.watch-page .watch-button { padding-inline: 10px; }
+.watch-page .watch-link { color: var(--watch-blue); text-align: left; }
+.watch-page .watch-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.watch-page :is(.watch-icon,.watch-button):is(:hover,[aria-pressed=true]):not(:disabled) { color: var(--watch-blue); background: var(--watch-tint); border-color: var(--watch-blue); }
+.watch-page :is(.watch-tabs,.watch-segments) { gap: 0; }
+.watch-page :is(.watch-tabs,.watch-segments) button {
+  padding-inline: 10px; height: 30px; min-width: 30px; white-space: nowrap;
+  display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--watch-dim);
+}
+.watch-page .watch-tabs button { padding: 0 8px; font-weight: 600; font-size: 14px; }
+.watch-page :is(.watch-segments,.watch-tabs) button:hover { color: var(--watch-blue); }
+.watch-page :is(.watch-segments,.watch-tabs) button[aria-pressed=true] {
+  color: var(--watch-blue); font-weight: 650; background: var(--watch-tint); box-shadow: inset 0 -2px var(--watch-blue);
+}
+.watch-page .watch-tabs button[aria-pressed=true] { background: transparent; }
+.watch-page .watch-search { padding: 0 8px; width: 184px; color: var(--watch-dim); gap: 6px; }
+.watch-page .watch-search:focus-within { border-color: var(--theme-focus); }
+.watch-page .watch-search input { min-width: 0; width: 100%; height: 100%; background: transparent; box-shadow: none; border: 0; outline: none; padding: 0; color: var(--theme-text); font: inherit; }
+.watch-search input::placeholder { color: var(--watch-dim); }
+.watch-page .watch-empty { display: grid; place-items: center; flex: 1; min-height: 90px; padding: 24px; color: var(--watch-dim); text-align: center; }
+.watch-page .watch-error { color: var(--theme-warning); font-size: 13px; }
+.watch-page .watch-error button { margin-left: 10px; }
+.watch-directory .watch-head > span { color: var(--watch-dim); font-size: 12px; }
+.watch-directory .watch-scroll > button {
+  width: 100%; display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 8px 12px;
+  color: var(--theme-text); text-align: left; line-height: 1.45; overflow-wrap: anywhere;
+}
+.watch-directory .watch-scroll > button[aria-pressed=true] {
+  color: var(--watch-blue); background: var(--watch-tint); font-weight: 650; box-shadow: inset 3px 0 var(--watch-blue);
+}
+.watch-directory .watch-scroll > button:hover, .watch-table tbody tr:hover { background: var(--watch-tint); }
+.watch-directory .watch-scroll > button > span:last-child { margin-left: auto; font-size: 12px; color: var(--watch-dim); }
+.watch-table { width: 100%; text-align: left; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.watch-table th, .watch-table td { padding: 8px 12px; vertical-align: middle; white-space: nowrap; border-bottom: 1px solid var(--watch-line); }
+.watch-table th { position: sticky; top: 0; z-index: 1; color: var(--watch-dim); background: var(--theme-surface-muted); font-size: 12px; }
+.watch-table :is(th,td):first-child { padding-left: 14px; }
+.watch-table .watch-link { font-weight: 600; font-size: 14px; }
+.watch-table small { display: block; margin-top: 3px; font-size: 12px; color: var(--watch-dim); }
+.watch-table tr[aria-selected] { cursor: pointer; }
+.watch-table tr[aria-selected=true] { background: var(--watch-tint); }
+.watch-table tr[aria-selected=true] td:first-child { box-shadow: inset 3px 0 var(--watch-blue); }
+.watch-table td b { font-size: 14px; }
+@media (max-width: 1250px) {
+  .watch-page { --watch-aside: 164px; }
+  .watch-head { padding-inline: 9px; }
+  .watch-table td, .watch-table th { padding-inline: 8px; }
+  .watch-page .watch-search { width: 160px; }
+  .watch-page .watch-actions { gap: 5px; }
+}
+@media (max-width: 900px) {
+  .watch-page { --watch-gap: 8px; }
+  .watch-title .watch-source { font-size: 12px; }
+  .watch-page .watch-head h2 { font-size: 15px; }
+  .watch-scroll { overscroll-behavior: auto; }
+}
+@media (max-width: 600px) {
+  .watch-page .watch-title > .watch-row { gap: 8px; width: 100%; justify-content: space-between; }
+  .watch-page .watch-title .watch-source { gap: 5px; font-size: 11px; }
+  .watch-page .watch-button { font-size: 12px; padding-inline: 7px; }
+  .watch-page .watch-segments button { font-size: 12px; padding-inline: 8px; }
+  .watch-page .watch-actions { max-width: 100%; }
+  .watch-page .watch-title h1 { font-size: 21px; }
+  .watch-page .watch-search { flex: 1 1 125px; min-width: 110px; }
+  .watch-page .watch-head .watch-actions { flex-grow: 1; justify-content: flex-end; }
+}

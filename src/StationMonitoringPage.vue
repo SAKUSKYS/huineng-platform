@@ -230,6 +230,7 @@ function viewTrend(event: MonitoringEvent) {
     <header class="station-monitor-heading" :class="{ 'station-gateway-heading': gateway }">
       <h1 id="station-monitoring-title">站房监测</h1>
       <div class="station-monitor-controls">
+        <a v-if="canOpen('fire-monitoring')" class="button outline" href="#/fire-monitoring">消防监测<ArrowUpRight :size="14" /></a>
         <label v-if="demo || !activeSite"><span>站房</span><select :value="activeSite?.id ?? ''" aria-label="站房选择" @change="setSite">
           <option v-if="!activeSite" value="">选择站房</option>
           <option v-for="site in stations" :key="site.id" :value="site.id">{{ site.name }}</option>

@@ -2,7 +2,7 @@
   "id": "enterprise",
   "name": "综合企业全功能",
   "sourceProject": "enterprise-demo",
-  "sourceRelease": "0.21.19",
+  "sourceRelease": "0.21.20",
   "home": "twin",
   "modules": [
     "twin",
@@ -15,6 +15,9 @@
     "storage",
     "microgrid",
     "station-monitoring",
+    "fire-monitoring",
+    "equipment-monitoring",
+    "vision-monitoring",
     "screen",
     "history",
     "compare",

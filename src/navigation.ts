@@ -5,7 +5,7 @@ const routes = [
   'solar-monitoring', 'solar-analysis', 'storage', 'storage-analysis', 'microgrid', 'microgrid-analysis',
   'data-query', 'carbon-analysis', 'defects', 'shift-handover', 'workload',
   'device-topology', 'spare-parts',
-  'station-monitoring', 'metering',
+  'station-monitoring', 'fire-monitoring', 'equipment-monitoring', 'vision-monitoring', 'metering',
   'alarms', 'notifications', 'automation', 'workorders', 'inspections', 'inspection-records', 'sites', 'devices', 'device', 'device-groups', 'asset-management', 'product-models', 'model-library', 'editor', 'example',
   'account-setup', 'account', 'accounts', 'permission-groups', 'organization', 'audit-records', 'platform-authorization',
   'settings',

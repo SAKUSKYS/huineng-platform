@@ -2,7 +2,7 @@
 import SimulationSwitchButton from './SimulationSwitchButton.vue'
 import './business-page.css'
 import { computed, ref, watch } from 'vue'
-import { ArrowLeft, ClipboardPlus } from 'lucide-vue-next'
+import { ArrowLeft, ClipboardPlus, Video } from 'lucide-vue-next'
 import { alarmLevelNames, alarmState, alarmStateLabel } from './alarmLevels'
 import { deviceCode } from './deviceData'
 import { deviceHealth, healthLabel, isLivePoint, lastReading, reasonLabel } from './readingEvidence'
@@ -20,17 +20,17 @@ import PointWindow, { type WindowStats } from './PointWindow.vue'
 import { phaseReadings } from './readingInspection'
 import OverviewLoadChart from './OverviewLoadChart.vue'
 import { useAlarmFeed, useMonitoringFeed, useMonitorQuery, type HistoryFeed } from './useMonitoringFeed'
-import { allows, canReadHistory } from './permissions'
+import { allows, canOpen, canReadHistory } from './permissions'
 import { formatValue, qualityText } from './useWorkbench'
 import { canCompare, energyHighlights, highlightName, historyLabel, isAnalog, isValidPoint, pointNumber, pointPrecision } from './pointDisplay'
-import { followReturn, isPlainClick, returnHref, updateRouteQuery } from './navigation'
+import { followReturn, isPlainClick, returnHref, routeHref, updateRouteQuery } from './navigation'
 
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean; delivery?: Delivery; source?: string }>()
 const { rows, origin } = useReadingRows(props)
 const query = useMonitorQuery()
 const requested = computed(() => query.value.get('device') ?? '')
-const listHref = computed(() => returnHref(query.value.get('from'), 'devices', 'device-groups', 'sites', 'overview', 'screen', 'twin', 'device-topology') ?? '#/devices')
-const returnLabels: Record<string, string> = { '#/sites': '返回站点', '#/device-groups': '返回设备分组', '#/overview': '返回运行总览', '#/screen': '返回监控大屏', '#/twin': '返回三维看板', '#/device-topology': '返回设备拓扑' }
+const listHref = computed(() => returnHref(query.value.get('from'), 'devices', 'device-groups', 'sites', 'overview', 'screen', 'twin', 'device-topology', 'equipment-monitoring', 'vision-monitoring') ?? '#/devices')
+const returnLabels: Record<string, string> = { '#/sites': '返回站点', '#/device-groups': '返回设备分组', '#/overview': '返回运行总览', '#/screen': '返回监控大屏', '#/twin': '返回三维看板', '#/device-topology': '返回设备拓扑', '#/equipment-monitoring': '返回实时监控', '#/vision-monitoring': '返回智能设备' }
 const listLabel = computed(() => returnLabels[listHref.value.split('?')[0]!] ?? '设备台账')
 const selectedDevice = computed(() => props.points.find(p => deviceCode(p) === requested.value) ??
   props.points.find(p => p.device === requested.value))
@@ -163,6 +163,7 @@ const deviceQuery = computed(() => encodeURIComponent(name.value))
       </div>
       <div class="detail-actions">
         <a :href="listHref" @click="followReturn($event, listHref)"><ArrowLeft :size="15" />{{ listLabel }}</a>
+        <a v-if="name && code && canOpen('equipment-monitoring')" :href="routeHref('equipment-monitoring', { device: code })"><Video :size="15" />实时监控</a>
         <SimulationSwitchButton v-if="name && code" :point-id="code + '.s'" />
         <a v-if="name && allows('workorders.manage')" class="detail-primary" @click="manual" :href="`#/workorders?new=1&device=${deviceQuery}`"><ClipboardPlus :size="16" />新建工单</a>
       </div>

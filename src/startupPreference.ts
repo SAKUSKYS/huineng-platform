@@ -8,7 +8,8 @@ import { session } from './session'
 
 const safeRoutes = new Set<PageRoute>([
   'project-hub', 'overview', 'live', 'points', 'twin', 'my-dashboard', 'power-quality', 'solar-monitoring', 'storage', 'microgrid',
-  'station-monitoring', 'history', 'energy', 'load-analysis', 'metering', 'alarms', 'sites', 'devices', 'asset-management',
+  'station-monitoring', 'fire-monitoring', 'equipment-monitoring', 'vision-monitoring',
+  'history', 'energy', 'load-analysis', 'metering', 'alarms', 'sites', 'devices', 'asset-management',
 ])
 const groups = [{ label: '首页', links: [menuHome] }, ...menuEntries]
 export const startupOptions = computed(() => groups.map(group => ({

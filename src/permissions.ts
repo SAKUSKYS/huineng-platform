@@ -13,6 +13,7 @@ const pagePermissions: Partial<Record<PageRoute, readonly Permission[]>> = {
   overview: ['monitor.view'], screen: ['monitor.view'], twin: ['monitor.view'], 'model-library': ['monitor.view', 'devices.view'], 'my-dashboard': ['monitor.view'],
   'solar-monitoring': ['monitor.view'], storage: ['monitor.view'], microgrid: ['monitor.view'],
   'station-monitoring': ['monitor.view'], metering: ['analysis.view'],
+  'fire-monitoring': ['monitor.view'], 'equipment-monitoring': ['monitor.view'], 'vision-monitoring': ['monitor.view'],
   'solar-analysis': ['analysis.view'], 'storage-analysis': ['analysis.view'], 'microgrid-analysis': ['analysis.view'],
   'data-query': ['analysis.view'], 'carbon-analysis': ['analysis.view'],
   sites: ['devices.view'], devices: ['devices.view'], device: ['devices.view'], points: ['devices.view'], 'device-groups': ['devices.view'], 'asset-management': ['devices.view'], 'product-models': ['devices.view'],

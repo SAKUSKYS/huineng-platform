@@ -7,7 +7,7 @@ import {
   EnterpriseOverview, ProjectHub, RenewableDisplay, SolarMonitoringPage, SolarAnalysisPage,
   StoragePage, MicrogridPage, DataQueryPage, CarbonAnalysisPage, DemandAnalysisPage,
   OperationsHandoverPage, SparePartsPage, DeviceTopologyPage, StationMonitoringPage, MeteringPage,
-  SettingsPage,
+  SettingsPage, FireMonitoringPage, VideoMonitoringPage,
 } from './asyncPages'
 import { Activity, AlignCenterHorizontal, AlignCenterVertical, ArrowLeft, Bell, Building2, Check, ChevronRight, CircleAlert, Copy, Eye, Focus, Hand, IndentDecrease, IndentIncrease, Maximize, Menu, Minimize, Minus, Network, PencilRuler, MousePointer2, Plus, Redo2, RefreshCw, Save, Send, SquareDashedMousePointer, ToggleRight, Trash2, Undo2, X } from 'lucide-vue-next'
 import AccountAccess from './AccountAccess.vue'
@@ -457,6 +457,9 @@ onBeforeUnmount(() => {
       <SparePartsPage v-else-if="route === 'spare-parts'" />
       <DeviceTopologyPage v-else-if="route === 'device-topology'" :points="points" />
       <StationMonitoringPage v-else-if="route === 'station-monitoring'" />
+      <FireMonitoringPage v-else-if="route === 'fire-monitoring'" />
+      <VideoMonitoringPage v-else-if="route === 'equipment-monitoring' || route === 'vision-monitoring'" :key="route"
+        :vision="route === 'vision-monitoring'" :points="points" :delivery="telemetry?.delivery" :telemetry-error="telemetryError" />
       <MeteringPage v-else-if="route === 'metering'" />
       <AccountAccess v-else-if="route === 'account-setup'" mode="setup" />
       <AccountAccess v-else-if="route === 'account'" mode="password" />

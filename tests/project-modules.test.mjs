@@ -47,7 +47,8 @@ test('distribution keeps all shared pages, blocks disabled deep links and ignore
     const expected = catalog.templates.find(template => template.id === 'distribution').routeIds
     assert.equal(menu.isDistributionProject, true)
     assert.equal(menu.menuHome.route, 'twin')
-    assert.equal(routes.length, 38)
+    assert.equal(routes.length, 41)
+    for (const view of ['fire-monitoring','equipment-monitoring','vision-monitoring']) assert.ok(routes.includes(view))
     assert.deepEqual(new Set(routes), new Set(expected))
     for (const id of [...expected, 'device', 'account-setup', 'permission-groups', 'organization', 'settings', 'notifications']) {
       assert.equal(canOpen(id), true, id)
@@ -68,6 +69,7 @@ test('distribution keeps all shared pages, blocks disabled deep links and ignore
     assert.deepEqual([...(await load('menuPreferences')).hiddenMenuRoutes.value], ['history'])
     session.value = { mode: 'authenticated', user: { administrator: false, permissions: ['monitor.view'], siteScope: [] } }
     assert.equal(deepLink('#/display'), false)
+    for (const view of ['fire-monitoring','equipment-monitoring','vision-monitoring']) assert.equal(deepLink('#/' + view), false)
     assert.equal(deepLink('#/accounts'), false)
     assert.equal(deepLink('#/account'), true)
     const { canReadHistory } = await load('permissions')
