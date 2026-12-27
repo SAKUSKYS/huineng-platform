@@ -2,7 +2,7 @@
   "id": "solar-storage",
   "name": "光伏与储能",
   "sourceProject": "enterprise-demo",
-  "sourceRelease": "0.21.30",
+  "sourceRelease": "0.21.31",
   "home": "solar-monitoring",
   "modules": [
     "twin",
