@@ -30,6 +30,7 @@ NAMES = {
     "analysis/benchmark": "工序与产品单耗台账",
     "analysis/efficiency": "回路用能预算与节能项目",
     "workorders/costs": "工单费用台账",
+    "device-care": "设备维保与技术档案",
     "metering": "用能计量台账", "metering/meters": "表计建档",
     "metering/readings": "登记抄表与换表", "metering/bills": "用能账单归档",
     "history-statistics": "测点历史统计", "history-quality": "分钟采集质量",
@@ -278,6 +279,12 @@ def describe(path, method, points, provider=False):
     if key == "project-runtime" and action and not provider:
         item["note"] = ("数据库明细包含最近 8 份本机备份的登记时间、版本、文件状态和完整校验时间。"
                         "运行巡检仅读取登记和文件属性，不执行整库校验。")
+    if key == "device-care":
+        item.update(access="设备查看" if method == "GET" else "本站管理员",
+                    fields="device revision today canManage items".split(),
+                    note=("按 device 查计划、试验、合同与文档，附 file 序号时仅返回 base64 编码的 pdf。"
+                          if method == "GET" else "按 device 登记，提交 revision 与 kind。service 保养，test 试验，contract 合同，"
+                          "document 资料，reading 计数，complete 复核，retire 归档。可附 1 MiB 以内的 PDF。"))
     if key == "workorders/costs":
         item.update(access="工单查看" if method == "GET" else "工单处理及查看",
                     fields="id revision status canPost canMove entries totals".split(),

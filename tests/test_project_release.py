@@ -55,6 +55,9 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn("workorder_costs.py", releases.runtime_files(runtime))
         server.write_text("import workorder_costs\n", encoding="utf-8")
         self.assertIn("workorder_costs.py", releases.runtime_files(runtime))
+        self.assertNotIn("device_care.py", releases.runtime_files(runtime))
+        server.write_text("import device_care\n", encoding="utf-8")
+        self.assertIn("device_care.py", releases.runtime_files(runtime))
 
     def make_site(self, name):
         project = self.root / "projects" / name

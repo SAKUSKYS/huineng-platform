@@ -57,6 +57,7 @@ import alarm_capture
 import feeder_review
 import circuit_diagnostics
 import workorder_costs
+import device_care
 import calculated_points
 import mobile_access
 import station_watch
@@ -139,6 +140,7 @@ API_METHODS = {
     "/api/field-events": ("GET",),
     "/api/workorders": ("GET", "POST"),
     workorder_costs.PATH: ("GET", "POST"),
+    device_care.PATH: ("GET", "POST"),
     "/api/workorders/assignment": ("POST",),
     "/api/workorders/status": ("POST",),
     "/api/workorders/notes": ("POST",),
@@ -178,6 +180,7 @@ OPERATOR_ROUTES = {
     "/api/alarms/acknowledge", "/api/alarms/notes", "/api/workorders",
     "/api/workorders/assignment", "/api/workorders/status", "/api/workorders/notes",
     workorder_costs.PATH,
+    device_care.PATH,
     "/api/inspections", "/api/inspections/status", "/api/inspections/execute",
 }
 ADMIN_ROUTES = {"/api/accounts", "/api/accounts/reset-password", "/api/permission-groups",
@@ -218,6 +221,8 @@ BUSINESS_PERMISSIONS = {
        for module in ("inspections" if path == field_records.VISIT_PHOTOS else "workorders",)},
     ("/api/workorders", "GET"): {"workorders.view"},
     (workorder_costs.PATH, "GET"): {"workorders.view"},
+    (device_care.PATH, "GET"): {"devices.view"},
+    (device_care.PATH, "POST"): {"devices.view"},
     (workorder_costs.PATH, "POST"): {"workorders.manage", "workorders.view"},
     ("/api/workorders", "POST"): {"workorders.manage"},
     ("/api/workorders/assignment", "POST"): {"workorders.manage"},
@@ -261,6 +266,7 @@ STATION_MODULES = {
     analysis_records.SOLAR: "solar-analysis",
     analysis_records.STORAGE: "storage-analysis",
     analysis_records.DASHBOARDS: "my-dashboard",
+    device_care.PATH: "devices",
     analysis_records.BENCHMARK: "energy",
     analysis_records.EFFICIENCY: "energy",
     **{path: "metering" for path in metering.ROUTES},
@@ -1811,6 +1817,9 @@ class Handler(health.LocalHandler):
         self.send_json(result, status)
 
     def serve_operations(self, operations, path, query, account):
+        if path == device_care.PATH:
+            self.serve_care(query, account)
+            return
         if path == workorder_costs.PATH:
             if account is None and (not health.local_request(self) or self.server.telemetry.ingest):
                 raise RequestError(403, "请登录本站账号。")
@@ -1847,6 +1856,32 @@ class Handler(health.LocalHandler):
         else:
             kind = path.rsplit("/", 1)[-1]
             self.send_json(operations.update_order(kind, body, now, actor=actor))
+
+    def serve_care(self, query, account):
+        if account is None and (not health.local_request(self) or self.server.telemetry.ingest):
+            raise RequestError(403, "请登录本站账号。")
+        manage = not account or bool(account["administrator"] and not account.get("sso"))
+        try:
+            params = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+        except ValueError:
+            raise RequestError(400, "维保查询参数无效。") from None
+        if set(params) - {"device", "file"} or len(params.get("device", [])) != 1:
+            raise RequestError(400, "请选择一个设备。")
+        device = params["device"][0]
+        if not any(p.startswith(device + ".") for p in self.server.store.point_ids):
+            raise RequestError(404, "本站未找到该设备。")
+        file = params.get("file", [None])[0]
+        care = self.server.device_care
+        if self.command == "GET":
+            if file is not None and not re.fullmatch(r"[1-9][0-9]{0,3}", file):
+                raise RequestError(400, "附件编号无效。")
+            self.send_json(care.read(device, manage, int(file) if file else None))
+            return
+        if not manage:
+            raise RequestError(403, "请使用本站管理员账号登记维保。")
+        if file is not None or self.headers.get_content_type() != "application/json":
+            raise RequestError(400, "请提交维保登记表单。")
+        self.send_json(care.save(device, self.read_json(), account["username"] if account else OPERATOR))
 
     def serve_inspections(self, path, query, account):
         inspections = self.server.inspections
@@ -2047,6 +2082,7 @@ class HuinengServer(health.LocalServer):
                                               alarm_source=self.monitoring if self.receiver else None)
             self.field_changes = field_records.Changes(self.operations)
             self.work_costs = workorder_costs.WorkCosts(self.operations, self.spares)
+            self.device_care = device_care.DeviceCare(self.operations)
             self.reports = DailyReports(self)
             self.project_runtime = ProjectRuntime(self)
             self.site_forecasts.observer = self.project_runtime.note_link
