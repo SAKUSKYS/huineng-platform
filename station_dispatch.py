@@ -19,7 +19,7 @@ BATCH_SIZE = 64
 _REQUIRED = {"alarms.view", "notifications.manage"}
 
 
-def _subscriptions(rows, settings):
+def _subscriptions(rows, settings, authorization=None):
     """Reduce the station's current account snapshot to routing flags only."""
     eligible = False
     subscriptions = []
@@ -30,7 +30,11 @@ def _subscriptions(rows, settings):
             scope = stored_site_scope(row)
             if scope != "all" and CURRENT_SITE_ID not in scope:
                 continue
-            if not _REQUIRED.issubset(effective_permissions(row)):
+            permissions = effective_permissions(row)
+            if authorization is not None:
+                # Local administrators also remain subject to the tenant's module grants.
+                permissions = authorization.limit({"permissions": permissions})["permissions"]
+            if not _REQUIRED.issubset(permissions):
                 continue
             eligible = True
             raw = json.loads(row["preferences"])
@@ -96,7 +100,8 @@ class StationDispatch:
     is the cursor for this stream. Each bounded batch commits in full or retries.
     """
 
-    def __init__(self, documents, monitoring):
+    def __init__(self, documents, monitoring, *, identity=None):
+        self.identity = identity
         self.site_name = "本站"
         self.business = documents.path.as_uri()
         self.events = monitoring.documents.path.as_uri()
@@ -128,7 +133,7 @@ class StationDispatch:
                 ORDER BY id LIMIT ?
             """, (self.stream, self.stream, BATCH_SIZE)).fetchall()
 
-    def _snapshot(self):
+    def _snapshot(self, authorization):
         # No account names, credential fields or anonymous browser preferences.
         # Release the read transaction before decoding addresses or taking a write lock.
         with closing(sqlite3.connect(self.business + "?mode=ro", uri=True, timeout=.05)) as db:
@@ -144,7 +149,7 @@ class StationDispatch:
                 JOIN customer_account a ON a.id=p.owner_id
                 JOIN customer_permission_group g ON g.id=a.group_id
             """).fetchall() if any(policy["settings"]["channels"].values()) else []
-        return publication, policy, _subscriptions(rows, policy["settings"])
+        return publication, policy, _subscriptions(rows, policy["settings"], authorization)
 
     def process(self):
         """Called by the watchdog, never by the ingest or list request."""
@@ -152,7 +157,10 @@ class StationDispatch:
             events = self._pending()
             if not events:
                 return 0
-            publication, policy, (subscriptions, empty_reason) = self._snapshot()
+            # Resolve once per nonempty batch, outside all SQLite transactions. This
+            # uses the same bound, expiring offline policy as local account requests.
+            authorization = self.identity.resolve(None)[0] if self.identity else None
+            publication, policy, (subscriptions, empty_reason) = self._snapshot(authorization)
             decisions = {key: _decide(*key, policy["settings"], subscriptions, empty_reason)
                          for key in {(kind, level) for _, kind, level, *_ in events}}
             now = time.time_ns() // 1_000_000
@@ -163,6 +171,13 @@ class StationDispatch:
                 batch.append((self.stream, event_id, now, policy["revision"], reason, accounts,
                               counts["email"], counts["sms"], counts["wecom"], counts["dingtalk"], preview))
             with closing(sqlite3.connect(self.events + "?mode=rw", uri=True, timeout=.05)) as db, db:
+                if self.identity and any(accounts for _, accounts, _ in decisions.values()):
+                    # A policy may change or expire while preparing the batch. Never
+                    # refresh over the network while holding the writer reservation.
+                    db.execute("BEGIN IMMEDIATE")
+                    if (authorization != self.identity.cached
+                            or authorization is not None and not authorization.active):
+                        return 0  # Retry under the new policy without advancing the cursor.
                 db.executemany("""
                     INSERT INTO station_dispatch
                         (stream,event_id,processed_at,revision,reason,accounts,email,sms,wecom,dingtalk,preview)

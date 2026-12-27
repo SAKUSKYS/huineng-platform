@@ -1819,7 +1819,7 @@ class HuinengServer(health.LocalServer):
                 self.monitoring = self.receiver.monitoring
                 self.station_control = None
                 if not self.multi_gateway:
-                    self.station_dispatch = StationDispatch(self.store, self.monitoring)
+                    self.station_dispatch = StationDispatch(self.store, self.monitoring, identity=self.identity)
                     if not self.receiver.ingest:
                         self.station_control = StationControl(self)
                 self.telemetry = self.receiver
