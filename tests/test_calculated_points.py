@@ -132,6 +132,12 @@ class CalculationApiTests(unittest.TestCase):
         self.push(readings)
         self.clock += 2000
         self.push(readings)
+        # A backfilled snapshot is in the ring but has no live signed heartbeat.
+        with self.app.store.write() as db:
+            replay = {k: [sent+1000, 7] for k in readings}
+            db.execute("INSERT INTO received_recent VALUES (?,?,?)",
+                       (self.app.monitoring.stream, sent+1000, json.dumps(replay)))
+        self.assertEqual(len(self.call(url)["samples"]), 1)
         self.clock += 2000
         self.push({"in1.p": [self.clock, 0], "out1.p": [self.clock, 6]})
         self.assertEqual(self.call(url)["item"]["reason"], "除数为零")

@@ -153,6 +153,7 @@ def _window(db, formula, now):
         WHERE stream=? AND sent BETWEEN ? AND ? ORDER BY sent""", (store.stream, start, now)))
     change = next(versions, None)
     for sent, *row in db.execute(f"""SELECT sent,{columns} FROM received_recent
+            CROSS JOIN received_frame USING(stream,sent)
             WHERE stream=? AND sent BETWEEN ? AND ? ORDER BY sent LIMIT 3001""",
             (*paths, store.stream, start, now)):
         while change and change[0] <= sent:
