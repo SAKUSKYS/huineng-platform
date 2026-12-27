@@ -67,6 +67,7 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(counts["分钟补传"], 9)
         self.assertEqual(counts["分钟样本"], 22)
         self.assertEqual(counts["小时样本"], 22)
+        self.assertNotIn("测点告警留档", counts)
         self.assertEqual(data.read_bytes(), before)
         self.assertEqual(self.live.execute("SELECT * FROM customer_session").fetchall(), [(15,)])
         self.assertEqual(backup.read(self.output.with_name(backup.BINDING)), dict(instanceId="room", tenantId="north"))
@@ -78,6 +79,30 @@ class TestBackup(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "禁止覆盖"):
             backup.recover(self.plan, OFFICER, data, receipt)
         self.assertEqual(saved, self.output.read_bytes())
+
+    def test_recovery_reports_shared_readings_and_missing_trigger_on_its_own_stream(self):
+        import alarm_capture
+        alarm_capture.ensure_schema(self.live)
+        self.live.executemany("INSERT INTO alarm_capture VALUES (?,?,?,?,?,?,?,?,?)", [
+            (1, 8, "out1.i", 1000, 0, 4000, None, 1, 0),
+            (2, 8, "out1.i", 2000, 0, 5000, None, 1, 0),
+            (3, 9, "out1.i", 1000, 0, 4000, None, 1, 0)])
+        self.live.executemany("INSERT INTO alarm_capture_sample VALUES (?,?,?,?,?)", [
+            (8, "out1.i", 1000, 155.5, 0), (8, "out1.i", 2000, 149.5, 1),
+            (9, "out2.i", 1000, 45.0, 0), (9, "out1.i", 2000, 12.0, 0)])
+        self.live.commit()
+        self.plan.databases = {"room": self.active}
+        snapshot = backup.create(self.plan, OFFICER)
+        self.plan.databases = {"room": self.output}
+        data, receipt = backup.source(snapshot.parent, self.owner, restore=True)
+        counts = backup.inspect_copy(data)
+        self.assertEqual(counts["测点告警留档"], 3)
+        self.assertEqual(counts["留档读数"], 4)
+        self.assertEqual(counts["缺少触发读数"], 1)
+        self.assertEqual(backup.recover(self.plan, OFFICER, data, receipt), counts)
+        with closing(sqlite3.connect(self.output)) as db:
+            self.assertEqual(db.execute("""SELECT at,value,interrupted FROM alarm_capture_sample
+                WHERE stream=8 AND point='out1.i' ORDER BY at""").fetchall(), [(1000, 155.5, 0), (2000, 149.5, 1)])
 
     def test_restored_account_can_read_its_own_plans_templates_and_meter_ledger(self):
         from functools import partial

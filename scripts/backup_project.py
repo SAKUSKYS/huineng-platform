@@ -25,6 +25,7 @@ RECEIPT = "snapshot.json"
 BINDING = ".huineng-instance.json"
 INDEX = ".huineng-backups.json"
 COUNTS = (("customer_account", "账号"), ("ops_work_order", "工单"), ("ops_alarm_record", "告警记录"),
+          ("alarm_capture", "测点告警留档"), ("alarm_capture_sample", "留档读数"),
           ("received_stream", "采集通道"), ("received_frame", "实时帧"),
           ("meter_registry", "表计"), ("meter_reading", "抄表记录"), ("meter_bill", "用能账单"),
           ("analysis_response", "需求响应方案"))
@@ -144,6 +145,13 @@ def inspect_copy(path):
                 and "service_samples" not in tables, "副本不是可恢复的客户业务库")
         counts = {label: db.execute(f"SELECT count(*) FROM {name}").fetchone()[0]
                   for name, label in COUNTS if name in tables}
+        if "alarm_capture" in tables:
+            # Report gaps separately. Older snapshots and unaffected records remain recoverable.
+            counts["缺少触发读数"] = db.execute("""
+                SELECT count(*) FROM alarm_capture c WHERE NOT EXISTS (
+                    SELECT 1 FROM alarm_capture_sample s
+                    WHERE s.stream=c.stream AND s.point=c.point AND s.at=c.trigger_at
+                )""").fetchone()[0] if "alarm_capture_sample" in tables else counts["测点告警留档"]
         if "analysis_document" in tables:
             counts["负荷计划"] = db.execute(
                 "SELECT count(*) FROM analysis_document WHERE kind='/api/analysis/plan'").fetchone()[0]

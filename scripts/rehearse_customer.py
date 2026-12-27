@@ -174,10 +174,10 @@ def accounts(port, require_setup_lock):
     return viewer, dict(username=user, password=changed), owner
 
 
-def sample(root, gateway, viewer):
+def sample(root, gateway, viewer, *, capture=False):
     edge = Client(gateway)
     frame = dict(customerId=ID, timestamp=time.time_ns() // 1_000_000,
-                 values={"in1.u": 392.5, "in1.p": 83.25, "out1.i": 20})
+                 values={"in1.u": 392.5, "in1.p": 83.25, "out1.i": 155.5 if capture else 20})
     edge.call("/api/ingest", frame, 401, edge=True)
     key = root / "deploy/.runtime/local.json/channels" / f"gateway.{TENANT}.{ID}.key"
     edge.headers["Authorization"] = "Bearer " + key.read_text().strip()
@@ -292,7 +292,35 @@ def verify_dashboard(client):
           "值班员看板或版本丢失")
 
 
-def verify_recovery(root, port, backup, viewer, login, owner, first_at, *, statistics, shared=False):
+def verify_capture(backup, first_at, admin, duty):
+    duty.call("/api/alarm-captures", expected=403)
+    rows = admin.call("/api/alarm-captures?point=out1.i")["items"]
+    match = [row for row in rows if row["pointId"] == "out1.i" and row["start"] == first_at]
+    check(len(match) == 1 and match[0]["value"] == 155.5, "恢复后未找到首次越限读数")
+    item = match[0]
+    path = "/api/alarm-capture?id=" + item["id"]
+    duty.call(path, expected=403)
+    detail = admin.call(path)
+    uri = (backup / "business.sqlite3").as_uri() + "?mode=ro&immutable=1"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        reference = db.execute("""
+            SELECT s.at, s.value, s.interrupted FROM alarm_capture c
+            JOIN alarm_capture_sample s ON s.stream=c.stream AND s.point=c.point
+            JOIN received_stream r ON r.id=c.stream
+            WHERE c.trigger_at=? AND c.point='out1.i' AND r.gateway=?
+                  AND s.at BETWEEN c.since AND c.until_at ORDER BY s.at
+        """, (first_at, item["gatewayId"])).fetchall()
+    expected = [dict(time=t, value=v, breakBefore=bool(i and gap))
+                for i, (t, v, gap) in enumerate(reference)]
+    check(len(expected) >= 2 and reference[0][:2] == (first_at, 155.5)
+          and detail["source"] == "ingest" and detail["gatewayId"] == item["gatewayId"]
+          and detail["alarmId"] == item["id"] and detail["point"] == "out1.i"
+          and detail["triggerAt"] == first_at and detail["samples"] == expected,
+          "恢复后的现场留档与原备份不符")
+    print(f"已核对首次越限 155.5 A、留档 {len(expected)} 条读数、间断标记及两项查询权限。", flush=True)
+
+
+def verify_recovery(root, port, backup, viewer, login, owner, first_at, *, statistics, shared=False, capture=False):
     """This root is a second, unopened copy of the synthetic install, never a live customer."""
     command(root, "scripts/backup_project.py", "verify", ID, str(backup))
     command(root, "scripts/backup_project.py", "restore", ID, str(backup))
@@ -311,6 +339,8 @@ def verify_recovery(root, port, backup, viewer, login, owner, first_at, *, stati
         admin = Client(port)
         admin.call("/api/session/login", owner)
         admin.call("/api/accounts")
+        if capture:
+            verify_capture(backup, first_at, admin, duty)
         if statistics:
             date = time.strftime("%Y-%m-%d", time.gmtime(first_at / 1000 + 8 * 3600))
             path = f"/api/history-statistics?point=in1.p&date={date}&days=1"
@@ -345,7 +375,9 @@ def run(args):
             verify_site(port, "1.0.0")
             shared = args.browser and tuple(map(int, args.base.split("."))) >= (2, 14, 26)
             viewer, login, owner = accounts(port, args.require_setup_lock)
-            edge, ids, first_at = sample(root, gateway, viewer)
+            runtime = root / "releases/power-room" / args.base / "runtime"
+            capture = (runtime / "alarm_capture.py").is_file()
+            edge, ids, first_at = sample(root, gateway, viewer, capture=capture)
             check(Client(port).call("/api/service-health")["status"] == "degraded", "缺测未标记降级")
             with full_simulated_meter(edge, ids, port):
                 if args.browser:
@@ -378,7 +410,7 @@ def run(args):
             recovery = root.parent / "recovery"
             package.extractall(recovery)
         verify_recovery(recovery, port, current, viewer, login, owner, first_at, shared=shared,
-                        statistics=(root / "releases/power-room" / args.base / "runtime/history_statistics.py").is_file())
+                        capture=capture, statistics=(runtime / "history_statistics.py").is_file())
         with running(target):
             verify_site(port, "1.0.0")
             viewer, _, _ = accounts(port, args.require_setup_lock)
