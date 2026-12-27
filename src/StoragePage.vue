@@ -36,7 +36,7 @@ const siteId = computed(() => !query.value.get('site') || query.value.get('site'
 const hours = computed(() => props.display || query.value.get('hours') !== '168' ? 24 : 168)
 const { gateway, points, simulation, now, period, traces, intervals, limit, error, pending, refresh } = storageFeed(siteId, hours)
 const accessible = (page: PageRoute) => !props.display && canOpen(page) && menuVisible(page) && !platformRouteRestriction(page)
-const { key: settingsKey, options, problem, selectedPrice: original } = useStoragePreferences()
+const { key: settingsKey, options, problem, busy: loadingSettings, selectedPrice: original } = useStoragePreferences()
 const tariff = ref(original.value)
 const prices = ref({ ...original.value.plan.rates })
 const priceError = computed(() => validateTariffPlan({ ...original.value.plan, rates: prices.value }).error)
@@ -128,7 +128,9 @@ const switchState = computed(() => read('s') == null ? '开关未上报' : read(
         </a>
       </nav>
       <p v-if="error" class="business-surface microgrid-empty" role="alert">储能历史读取失败 <button type="button" class="microgrid-link" @click="refresh">重试</button></p>
-      <p v-if="problem && !display" class="business-surface microgrid-empty ess-warning" role="status">{{ problem }}</p>
+      <p v-if="!display && (problem || loadingSettings)" class="business-surface microgrid-empty ess-warning" role="status">
+        {{ loadingSettings ? '读取测算参数…' : problem }}
+      </p>
       <p v-if="alarms.length"  class="business-surface microgrid-empty ess-warning" role="alert">测点告警 · {{ alarms.map(p => p.name).join('、') }}</p>
       <details v-if="tab === 'returns' || tab === 'strategy'" class="business-surface ess-prices">
         <summary>{{ tariff.label }} · {{ tariffKinds.map(k => k + ' ' + tariff.plan.rates[k]).join('　') }} 元/kWh　调整电价</summary>

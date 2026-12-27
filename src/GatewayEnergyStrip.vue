@@ -7,7 +7,6 @@ import { canOpen } from './permissions'
 import { platformRouteRestriction } from './platformAuthorization'
 import { isValidPoint, pointNumber } from './pointDisplay'
 import { session } from './session'
-import { isEnergyProject } from './projectProfile'
 import { currentStation, hasCurrentStationAccess } from './siteScope'
 import { parkSite } from './siteInventory'
 
@@ -28,7 +27,7 @@ export function useGatewayDevice(siteId: Ref<string | undefined>, code: Device) 
     const link = frame?.delivery
     const demo = session.value?.mode === 'demo'
     if (!frame || !link || !hasCurrentStationAccess() || siteId.value !== (demo ? parkSite : currentStation)) return
-    if (!demo && link.mode !== 'ingest' && !(isEnergyProject && link.mode === 'simulation')) return
+    if (!demo && link.mode !== 'ingest' && !(link.mode === 'simulation' && link.gatewayId)) return
     const device = frame.points.filter(point => point.id.startsWith(code + '.'))
     if (!device.length) return
     const points = new Map<string, Point>()

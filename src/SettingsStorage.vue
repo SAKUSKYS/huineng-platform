@@ -5,7 +5,8 @@ import { tariffKinds } from './energyCalendar'
 import { number, reference, trial } from './storageOperations'
 import { optionsError, scenarioFor, socState, useStoragePreferences, type StorageOptions } from './storagePreferences'
 
-const { key, name, device, simulation, source, options, problem, unavailable, raw, stationPrice, selectedPrice, save, load } = useStoragePreferences()
+const { key, name, device, simulation, source, options, problem, unavailable, raw, stationPrice, selectedPrice, save, load,
+  remote, revision, readOnly, busy, legacy, state } = useStoragePreferences()
 const draft = ref<StorageOptions>()
 const previous = ref<string | null>(null)
 const feedback = ref('')
@@ -19,17 +20,25 @@ const fields = [
   ['capacity', '额定容量', 'kWh'], ['efficiency', '单向效率', '%'],
   ['low', 'SOC 下限', '%'], ['high', 'SOC 上限', '%'],
 ] as const
-function reload() {
-  load()
+function fill(item = options.value) {
   previous.value = raw.value
   const defaults = simulation.value
     ? { capacity: reference.capacity, efficiency: reference.efficiency, low: reference.startSoc, high: 100 }
     : { capacity: NaN, efficiency: NaN, low: NaN, high: NaN }
-  draft.value = { ...defaults, customPrice: false, ...options.value, rates: { ...selectedPrice.value.plan.rates } }
+  draft.value = { ...defaults, customPrice: false, ...item, rates: { ...(item?.customPrice ? item.rates : stationPrice.value.plan.rates) } }
   feedback.value = error.value = ''
   confirm.value = undefined
 }
-watch(key, reload, { immediate: true })
+async function reload() {
+  const owner = key.value
+  if (await load() && key.value === owner) fill()
+}
+watch(key, () => fill(), { immediate:true, flush:'sync' })
+watch(busy, pending => {
+  if (!pending && remote.value && ((state.value === 'ready' && !confirm.value) ||
+      (state.value === 'stale' && !revision.value))) fill()
+})
+watch(readOnly, () => fill())
 watch(draft, () => { error.value = feedback.value = '' }, { deep: true, flush: 'sync' })
 const validation = computed(() => draft.value ? optionsError(draft.value) : '')
 const changed = computed(() => {
@@ -47,13 +56,15 @@ const result = computed(() => draft.value && !validation.value ? preview(draft.v
 const oldResult = computed(() => options.value || simulation.value ? trial(scenarioFor(options.value), selectedPrice.value.plan) : undefined)
 const usable = computed(() => draft.value && !validation.value ? draft.value.capacity * (draft.value.high - draft.value.low) / 100 : undefined)
 const canSave = computed(() => key.value && !unavailable.value && !dirty.value && !problem.value && !validation.value && changed.value)
-function apply() {
+async function apply() {
   if (!draft.value || !confirm.value || dirty.value || !key.value || (confirm.value === 'save' && !canSave.value)) return
   const reset = confirm.value === 'reset'
-  const failure = save(reset ? null : draft.value, previous.value)
+  const owner = key.value
+  const failure = await save(reset ? null : draft.value, previous.value)
+  if (owner !== key.value) return
   confirm.value = undefined
   if (failure) { feedback.value = ''; error.value = failure; return }
-  reload()
+  fill()
   feedback.value = reset ? '已恢复默认，个人 SOC 提示已关闭。' : '已保存，当前账号的储能监控和分析已应用。'
 }
 </script>
@@ -61,15 +72,19 @@ function apply() {
 <template>
   <section class="business-surface storage-settings" aria-label="储能参数">
     <header>
-      <div><h2>储能参数</h2><span v-if="key">{{ name }} · {{ source?.gatewayId }} · {{ simulation ? '网关生成' : '设备上报' }}</span></div>
-      <span v-if="key">{{ options ? '已启用本机参数' : '使用默认参数' }}</span>
+      <div><h2>储能参数</h2><span v-if="key">{{ name }} · {{ source?.gatewayId }}<template v-if="!simulation"> · 设备上报</template></span></div>
+      <span v-if="key && remote" class="ss-version">{{ busy ? state === 'saving' ? '保存中' : '读取中' : readOnly ? '只读' : state === 'stale' ? '待核对' : '项目库 · V' + revision }}</span>
+      <span v-else-if="key">{{ options ? '已启用本机参数' : '使用默认参数' }}</span>
     </header>
     <p v-if="!key" role="status">等待本站储能网关和测点信息，暂不能设置。</p>
     <template v-else-if="draft">
-      <p>本机试算 · 按账号、站点及数据源保存 · 不修改设备、告警及网关计划</p>
+      <div v-if="legacy" class="ss-legacy">
+        <span>本机记录　{{ legacy.capacity }} kWh · SOC {{ legacy.low }}–{{ legacy.high }}%</span>
+        <button type="button" class="ops-button" @click="fill(legacy)">载入本机参数</button>
+      </div>
       <p v-if="problem" class="ss-message" role="alert">{{ problem }}</p>
       <p v-if="dirty" class="ss-message" role="alert">其他页面已更改这些参数，请重新读取后再编辑。</p>
-      <div class="ss-columns">
+      <fieldset class="ss-columns" :disabled="busy || readOnly || unavailable">
         <div class="ss-editor">
           <h3>容量与工作区间</h3>
           <div class="ss-grid">
@@ -118,24 +133,24 @@ function apply() {
             <p>参考试算采用 10:00–14:00 充电 {{ reference.chargeKw }} kW，17:30–21:00 放电 {{ number(reference.dischargeKw,3) }} kW，达到边界即停止。仅计购电与放电抵扣。</p>
           </template>
         </div>
-      </div>
+      </fieldset>
       <footer>
-        <button type="button" :disabled="raw === null || unavailable || dirty" @click="confirm = 'reset'">恢复默认</button>
-        <button type="button" @click="reload">重新读取</button>
+        <button type="button" v-if="!readOnly" :disabled="!options || unavailable || dirty" @click="confirm = 'reset'">恢复默认</button>
+        <button type="button" :disabled="busy" @click="reload">重新读取</button>
         <span v-if="feedback" role="status">{{ feedback }}</span>
-        <span v-else-if="error" class="ss-message" role="alert">{{ error }}</span>
-        <button class="ss-save" type="button" :disabled="!canSave" @click="confirm = 'save'">保存储能参数</button>
+        <span v-else-if="error && error !== problem" class="ss-message" role="alert">{{ error }}</span>
+        <button v-if="!readOnly" class="ss-save" type="button" :disabled="!canSave" @click="confirm = 'save'">保存储能参数</button>
       </footer>
       <OpsDialog v-if="confirm" :title="confirm === 'reset' ? '恢复储能默认值' : '确认储能参数'" :subtitle="name" @close="confirm = undefined">
         <p v-if="dirty">其他页面已更改设置，请关闭并重新读取。</p>
-        <p v-else-if="confirm === 'reset'">将移除当前账号的本机参数，关闭 SOC 提示并恢复原试算单价。{{ simulation ? '循环分析恢复默认参数。' : '循环分析需重新填写现场参数。' }}</p>
+        <p v-else-if="confirm === 'reset'">将移除当前账号的{{ remote ? '项目库参数' : '本机参数' }}，关闭 SOC 提示并恢复原试算单价。{{ simulation ? '循环分析恢复默认参数。' : '循环分析需重新填写现场参数。' }}</p>
         <template v-else>
           <p>监控提示区间 {{ draft.low }}% 至 {{ draft.high }}% · 额定容量 {{ draft.capacity }} kWh · 单向效率 {{ draft.efficiency }}%</p>
           <p>{{ draft.customPrice ? '储能专用单价' : stationPrice.label }} · {{ tariffKinds.map(k => k + ' ' + plan.rates[k]).join(' / ') }} 元/kWh</p>
         </template>
         <div class="ops-form-actions">
           <button type="button" class="ops-button" @click="confirm = undefined">取消</button>
-          <button type="button" class="ops-button ops-primary" :disabled="dirty" @click="apply">{{ confirm === 'reset' ? '确认恢复' : '确认保存' }}</button>
+          <button type="button" class="ops-button ops-primary" :disabled="dirty || unavailable || busy" @click="apply">{{ confirm === 'reset' ? '确认恢复' : '确认保存' }}</button>
         </div>
       </OpsDialog>
     </template>
@@ -153,7 +168,8 @@ function apply() {
 .storage-settings h2, .storage-settings h3 { margin: 0; font-size: 16px; }
 .storage-settings h3 { font-size: 14px; margin-bottom: 12px; }
 .storage-settings p + h3 { margin-top: 20px; }
-.ss-columns { display: grid; grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); border-top: 1px solid var(--business-rule); }
+.ss-legacy { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; padding:8px 16px; color:var(--theme-text-muted); font-size:13px }
+.ss-columns { margin:0; padding:0; min-width:0; border:0; display: grid; grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); border-top: 1px solid var(--business-rule); }
 .ss-columns > div { padding: 16px; min-width: 0; overflow-wrap: anywhere; }
 .ss-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-bottom: 10px; }
 .ss-prices { grid-template-columns: repeat(3,minmax(0,1fr)); margin-top: 10px; }
