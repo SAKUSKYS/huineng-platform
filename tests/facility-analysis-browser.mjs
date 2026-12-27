@@ -30,7 +30,7 @@ try {
   page=await browser.newPage({viewport:{width:1366,height:820},reducedMotion:'reduce'})
   page.on('pageerror',e=>errors.push(e.message))
   page.setDefaultTimeout(8000)
-  let mismatched=false
+  let mismatched=false, home
   await page.route('**/*',async route=>{
     const req=route.request(),url=new URL(req.url())
     if(url.origin!==origin) return route.abort()
@@ -40,6 +40,11 @@ try {
       return route.continue()
     }
     const path=resolve(dist,url.pathname==='/'?'index.html':'.'+decodeURIComponent(url.pathname))
+    if (home && url.pathname==='/') {
+      const html=await readFile(path,'utf8')
+      const config=JSON.stringify({...home,home:'overview',name:'西区专项站'})
+      return route.fulfill({contentType:'text/html',body:html.replace(/(<script id="project-modules"[^>]*>)[^<]*/, '$1'+config)})
+    }
     return path.startsWith(dist+sep)?route.fulfill({path}):route.abort()
   })
   await page.goto(origin+'/#/device?device=out3&tab=facility')
@@ -95,6 +100,22 @@ try {
   mismatched=false
   await click('重试')
   await panel.locator('tbody tr').first().waitFor()
+  for (const [template,kind,label] of [['ev-charging','charging','充电设施'],['water-supply','water','给排水'],
+    ['central-cooling','cooling','集中空调'],['data-center','data','数据中心'],['compressed-air','air','空压站']]) {
+    const {modules}=JSON.parse(await readFile('templates/'+template+'.json','utf8'))
+    home={modules,facility:kind}
+    await page.goto(origin+'/?station='+kind+'#/overview')
+    await page.getByRole('heading',{name:label+'监测',exact:true}).waitFor()
+    await panel.getByText('接入清单',{exact:true}).waitFor()
+    assert.equal(await panel.locator('.kinds').count(),0)
+    if (kind==='cooling') await panel.getByText('集中空调 · 实时').waitFor()
+    else {
+      await upload(raw)
+      await panel.getByText('模板与本站专项不符').waitFor()
+    }
+    await page.getByRole('link',{name:'运行概况',exact:true}).click()
+    await panel.waitFor({state:'hidden'})
+  }
   assert.deepEqual(writes,[])
   assert.deepEqual(errors,[])
   console.log('Facility analysis: signed loopback gateway, six scopes, template validation, persistence, charts, CSV, retries, responsive layout passed.')

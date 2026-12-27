@@ -206,6 +206,23 @@ class SiteTemplateTests(unittest.TestCase):
             self.assertEqual(read(package.web / "baseline.json"), {"release": release})
         return catalog
 
+    def test_facility_preview_and_release_open_the_same_specialist_home(self):
+        from project_release import FACILITY_TEMPLATES
+        self.scene_sources()
+        release = read(self.root / "templates/enterprise.json")["sourceRelease"]
+        for key, kind in FACILITY_TEMPLATES.items():
+            spec = read(ROOT / f"templates/{key}.json")
+            self.assertEqual(spec["sourceRelease"],release)
+            write(self.root / f"templates/{key}.json",spec)
+            project = create_site(key,"plant-"+key,"厂区专项",root=self.root)
+            preview = read(project / "web/project-modules.json")
+            self.assertEqual(preview["facility"],kind)
+            self.assertEqual(preview["home"],"overview")
+            self.assertTrue({"history","devices","alarms","accounts"} <= set(preview["modules"]))
+            self.assertNotIn("project-hub",preview["modules"])
+            package = build_release("plant-"+key,"1.0.0",root=self.root)
+            self.assertEqual(read(package.web / "project-modules.json"),preview)
+
     def test_specialist_templates_keep_their_own_frozen_baselines(self):
         old = dict(sourceRelease="0.0.1", frontendVersion="0.0.2", backendVersion="0.0.3")
         self.scene_sources(overrides={"power-room": old, "storage": old})
