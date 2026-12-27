@@ -9,14 +9,26 @@ import { canOpen } from './permissions'
 import { ArrowLeft, Search } from 'lucide-vue-next'
 import { followReturn, returnHref, routeHref, updateRouteQuery, useMonitorQuery } from './navigation'
 import { catalog } from './siteInventory'
+import { defineAsyncPage } from './asyncPage'
+import { projectName } from './projectProfile'
+import { currentDeviceGroupScope } from './useDeviceGroups'
+import type { ThingDraft } from './useThingDraft'
 
 const received = inject<Readonly<Ref<Telemetry | undefined>>>('receivedTelemetry')
+const ThingModelPanel = defineAsyncPage(() => import('./ThingModelPanel.vue'))
+const drafts = new Map<string,ThingDraft>()
+const owner = computed(() => {
+  const station = received?.value?.site
+  return currentDeviceGroupScope(session.value, JSON.stringify([session.value?.mode, projectName,
+    station?.projectId, station?.instanceId, station?.id])) ?? ''
+})
+const retainModelTab = () => query.value.get('tab') === 'thing' ? 'thing' : null
 const canViewTable = computed(() => received?.value?.delivery?.mode === 'simulation' && canOpen('devices')
   && (session.value?.mode === 'demo' || session.value?.user?.administrator))
 const query = useMonitorQuery('product-models')
 const search = computed({
   get: () => query.value.get('q') ?? '',
-  set: value => updateRouteQuery({ q: value || null, tab: null }),
+  set: value => updateRouteQuery({ q: value || null, tab: retainModelTab() }),
 })
 const indexedModels = catalog.models.map(model => ({
   model,
@@ -30,11 +42,11 @@ const results = computed(() => {
 const selected = computed(() => results.value.find(model => model.id === query.value.get('model')) ?? results.value[0])
 const selectedId = computed({
   get: () => selected.value?.id ?? '',
-  set: id => { if (selected.value?.id !== id) updateRouteQuery({ model: id, tab: null }) },
+  set: id => { if (selected.value?.id !== id) updateRouteQuery({ model: id, tab: retainModelTab() }) },
 })
 const mobileModel = computed({
   get: () => selectedId.value,
-  set: id => updateRouteQuery({ model: id, q: null, tab: null }),
+  set: id => updateRouteQuery({ model: id, q: null, tab: retainModelTab() }),
 })
 const directory = ref<HTMLElement>()
 watch([directory, selectedId, results], ([list]) => {
@@ -62,7 +74,7 @@ const sourceFiles = computed(() => {
   }
   return [...files].map(([file, chapters]) => ({ file, chapters: [...chapters] }))
 })
-const sections = [{ value: 'points', label: '测点' }, { value: 'events', label: '事件' }, { value: 'sources', label: '说明书章节' }]
+const sections = [{ value: 'points', label: '测点' }, { value: 'events', label: '事件' }, { value: 'thing', label:'物模型' }, { value: 'sources', label: '说明书章节' }]
 const tab = computed(() => sections.find(entry => entry.value === query.value.get('tab'))?.value ?? 'points')
 const from = computed(() => returnHref(query.value.get('from'), 'sites'))
 </script>
@@ -104,7 +116,7 @@ const from = computed(() => returnHref(query.value.get('from'), 'sites'))
             <div><dt>硬件接口</dt><dd><SearchHit :text="selected.interfaces.join(' · ') || '说明书未列明'" :query="search" /></dd></div>
           </dl>
           <div class="inventory-model-summary">
-            <div class="business-segments" role="group" aria-label="产品模型资料">
+            <div class="business-segments" style="flex-wrap:wrap" role="group" aria-label="产品模型资料">
               <button v-for="section in sections" :key="section.value" type="button" :aria-pressed="tab === section.value" @click="updateRouteQuery({ tab: section.value === 'points' ? null : section.value })">{{ section.label }}</button>
             </div>
             <span v-if="tab === 'points'" class="inventory-muted">{{ pointRows.length }} 个测点</span>
@@ -131,6 +143,8 @@ const from = computed(() => returnHref(query.value.get('from'), 'sites'))
             <ul v-if="selected.events.length" class="inventory-model-list"><li v-for="event in selected.events" :key="event"><SearchHit :text="event" :query="search" /></li></ul>
             <p v-else class="inventory-empty">说明书未明确列出事件类型。</p>
           </template>
+          <ThingModelPanel v-else-if="tab === 'thing'" :key="owner+'/'+selected.id" :model="selected"
+            :version="catalog.version" :owner="owner" :buffers="drafts" />
           <template v-else>
             <ul v-if="sourceFiles.length" class="inventory-model-list"><li v-for="source in sourceFiles" :key="source.file"><strong>{{ source.file }}</strong>
               <ul class="inventory-source-chapters"><li v-for="chapter in source.chapters" :key="chapter">{{ chapter }}</li></ul>
