@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>现场采集验收记录 · $status · $reference</title>
+<style>
+:root{--ink:#132b43;--sub:#4d6378;--line:#d9e3ec;--accent:#007457;--tint:#e6f7f0}
+*{box-sizing:border-box}
+body{margin:0;background:#eaf0f5;color:var(--ink);font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+.failed{--accent:#b02730;--tint:#ffeded}
+main{max-width:1000px;margin:24px auto;background:white;border:1px solid #cfdae4;border-top:4px solid #15588c;padding:0 36px}
+header,.intro,hgroup,footer{display:flex;align-items:center;gap:14px}
+header{justify-content:space-between;min-height:52px;border-bottom:1px solid var(--line)}
+header b{display:inline-flex;gap:9px;align-items:center;font-size:17px;letter-spacing:1px}
+svg{width:28px;height:28px;color:#15588c}
+code{font:13px Consolas,monospace;letter-spacing:.5px;color:var(--sub)}
+.intro{margin:21px 0;justify-content:space-between}
+hgroup{flex-wrap:wrap;gap:6px 14px;margin:0}
+h1{margin:0;font-size:26px;line-height:1.4;letter-spacing:1px}
+hgroup span{color:var(--sub);font-weight:600}
+p{margin:0;color:var(--sub)}
+.intro p{margin-top:6px;font-size:13px}
+strong{border:1px solid currentColor;color:var(--accent);background:var(--tint);font-size:18px;padding:4px 18px;letter-spacing:1px;white-space:nowrap}
+dl{margin:0 0 18px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#f0f6fc}
+dl div{padding:12px 20px;position:relative}
+dl div+div::before{content:"";position:absolute;left:0;top:20%;bottom:20%;border-left:1px solid #cddbe8}
+dt{font-size:13px;color:var(--sub)}
+dd{margin:2px 0 0;line-height:1.35;font-size:26px;color:#104e81;font-weight:650}
+small{font-size:13px;font-weight:400;color:var(--sub);margin-left:5px}
+table{width:100%;border-collapse:collapse;text-align:left}
+caption{text-align:left;font-size:17px;font-weight:650;margin:0 0 9px}
+td,th{border-bottom:1px solid var(--line);padding:8px 12px}
+thead th{font-size:13px;background:#183953;color:white;font-weight:500}
+tbody th{width:150px;font-weight:600}
+tbody td:first-child,tbody td:nth-child(2){font:14px Consolas,monospace;color:var(--sub)}
+thead th:first-child{width:68px}
+thead th:nth-child(2){width:110px}
+tbody td:last-child{overflow-wrap:anywhere}
+.failure{background:var(--tint)}
+.failure>*{color:var(--accent)!important}
+footer{align-items:flex-start;margin:18px 0 22px;font-size:13px}
+footer b{white-space:nowrap}
+@media screen and (max-width:1000px){main{margin:0 auto;border-left:0;border-right:0;padding:0 22px}}
+@media screen and (max-width:740px){
+ main{padding:0 15px}
+ header{flex-wrap:wrap;gap:4px;padding:10px 0}
+ header b{font-size:15px}
+ code{font-size:11px}
+ .intro{align-items:flex-start;position:relative;margin:16px 0}
+ .intro p{font-size:12px}
+ strong{position:absolute;right:0;top:0;font-size:15px;padding:2px 10px}
+ hgroup{display:block}
+ h1{font-size:20px;padding-right:86px}
+ hgroup span{display:block;font-size:13px;margin-top:3px}
+ dl{grid-template-columns:1fr 1fr;margin-bottom:14px}
+ dl div{padding:10px 12px}
+ dl div:nth-child(3)::before{display:none}
+ dl div:nth-child(n+3){border-top:1px solid var(--line)}
+ dt{font-size:12px}
+ dd{font-size:22px}
+ table,caption,tbody{display:block}
+ caption{border-bottom:2px solid #183953;margin:0;padding-bottom:6px}
+ thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}
+ tbody tr{display:grid;grid-template-columns:30px 1fr auto;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}
+ td,th{border:none;padding:0}
+ tbody th{width:auto;grid-column:2;grid-row:1}
+ tbody td:nth-child(2){grid-column:3;grid-row:1}
+ tbody td:last-child{grid-column:2/4;color:var(--sub);font-size:13px}
+ footer{display:block;margin:14px 0 18px}
+}
+@page{size:A4;margin:14mm}
+@media print{
+ body{background:white;font-size:10pt}
+ main{margin:0;border:none;padding:0}
+ thead th{background:white;color:var(--ink);border-top:2px solid #183953}
+ dl{background:white;border-block:1px solid var(--line)}
+ dd{font-size:17pt}
+ tr,footer{break-inside:avoid}
+ td,th{padding:7px}
+}
+</style>
+</head>
+<body class="$state">
+<main>
+<header>
+  <b><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 16h7l4-10 6 20 4-10h7M2 9V3h8m12 0h8v6M2 23v6h8m12 0h8v-6"/></svg>汇能智能</b>
+  <code>$reference</code>
+</header>
+<section class="intro" aria-label="验收结论">
+  <div>
+    <hgroup><h1>现场采集验收记录</h1><span>$mode</span></hgroup>
+    <p>北京时间　$start 至 $end　用时 $seconds 秒</p>
+  </div>
+  <strong>$status</strong>
+</section>
+<dl>$metrics</dl>
+<table>
+  <caption>采集与补传记录</caption>
+  <thead><tr><th scope="col">序号</th><th scope="col">记录时间</th><th scope="col">检查项</th><th scope="col">结果</th></tr></thead>
+  <tbody>$rows</tbody>
+</table>
+<footer><b>验收范围</b><p>网关模型经本机回环连接独立项目。${scope}未连接现场设备，未验证实际网络及设备控制。<br>离线采集按测点读数计，补传按帧计。心跳可重复携带已有读数，重复部分不计入有效写入。</p></footer>
+</main>
+</body>
+</html>
