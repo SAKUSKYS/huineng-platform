@@ -165,6 +165,15 @@ onBeforeUnmount(() => {
 const overlay = ref(true)
 const highlighted = ref('')
 const threshold = ref(0)
+const detector = computed(() => props.vision && camera.value?.source==='model' ? camera.value.detector : undefined)
+const pickedLayer = ref<boolean>()
+const recognition = computed(() => !!detector.value && (pickedLayer.value ?? detector.value.hitFrames > 0))
+function pickLayer(inference:boolean) {
+  overlay.value = true
+  highlighted.value = ''
+  pickedLayer.value = inference
+}
+watch(() => camera.value?.id, () => { pickedLayer.value = undefined })
 const all = ref(false)
 const objects = shallowRef<Detection[]>([])
 const events = computed(() => (data.value?.events || []).filter(e=>all.value || e.camera===camera.value?.id))
@@ -243,6 +252,10 @@ function replay(id:string, at:number) {
           <h2><Video :size="16"/>{{ camera?.zone || (currentDevice ? byDevice.get(currentDevice)?.name : '监控画面') }}
             <small v-if="camera" :title="camera.gatewayId">{{ camera.id }}</small>
           </h2>
+          <div v-if="detector" class="watch-tabs detector-switch" role="group" aria-label="目标来源">
+            <button :aria-pressed="recognition" @click="pickLayer(true)">人员识别</button>
+            <button :aria-pressed="!recognition" @click="pickLayer(false)">模型标注</button>
+          </div>
           <div v-if="pageCount>1" class="watch-actions wall-pager">
             <button aria-label="上一组画面" @click="turn(-1)"><ChevronLeft :size="17"/></button>
             <span>{{ currentPage+1 }} / {{ pageCount }}</span>
@@ -252,7 +265,7 @@ function replay(id:string, at:number) {
         <div v-if="visible.length && data" class="camera-grid" :class="'layout-'+layout">
           <CameraViewport v-for="c in visible" :key="[c.gatewayId,c.id,c.source,replayAt||0].join('/')"
             :camera="c" :now="data.generatedAt" :single="layout===1" :active="c.id===camera?.id" :vision="vision" :replay-at="replayAt"
-            :overlay="vision && overlay" :threshold="threshold" :highlight="highlighted"
+            :overlay="vision && overlay" :recognition="recognition" :threshold="threshold" :highlight="highlighted"
             @choose="layout!==1 && choose(c.id)" @enlarge="choose(c.id,true)" @live="live" @seek="replay(c.id,$event)" @boxes="detect" @highlight="locate">
             <template v-if="!vision">
               <span class="tile-reading">{{ primaryRows.get(c.id)?.text }}</span><b>{{ primaryRows.get(c.id)?.value }}</b>
@@ -277,18 +290,21 @@ function replay(id:string, at:number) {
         <section class="business-surface watch-panel vision-targets">
           <div class="watch-head">
             <h2><ScanLine :size="16"/>画面目标 <small>{{ objects.length }}</small></h2>
-            <select v-if="camera?.source==='camera'" aria-label="最低置信度" v-model.number="threshold">
-              <option :value="0">全部置信度</option>
+            <select v-if="camera?.source==='camera' || recognition" aria-label="最低置信度" v-model.number="threshold">
+              <option :value="0">{{ recognition && detector ? '≥ '+detector.minScore/100+'%' : '全部置信度' }}</option>
               <option v-for="v in [50,70,80,90]" :key="v" :value="v/100">≥ {{ v }}%</option>
             </select>
             <span v-else class="watch-muted">{{ replayAt ? '事件回看' : camera?.state==='offline' ? '上次画面' : camera?'三维巡检':'' }}</span>
+          </div>
+          <div v-if="detector && recognition" class="vision-model">
+            <b>{{ detector.name }} · 人员</b><span>检出 {{ detector.hitFrames }} / {{ camera?.frames }} 帧</span>
           </div>
           <div class="watch-scroll">
             <button v-for="item in objects" :key="item.key" :aria-pressed="highlighted===item.key" class="vision-object" @click="locate(item.key)">
               <i :data-class="item.kind"/><div><b>{{ item.title }}</b><small v-if="item.score!=null">{{ (item.score*100).toFixed(1) }}%</small></div>
               <span>{{ Math.round(item.box[2]*(camera?.width||0)) }} × {{ Math.round(item.box[3]*(camera?.height||0)) }} px</span><Scan :size="15"/>
             </button>
-            <div v-if="!objects.length" class="watch-empty">{{ camera?.state==='offline' ? '等待画面恢复' : '当前画面无目标' }}</div>
+            <div v-if="!objects.length" class="watch-empty">{{ camera?.state==='offline' ? '等待画面恢复' : recognition ? (threshold ? '本帧无符合阈值的人员' : '本帧未检出人员') : '当前画面无目标' }}</div>
           </div>
         </section>
         <section class="business-surface watch-panel vision-events">
@@ -299,7 +315,7 @@ function replay(id:string, at:number) {
           <div class="watch-scroll">
             <button v-for="e in events" :key="e.id" class="vision-event" :aria-pressed="replayAt===e.time && e.camera===camera?.id" @click="replay(e.camera,e.time)" title="回看事件画面">
               <CirclePlay :size="18"/><div><b>{{ data?.mode==='ingest' ? e.title.split('、').map(labelFor).join('、') : e.title }}</b>
-              <span>{{ e.zone }}</span></div><time :title="stamp(e.time)">{{ clock(e.time) }}</time>
+              <span>{{ e.zone }}<template v-if="e.score!=null"> · {{ (e.score*100).toFixed(1) }}%</template></span></div><time :title="stamp(e.time)">{{ clock(e.time) }}</time>
             </button>
             <div v-if="!events.length" class="watch-empty">暂无可回看的识别事件</div>
           </div>

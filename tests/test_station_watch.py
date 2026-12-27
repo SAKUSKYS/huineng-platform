@@ -1,6 +1,7 @@
 """Disposable local gateways. Do not open real devices or customer stores."""
 from base64 import b64decode, b64encode
 from contextlib import closing
+from hashlib import sha256
 from http.client import HTTPConnection
 import json
 from pathlib import Path
@@ -282,6 +283,39 @@ class WatchTests(unittest.TestCase):
         with self.assertRaises(ReceiverError):
             cache.accept("fire", [dict(SENSOR, id="second"), SENSOR], 99, set())
         self.assertEqual(list(cache.points), [SENSOR["id"]])
+
+    def test_yolox_pixels_are_separate_from_geometry(self):
+        from scripts.upgrade_project import confirm_detector
+        from gateway.patrol_detect import MODEL_DIGEST
+        root = Path(__file__).resolve().parents[1] / "public" / "patrol"
+        now = now_ms()
+        plain = _video(tuple(CAMERAS), now, "aisle", vision=False, bindings=())
+        self.assertIsNone(plain["track"])
+        self.assertFalse(any("detector" in row for row in plain["cameras"]))
+        self.assertFalse(any("score" in row for row in plain["events"]))
+        for code in CAMERAS:
+            report = _video(tuple(CAMERAS), now, code, vision=True, bindings=())
+            self.assertLess(len(encode(report)), 95 * 1024)
+            item = next(s for s in report["cameras"] if s["id"] == code)
+            track = report["track"]
+            layer = track["recognition"]
+            self.assertEqual(layer["sha256"], MODEL_DIGEST)
+            media = root / f"{code}.mp4"
+            self.assertEqual(layer["clipSha256"], sha256(media.read_bytes()).hexdigest())
+            confirm_detector(media, item, track)
+            for event in report["events"]:
+                if event["camera"] != code:
+                    continue
+                index = ((event["time"] + item["offset"]) % 12000) * item["fps"] // 1000
+                boxes = layer["frames"][index]
+                if event["kind"] == "person" and boxes:
+                    self.assertEqual(event["score"], max(b[4] for b in boxes) / 10000)
+                else:
+                    self.assertNotIn("score", event)
+            if code == "aisle":
+                self.assertTrue(layer["frames"][72])
+                self.assertTrue(any(rect and not boxes for rect, boxes in
+                                    zip(track["tracks"]["person"], layer["frames"])))
 
     def test_gateway_frame_size_and_catalog_consistency(self):
         now = now_ms()

@@ -6,7 +6,7 @@ import { clock, detections, normalizedTime, stamp, useWatchFeed, type Camera, ty
 
 const props = defineProps<{
   camera: Camera; now: number; single: boolean; vision: boolean; active: boolean
-  replayAt?: number; overlay: boolean; highlight: string; threshold: number
+  replayAt?: number; overlay: boolean; highlight: string; threshold: number; recognition?: boolean
 }>()
 const emit = defineEmits<{
   choose: []; enlarge: []; live: []; seek: [time:number]; boxes: [items: Detection[]]; highlight: [kind: string]
@@ -50,8 +50,8 @@ function jump(i:number) {
 }
 const current = computed(() => model.value ? index.value >= 0 : !!jpeg.value)
 const ratio = computed(() => (jpeg.value?.width || props.camera.width) / (jpeg.value?.height || props.camera.height))
-const items = computed(() => !props.vision || mediaError.value || !current.value ? [] :
-  detections(props.camera, data.value?.track, index.value, jpeg.value)
+const items = computed(() => !props.vision || lost.value || mediaError.value || !current.value ? [] :
+  detections(props.camera, data.value?.track, index.value, jpeg.value, props.recognition)
     .filter(item => item.score == null || item.score >= props.threshold))
 watch(items, rows => emit('boxes', rows))
 const issue = computed(() => mediaError.value ? '画面无法解码' : error.value ||
@@ -176,6 +176,19 @@ onBeforeUnmount(() => {
 const path = computed(() => {
   const track = data.value?.track
   if (!replay.value || !track || track.frames<2) return null
+  if (props.recognition) {
+    const layer=track.recognition
+    if (!layer) return null
+    let d='', peak=-1, max=0, count=0
+    for (const [i,rows] of layer.frames.entries()) {
+      const score = Math.max(0,...rows.map(row=>row[4]))
+      if (!score || score < props.threshold*10000) continue
+      count++
+      if (score>max) { max=score; peak=i }
+      d+='M'+(i*100/(track.frames-1)).toFixed(3)+' 32V'+(32-score*.0032).toFixed(2)
+    }
+    return { name:'人员置信度 · '+count+' 帧', d, peak, max }
+  }
   const moving = track.tracks.person ?? track.tracks.rover
   if (!moving || moving.length !== track.frames) return null
   let d = '', active = false
@@ -183,7 +196,7 @@ const path = computed(() => {
     if (box) d += (active ? 'L' : 'M') + (i*100/(moving.length-1)).toFixed(2) + ' ' + (32 - box[0]*.0032).toFixed(2)
     active = !!box
   }
-  return { name:track.tracks.person?'巡检人员':'巡检车', d }
+  return { name:(track.tracks.person?'巡检人员':'巡检车')+' · 横向位置', d, peak:-1, max:0 }
 })
 function goToTrack(event:MouseEvent) {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
@@ -234,12 +247,16 @@ function boxStyle(item: Detection): CSSProperties {
         <button v-if="issue" @click.stop="retry">重试</button>
       </div>
     </div>
-    <div v-if="replay && single && model && path && !blocked" class="camera-trajectory">
-      <div class="watch-spread"><b>{{ path.name }} · 横向位置</b><span>{{ (index / fps).toFixed(2) }} s</span></div>
+    <div v-if="replay && single && model && path && !blocked" class="camera-trajectory" :class="{confidence:recognition}">
+      <div class="watch-spread"><b>{{ path.name }}</b>
+        <button v-if="path.peak>=0" class="peak-frame" aria-label="定位最高置信度帧" @click="step(path.peak)">
+          最高 {{ (path.max/100).toFixed(1) }}% · 第 {{ path.peak+1 }} 帧
+        </button>
+        <span>{{ (index / fps).toFixed(2) }} s</span></div>
       <div class="trajectory-plot" @click="goToTrack">
         <svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
           <path d="M0 16H100M25 0V32M50 0V32M75 0V32" stroke="#26435a" fill="none" stroke-width="1" vector-effect="non-scaling-stroke"/>
-          <path :d="path.d" stroke="currentColor" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/>
+          <path :d="path.d" stroke="currentColor" :stroke-width="recognition ? 3 : 2" fill="none" vector-effect="non-scaling-stroke"/>
           <path :d="'M'+index*100/(frames-1)+' 0v32'" stroke="#d9eaf6" stroke-width="1" vector-effect="non-scaling-stroke"/>
         </svg>
       </div>

@@ -1,6 +1,7 @@
 """Upgrade one running, locally managed customer. Never restore a live database."""
 import argparse
 from http.client import HTTPException
+import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -109,6 +110,35 @@ def confirm_gateways(plan, target, *, wait=15, before=None, fresh=True):
         time.sleep(.35)
 
 
+def confirm_detector(media, item, track):
+    """Never apply scores from a different edit, camera, or frame count."""
+    detector = item.get("detector")
+    layer = track.get("recognition")
+    if detector is None and layer is None:
+        return  # Pre-recognition publishers only have geometric annotations.
+    if (not isinstance(detector, dict) or not isinstance(layer, dict)
+            or not isinstance(layer.get("frames"), list) or len(layer["frames"]) != item["frames"]
+            or layer.get("name") != "YOLOX" or layer.get("kind") != "person"
+            or any(layer[key] != detector[key] for key in ("name", "kind", "minScore"))
+            or type(layer["minScore"]) is not int or not 0 < layer["minScore"] <= 10000
+            or detector["hitFrames"] != sum(map(bool, layer["frames"]))):
+        raise ValueError
+    with media.open("rb") as clip:
+        if hashlib.file_digest(clip, "sha256").hexdigest() != layer["clipSha256"]:
+            raise ValueError
+    for frame in layer["frames"]:
+        if not isinstance(frame, list) or len(frame) > 48:
+            raise ValueError
+        for row in frame:
+            if not isinstance(row, list) or len(row) != 5 or not all(type(v) is int for v in row):
+                raise ValueError
+            x, y, w, h, score = row
+            # Integer rounding in 1/10000ths permits a one-unit edge deviation.
+            if not (0 < w <= 10000 and 0 < h <= 10000 and w - 1 <= 2*x <= 20001-w
+                    and h - 1 <= 2*y <= 20001-h and layer["minScore"] <= score <= 10000):
+                raise ValueError
+
+
 def confirm_observations(plan, target, package):
     """Read only the enabled feeds from already paired, locally managed publishers."""
     from gateway.client import GatewayClient, GatewayUnavailable
@@ -156,6 +186,7 @@ def confirm_observations(plan, target, package):
                                 any(track[key] != item[key] for key in ("frames", "fps", "width", "height")) or
                                 any(len(series) not in (1, item["frames"]) for series in track["tracks"].values())):
                             raise ValueError
+                        confirm_detector(media, item, track)
             except (GatewayUnavailable, ValueError, KeyError, TypeError, AttributeError) as exc:
                 raise ValueError(f"{name} {label}校验未通过，请核对网关版本、巡检素材和上报状态") from exc
     if any(not items for items in checked.values()):

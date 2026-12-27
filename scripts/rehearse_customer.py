@@ -28,7 +28,7 @@ ID = "cj-room"
 TENANT = "CJ-MFG"
 COMPANY = "澄江精密制造"
 NAME = COMPANY + "一号配电房"
-BASE = "2.14.20"
+BASE = "2.14.21"
 MODULES = ["overview", "points", "my-dashboard", "screen", "history", "alarms",
            "devices", "accounts", "audit-records"]
 

@@ -116,14 +116,15 @@ try {
   await p.waitForSelector('.video-full')
   await btn('退出全屏').click()
   await main.getByRole('link',{name:'智能识别'}).click()
-  await p.waitForSelector('[data-camera="cooler"] .vision-box')
+  await p.waitForSelector('[data-camera="cooler"] video')
+  await p.locator('.vision-model').waitFor()
   console.log('Video: 1 / 4 / 9 cameras, device focus, search, details, full screen, live and pause')
   await go('vision-monitoring?camera=aisle')
-  await p.waitForSelector('.vision-box[data-class=switchgear]')
+  await p.waitForSelector('.camera-tile[data-camera=aisle] video')
   await p.locator('.vision-event').first().click()
   await p.waitForSelector('.camera-picture[data-index="72"]')
-  await waitCount('.vision-box',4)
-  await checkLayout('vision')
+  await waitCount('.vision-box',1)
+  await checkLayout('recognition')
   const checkBox=async (kind,expected)=>{
     const actual=await p.locator('.vision-box[data-class='+kind+']').evaluate(el=>{
       const image=el.parentElement.querySelector('video,img').getBoundingClientRect()
@@ -132,7 +133,40 @@ try {
     })
     assert.ok(actual.every((n,i)=>Math.abs(n-expected[i])<.001),JSON.stringify({kind,expected,actual}))
   }
-  const reference=(await (await p.request.get(origin+'/api/vision-monitoring?camera=aisle')).json()).track.tracks
+  const {track}=await (await p.request.get(origin+'/api/vision-monitoring?camera=aisle')).json()
+  const reference=track.tracks
+  const results=track.recognition.frames
+  assert.equal(await btn('人员识别').getAttribute('aria-pressed'),'true')
+  const expected=results[72][0]
+  await checkBox('person',expected.slice(0,4).map(n=>n/10000))
+  assert.ok((await p.locator('.vision-box').textContent()).includes((expected[4]/100).toFixed(1)+'%'))
+  const min=async value=>{
+    await p.getByRole('combobox',{name:'最低置信度'}).click()
+    await p.getByRole('option',{name:'≥ '+value+'%'}).click()
+  }
+  await min(90)
+  await waitCount('.vision-box',0)
+  await min(25)
+  await waitCount('.vision-box',1)
+  await btn('下一帧').click()
+  await p.waitForSelector('.camera-picture[data-index="73"]')
+  await checkBox('person',results[73][0].slice(0,4).map(n=>n/10000))
+  const peak=Math.max(...results.flat().map(v=>v[4]))
+  await btn('定位最高置信度帧').click()
+  await p.waitForSelector('.camera-picture[data-index="'+results.findIndex(row=>row.some(v=>v[4]===peak))+'"]')
+  const miss=results.findIndex((row,i)=>!row.length&&reference.person[i])
+  assert.ok(miss>=0)
+  const seek=async i=>{
+    await p.getByLabel('逐帧回看').evaluate((slider,k)=>{slider.value=String(k);slider.dispatchEvent(new Event('input',{bubbles:true}))},i)
+    await p.waitForSelector('.camera-picture[data-index="'+i+'"]')
+  }
+  await seek(miss)
+  await waitCount('.vision-box',0)
+  await btn('模型标注').click()
+  await p.waitForSelector('.vision-box[data-class=person]')
+  await seek(72)
+  await waitCount('.vision-box',4)
+  await checkLayout('vision')
   await checkBox('person',reference.person[72].map(n=>n/10000))
   await btn('下一帧').click()
   await p.waitForSelector('.camera-picture[data-index="73"]')
@@ -155,6 +189,7 @@ try {
   await command('pause')
   await btn('刷新').click()
   await p.waitForSelector('.camera-tile.is-offline')
+  await waitCount('.vision-box',0)
   await p.waitForFunction(()=>document.querySelector('video')?.paused)
   await command('resume')
   await btn('刷新').click()

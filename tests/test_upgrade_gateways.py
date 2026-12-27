@@ -1,4 +1,5 @@
 """A customer can restart before all of its local acquisition routes have recovered."""
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -111,6 +112,26 @@ class GatewayChecks(unittest.TestCase):
             (web / "patrol" / "west.mp4").unlink()
             with self.assertRaisesRegex(ValueError, "west 监控通道"):
                 check()
+
+    def test_recognition_requires_matching_clip_digest_frames_and_geometry(self):
+        with TemporaryDirectory() as folder:
+            video = Path(folder) / "entry.mp4"
+            video.write_bytes(b"clip")
+            info = dict(name="YOLOX", kind="person", minScore=2500)
+            item = dict(detector=dict(info, hitFrames=1), frames=2)
+            box = [5000, 5000, 1500, 2100, 7600]
+            layer = dict(info, frames=[[box], []], clipSha256=sha256(b"clip").hexdigest())
+            def check(value):
+                upgrade.confirm_detector(video, item, dict(recognition=value))
+            check(layer)
+            for value in [None, {}, dict(layer, kind="rover"), dict(layer, frames=[[box]]),
+                          dict(layer, frames=[[], []]), dict(layer, frames=[[], [[0, 0, 999, 42, 2500]]]),
+                          dict(layer, frames=[[], [[*box[:4], 2300]]])]:
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    check(value)
+            video.write_bytes(b"edit")
+            with self.assertRaises(ValueError):
+                check(layer)
 
     def test_legacy_or_external_gateways_do_not_invent_observations(self):
         package = SimpleNamespace(manifest={"modules": ["points"]})

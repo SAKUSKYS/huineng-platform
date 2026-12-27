@@ -1,8 +1,8 @@
 {
   "projectId": "power-room",
-  "initialRelease": "2.14.20",
+  "initialRelease": "2.14.21",
   "name": "单配电房精细化管理",
-  "frontendVersion": "0.21.18",
+  "frontendVersion": "0.21.19",
   "backendVersion": "0.21.15",
   "managementApi": "v1",
   "schemaVersion": "1",
@@ -78,5 +78,5 @@
   "profile": "distribution",
   "inheritRelease": true,
   "sourceProject": "enterprise-demo",
-  "sourceRelease": "0.21.20"
+  "sourceRelease": "0.21.21"
 }

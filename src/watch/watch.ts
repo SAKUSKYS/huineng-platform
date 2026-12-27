@@ -21,12 +21,17 @@ export type Camera = {
   id: string; name: string; zone: string; gatewayId: string; time: number; state: Status
   source: 'model' | 'camera'; devices: string[]; classes: string[]; width: number; height: number
   offset?: number; fps?: number; frames?: number
+  detector?: { name:string; kind:string; minScore:number; hitFrames:number }
 }
-export type Observation = { id: string; camera: string; zone: string; kind: string; time: number; title: string }
+export type Observation = { id: string; camera: string; zone: string; kind: string; time: number; title: string; score?: number }
 export type Rect = [number, number, number, number]
 export type Track = {
   camera: string; frames: number; fps: number; width: number; height: number
   tracks: Record<string, (Rect | null)[]>
+  recognition?: {
+    name:string; kind:string; minScore:number; clipSha256:string
+    frames:[number,number,number,number,number][][]
+  }
 }
 export type ImageFrame = {
   camera: string; jpeg: string; time: number; width: number; height: number
@@ -56,7 +61,7 @@ export function normalizedTime(ms: number, length: number) {
   return ((ms % length) + length) % length
 }
 
-export function detections(camera: Camera, track: Track | null | undefined, index: number, frame?: ImageFrame | null): Detection[] {
+export function detections(camera: Camera, track: Track | null | undefined, index: number, frame?: ImageFrame | null, recognition=false): Detection[] {
   if (camera.source === 'camera') {
     if (!frame || frame.camera !== camera.id) return []
     return frame.boxes.map(([kind, x, y, w, h, score], i) => ({
@@ -64,6 +69,14 @@ export function detections(camera: Camera, track: Track | null | undefined, inde
     }))
   }
   if (!track || track.camera !== camera.id || index < 0) return []
+  if (recognition) {
+    const layer = track.recognition
+    if (!layer || layer.kind !== camera.detector?.kind || layer.name !== camera.detector.name) return []
+    return (layer.frames[index] || []).map(([x,y,w,h,score],i) => ({
+      key: layer.kind+'-'+i, kind:layer.kind, title:labelFor(layer.kind), score:score/10000,
+      box:[x/10000,y/10000,w/10000,h/10000],
+    }))
+  }
   return Object.entries(track.tracks).flatMap(([kind, series]) => {
     const box = series[series.length === 1 ? 0 : index]
     if (!box) return []
@@ -83,7 +96,18 @@ function isFeed(data: FireReport | VideoReport): data is FireReport | VideoRepor
     Array.isArray(c.classes) && c.width > 0 && c.height > 0 &&
     (data.mode === 'ingest' ? c.source === 'camera' : c.source === 'model' && c.frames && c.fps)) &&
     (!data.frame || Array.isArray(data.frame.boxes) && typeof data.frame.jpeg === 'string') &&
-    (!data.track || data.track.tracks != null && data.track.frames > 0)
+    (!data.track || data.track.tracks != null && data.track.frames > 0 &&
+      (!data.track.recognition || validLayer(data.track)))
+}
+
+function validLayer(track: Track) {
+  const layer=track.recognition
+  return !!layer && layer.name==='YOLOX' && layer.kind==='person' && Number.isInteger(layer.minScore) &&
+    layer.minScore > 0 && layer.minScore <= 10000 && Array.isArray(layer.frames) && layer.frames.length===track.frames &&
+    layer.frames.every(frame=>Array.isArray(frame) && frame.length<=48 && frame.every(box=>
+      Array.isArray(box) && box.length===5 && box.every(Number.isInteger) && box[4]>=layer.minScore && box[4]<=10000 &&
+      box[2]>0 && box[3]>0 && box[2]<=10000 && box[3]<=10000 &&
+      box[2]-1<=2*box[0] && 2*box[0]<=20001-box[2] && box[3]-1<=2*box[1] && 2*box[1]<=20001-box[3]))
 }
 
 // Separate fast source observations from immutable video files. A late response
