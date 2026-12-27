@@ -162,7 +162,7 @@ class OperationsStore:
             )
         ]
 
-    def alarm_details(self, db, alarm_id):
+    def alarm_details(self, db, alarm_id, *, include_derived=False):
         row = self.alarm_record(db, alarm_id)
         records = self.activity(db, "ops_alarm_record", "alarm_id", alarm_id)
         work = db.execute("SELECT id FROM ops_work_order WHERE alarm_id = ?", (alarm_id,)).fetchone()
@@ -178,15 +178,15 @@ class OperationsStore:
             "acknowledgedAt": next((record["time"] for record in records if record["kind"] == "acknowledge"), None),
             "workOrderId": work_code(work["id"]) if work else None,
             "records": records,
-            **(evidence(db, alarm_id) if evidence else {}),
+            **(evidence(db, alarm_id, include_derived=include_derived) if evidence else {}),
         }
 
-    def alarm(self, alarm_code):
+    def alarm(self, alarm_code, *, include_derived=False):
         alarm_id = numeric_id(alarm_code, STATION_ALARM_PREFIX, "告警")
         with self.read() as db:
-            return self.alarm_details(db, alarm_id)
+            return self.alarm_details(db, alarm_id, include_derived=include_derived)
 
-    def record_alarm(self, kind, body, now, *, actor=OPERATOR):
+    def record_alarm(self, kind, body, now, *, actor=OPERATOR, include_derived=False):
         alarm_id = numeric_id(body.get("id"), STATION_ALARM_PREFIX, "告警")
         message = "确认已查看告警" if kind == "acknowledge" else text_value(body, "message", "备注", 1000, required=True)
         with self.write() as db:
@@ -195,7 +195,7 @@ class OperationsStore:
                 INSERT INTO ops_alarm_record(alarm_id, kind, time, actor, message)
                 VALUES (?, ?, ?, ?, ?) ON CONFLICT(alarm_id) WHERE kind = 'acknowledge' DO NOTHING
             """, (alarm_id, kind, now, actor, message))
-            return self.alarm_details(db, alarm_id)
+            return self.alarm_details(db, alarm_id, include_derived=include_derived)
 
     @staticmethod
     def order_summary(row):

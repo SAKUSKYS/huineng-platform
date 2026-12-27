@@ -96,6 +96,7 @@ export type StationEvent = Pick<StationConfig, 'version' | 'pointId' | 'level' |
   reason?: string
   dispatch?: Dispatch
   readings?: StationReadings
+  derived?: DerivedInput[]
 }
 
 export type DerivedInput = {pointId:string; name:string; unit:string}

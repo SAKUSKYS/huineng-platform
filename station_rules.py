@@ -3,6 +3,7 @@
 import json
 from math import isfinite
 import sqlite3
+from types import SimpleNamespace
 from uuid import uuid4
 
 from gateway.model import DEVICE_NAMES, MEASURES
@@ -62,6 +63,39 @@ def ensure_schema(db):
         for column in ("condition_set", "observed"):
             if column not in columns:
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+        if table == "station_rule_event" and "derived_snapshot" not in columns:
+            db.execute("ALTER TABLE station_rule_event ADD COLUMN derived_snapshot TEXT")
+            # Standalone rehearsal and downgrade checks may not have a point
+            # catalogue. Only exact, still-verifiable revisions can be migrated.
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='calculated_point'").fetchone():
+                groups = db.execute("""SELECT DISTINCT stream,condition_set FROM station_rule_event
+                                       WHERE instr(condition_set,'calc-')""").fetchall()
+                for stream, conditions in groups:
+                    snapshot = _freeze_refs(db, stream, conditions)
+                    if snapshot:
+                        db.execute("""UPDATE station_rule_event SET derived_snapshot=?
+                                      WHERE stream=? AND condition_set=?""", (snapshot, stream, conditions))
+
+
+def _freeze_refs(db, stream, conditions):
+    if not conditions or "calc-" not in conditions:
+        return None
+    refs = []
+    for item in json.loads(conditions)["conditions"]:
+        ref = item["pointId"]
+        if not ref.startswith("calc-"):
+            continue
+        key, _, revision = ref.partition("@")
+        row = db.execute("""SELECT name,formula,version FROM calculated_point
+                            WHERE stream=? AND id=?""", (stream, key)).fetchone()
+        if not row or str(row[2]) != revision:
+            return None
+        try:
+            formula = calculated_points.Formula(row[1], dict.fromkeys(KNOWN_POINTS, SimpleNamespace(stream=stream)))
+        except calculated_points.CalculationError:
+            return None
+        refs.append(dict(pointId=ref, name=row[0], unit=formula.unit, inputs=formula.keys))
+    return json.dumps(refs, separators=(",", ":"), ensure_ascii=False) if refs else None
 
 
 def _rows(db, sql, args):
@@ -75,7 +109,22 @@ def _visible(row, permitted):
         item["pointId"] in permitted for item in json.loads(row["condition_set"])["conditions"]))
 
 
-def alarm_evidence(db, stream, alarm_id, permitted=None):
+def _event_scope(row, permitted, include_derived):
+    # Never add archived references to the editable catalogue. The original
+    # physical inputs must all still be visible to this account and site.
+    refs = json.loads(row["derived_snapshot"] or "[]")
+    if refs:
+        if not include_derived or permitted is None or any(not set(r["inputs"]) <= permitted for r in refs):
+            return None
+        permitted = permitted.union(r["pointId"] for r in refs)
+    elif row["condition_set"] and "calc-" in row["condition_set"]:
+        return None
+    if permitted is not None and not _visible(row, permitted):
+        return None
+    return [{k: r[k] for k in ("pointId", "name", "unit")} for r in refs]
+
+
+def alarm_evidence(db, stream, alarm_id, permitted=None, *, include_derived=False):
     """Read the immutable trigger definition, even if the rule has since been edited or deleted."""
     row = _rows(db, """
         SELECT raised.*, ended.kind AS end_kind, ended.value AS end_value,
@@ -85,9 +134,12 @@ def alarm_evidence(db, stream, alarm_id, permitted=None):
             AND ended.stream=raised.stream AND ended.kind IN ('recovery','disabled')
         WHERE raised.kind='trigger' AND raised.stream=? AND raised.alarm_id=?
     """, (stream, alarm_id)).fetchone()
-    if row is None or (permitted is not None and not _visible(row, permitted)):
+    if row is None or (permitted is not None and row["point_id"] not in permitted):
         return {}
     manual = row["end_kind"] == "disabled"
+    refs = _event_scope(row, permitted, include_derived)
+    if refs is None:
+        return {"closedManually": True} if manual else {}
     result = dict(stationRule=dict(
         id=row["rule_id"], name=row["rule_name"], version=row["version"], operator=row["operator"],
         threshold=row["threshold"], recovery=row["recovery"], holdSeconds=row["hold_seconds"],
@@ -99,17 +151,20 @@ def alarm_evidence(db, stream, alarm_id, permitted=None):
                                      endReadings=json.loads(row["end_samples"]) if row["end_samples"] else None)
     if manual:
         result["closedManually"] = True
+    if refs:
+        result["stationRule"]["derived"] = refs
     return result
 
 
 def _record(db, rule, kind, at, actor, *, value=None, alarm_id=None, reason=None, observed=None):
     db.execute("""
         INSERT INTO station_rule_event(stream,rule_id,rule_name,version,point_id,level,kind,
-            time,value,alarm_id,actor,operator,threshold,recovery,hold_seconds,reason,condition_set,observed)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            time,value,alarm_id,actor,operator,threshold,recovery,hold_seconds,reason,condition_set,observed,derived_snapshot)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     """, (rule["stream"], rule["id"], rule["name"], rule["version"], rule["point_id"],
           rule["level"], kind, at, value, alarm_id, actor, rule["operator"],
-          rule["threshold"], rule["recovery"], rule["hold_seconds"], reason, rule["condition_set"], observed))
+          rule["threshold"], rule["recovery"], rule["hold_seconds"], reason, rule["condition_set"], observed,
+          _freeze_refs(db, rule["stream"], rule["condition_set"])))
 
 
 def _definition(row):
@@ -139,7 +194,7 @@ def _public_rule(row, now):
     return result
 
 
-def read_rules(db, stream, permitted, now):
+def read_rules(db, stream, permitted, now, *, include_derived=False):
     visible = sorted(KNOWN_POINTS.intersection(permitted))
     if not visible:
         return dict(rules=[], events=[])
@@ -150,13 +205,16 @@ def read_rules(db, stream, permitted, now):
     events = []
     for row in _rows(db, f"""SELECT * FROM station_rule_event WHERE stream=? AND point_id IN ({marks})
                              ORDER BY id DESC LIMIT 100""", (stream, *visible)):
-        if not _visible(row, permitted):
+        refs = _event_scope(row, permitted, include_derived)
+        if refs is None:
             continue
         events.append(dict(_definition(row), id="event-" + str(row["id"]), ruleId=row["rule_id"],
                            ruleName=row["rule_name"], kind=row["kind"], time=row["time"],
                            value=row["value"], actor=row["actor"], reason=row["reason"]))
         if row["observed"]:
             events[-1]["readings"] = json.loads(row["observed"])
+        if refs:
+            events[-1]["derived"] = refs
     return dict(rules=rules, events=events)
 
 
@@ -212,7 +270,7 @@ def _find(db, stream, key, permitted):
     return row
 
 
-def change_rule(db, stream, permitted, body, now, actor):
+def change_rule(db, stream, permitted, body, now, actor, *, include_derived=False):
     action = body.get("action") if isinstance(body, dict) else None
     fields = ("id", "version", "action")
     if action == "save" and set(body) == {"action", "rule"}:
@@ -272,7 +330,7 @@ def change_rule(db, stream, permitted, body, now, actor):
                           WHERE id=?""", (*values, key))
             kind = "disabled" if old["enabled"] and not data["enabled"] else "updated"
         _record(db, _find(db, stream, key, permitted), kind, now, actor)
-    return read_rules(db, stream, permitted, now)
+    return read_rules(db, stream, permitted, now, include_derived=include_derived)
 
 
 def _trigger(db, rule, at, value, observed):

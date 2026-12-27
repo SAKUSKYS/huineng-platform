@@ -304,7 +304,8 @@ def describe(path, method, points, provider=False):
     if key == "inspection-records" and action:
         item["note"] = "已签记录带 signed 标记。仅按 id 查询单条记录时返回 signature 笔迹。"
     if key == "alarm" and action:
-        item["note"] = "站端告警的 stationRule 保留触发版本、回差、读数与结束依据。closedManually 为真表示人工结束。"
+        item["note"] = ("站端告警的 stationRule 保留触发版本、回差、读数与结束依据。closedManually 为真表示人工结束。"
+                        "虚拟条件的 stationRule.derived 为当时的版本编号、名称和单位，需设备查看权限及全部来源点范围。")
     if key == "feeder-review" and action:
         item.update(access="告警与历史分析", note="按可观测电压时段计算供电率，断线缺测不计为停电。开关动作单独统计。template 仅标识预设接线关系。")
     if key == "circuit-diagnostics" and action:
@@ -358,7 +359,8 @@ def describe(path, method, points, provider=False):
         if action:
             item.update(role="operator", note="rules 为本站规则，events 为最近 100 条变更和告警。"
                         "dispatch 记录订阅分配结果，不代表送达。canManage 表示可修改。"
-                        "可选 derived 为同网关、按版本引用的虚拟测点，只能用作附加条件。")
+                        "可选 derived 为同网关、按版本引用的虚拟测点，只能用作附加条件。"
+                        "events[].derived 保留事件当时的版本编号、名称和单位，需设备查看权限及全部来源点范围。")
         else:
             item["note"] = ("save 新建或更新规则，delete 删除，disable 人工结束活动告警并停用。"
                             "修改需带版本号，版本冲突返回 409。主测点可另配最多 3 条 conditions，"

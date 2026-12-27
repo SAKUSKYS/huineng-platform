@@ -64,7 +64,7 @@ function orderSaved(order: WorkDetails) {
       <section v-if="rule" class="ops-section" data-station-rule>
         <h3>站端值守 · {{ rule.name }} <small>V{{ rule.version }}</small></h3>
         <StationRuleReadings v-if="rule.conditions && event.pointId" :rule="rule" :primary="event.pointId"
-          :points="points" :readings="rule.triggerReadings" :ended="rule.endReadings" event />
+          :points="points" :derived="rule.derived" :readings="rule.triggerReadings" :ended="rule.endReadings" event />
         <dl class="ops-grid">
           <div v-if="rule.conditions"><dt>连续保持</dt><dd>{{ rule.holdSeconds ? rule.holdSeconds + ' 秒' : '即时触发' }}</dd></div>
           <template v-else>

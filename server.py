@@ -966,7 +966,8 @@ class Handler(health.LocalHandler):
                                     for event in result["events"]
                                     if not event.get("pointId") or self.server.includes_point(event["pointId"])]
         elif path == "/api/alarm":
-            result = operations.alarm(self.query_identifier(query, required=True))
+            result = operations.alarm(self.query_identifier(query, required=True),
+                                      include_derived=self.can_read_derived(account))
         elif path == "/api/field-events":
             values = parse_qs(query, keep_blank_values=True)
             if set(values) != {"cursor"} or len(values["cursor"]) != 1:
@@ -1390,6 +1391,9 @@ class Handler(health.LocalHandler):
                 query_id=query[3:] if query else None, body=body)
         self.send_json(result)
 
+    def can_read_derived(self, account):
+        return self.server.calculations_available() and (account is None or "devices.view" in account["permissions"])
+
     def serve_station_rules(self, account):
         modifying = self.command == "POST"
         self.require_same_origin(mandatory=modifying)
@@ -1404,8 +1408,9 @@ class Handler(health.LocalHandler):
         monitoring = server.monitoring
         writable = account is None or (not account.get("sso") and "alarms.configure" in account["permissions"])
         permitted = server.store.point_ids & monitoring.review_scope
+        include_derived = self.can_read_derived(account)
         def rule_scope(db):
-            if server.calculations_available() and (not account or "devices.view" in account["permissions"]):
+            if include_derived:
                 return calculated_points.rule_inputs(db, monitoring, permitted)
             return {}
         if modifying:
@@ -1415,12 +1420,14 @@ class Handler(health.LocalHandler):
             actor = account["username"] if account else "本站运维"
             with server.store.write() as db:
                 derived = rule_scope(db)
-                result = change_rule(db, monitoring.stream, permitted.union(derived), body, now_ms(), actor)
+                result = change_rule(db, monitoring.stream, permitted.union(derived), body, now_ms(), actor,
+                                     include_derived=include_derived)
         else:
             with monitoring.read() as db:
                 db.execute("BEGIN")
                 derived = rule_scope(db)
-                result = read_rules(db, monitoring.stream, permitted.union(derived), now_ms())
+                result = read_rules(db, monitoring.stream, permitted.union(derived), now_ms(),
+                                    include_derived=include_derived)
         if derived:
             result["derived"] = [dict(pointId=k, name=name, unit=formula.unit)
                                  for k, (name, formula) in derived.items()]
@@ -1883,7 +1890,8 @@ class Handler(health.LocalHandler):
             self.send_json(order, 201 if created else 200)
         elif path.startswith("/api/alarms/"):
             kind = "acknowledge" if path.endswith("/acknowledge") else "note"
-            self.send_json(operations.record_alarm(kind, body, now, actor=actor))
+            self.send_json(operations.record_alarm(kind, body, now, actor=actor,
+                                                   include_derived=self.can_read_derived(account)))
         else:
             kind = path.rsplit("/", 1)[-1]
             self.send_json(operations.update_order(kind, body, now, actor=actor))

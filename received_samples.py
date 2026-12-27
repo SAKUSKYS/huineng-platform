@@ -161,8 +161,8 @@ class ReceivedSamples:
         self.demo_incomer = False
         with documents.write() as db:
             ensure_alarm_schema(db)
-            station_rules.ensure_schema(db)
             calculated_points.ensure_schema(db)
+            station_rules.ensure_schema(db)
             alarm_capture.ensure_schema(db)
             statistics_store.ensure_schema(db)
             db.execute("""
@@ -1105,12 +1105,10 @@ class ReceivedSamples:
                 for identifier, device, point, message, level, start in rows
                 if not point or point in self._review_points()]
 
-    def alarm_evidence(self, db, alarm_id):
-        scope = self._review_points()
-        if db.execute("SELECT 1 FROM station_rule_event WHERE alarm_id=? AND instr(condition_set,'calc-') LIMIT 1",
-                      (alarm_id,)).fetchone():
-            scope = scope.union(calculated_points.rule_inputs(db, self, scope))
-        return station_rules.alarm_evidence(db, self.stream, alarm_id, scope)
+    def alarm_evidence(self, db, alarm_id, *, include_derived=False):
+        scope = self._review_points() & self.documents.point_ids
+        return station_rules.alarm_evidence(db, self.stream, alarm_id, scope,
+                                            include_derived=include_derived)
 
     def alarms(self, timestamp):
         with self.read() as db:

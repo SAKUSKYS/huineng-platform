@@ -15,7 +15,7 @@ import { readingReason, reasonLabel, sourceLabel } from './readingEvidence'
 import { session } from './session'
 import { configuration, dispatchChannels, dispatchSummary, eventKinds, groupLabel, limits, newStationDraft,
   requestStationRules, starterPoints, stationStates, StationError, type StationDraft, type StationMutation,
-  type StationRule, type StationSnapshot } from './stationRules'
+  type StationCondition, type StationEvent, type StationRule, type StationSnapshot } from './stationRules'
 import './stationRules.css'
 
 const props = defineProps<{ points: Point[]; delivery?: Delivery; source?: string; telemetryError: boolean }>()
@@ -52,9 +52,15 @@ function pointName(id: string) {
   const point = pointsById.value.get(id)
   return point ? point.device + ' · ' + highlightName(point) : id
 }
-function reading(value: number | null, id: string) {
-  const unit = pointsById.value.get(id)?.unit
+function reading(value: number | null, id: string, unit = pointsById.value.get(id)?.unit) {
   return value == null ? '—' : String(value) + (unit ? ' ' + unit : '')
+}
+function eventCondition(event: StationEvent, clause: StationCondition) {
+  const ref = event.derived?.find(item => item.pointId === clause.pointId)
+  const label = ref ? ref.name + ' · V' + ref.pointId.split('@')[1] : clause.pointId
+  const unit = ref?.unit ?? pointsById.value.get(clause.pointId)?.unit
+  return label + ' · ' + (event.readings
+    ? reading(event.readings[clause.pointId]?.[1] ?? null, clause.pointId, unit) : limits(clause, unit))
 }
 function sampleIssue(rule: StationRule) {
   if (rule.conditions?.length) return '等待完整采样'
@@ -268,7 +274,7 @@ async function submit(change: StationMutation) {
               </span>
               <span>{{ event.ruleName }} · v{{ event.version }}<small>{{ event.pointId }} · {{ alarmLevelNames[event.level] }}</small></span>
               <span>{{ reading(event.value, event.pointId) }}<small>{{ event.conditions ? groupLabel(event) : limits(event) }} · {{ event.holdSeconds }} 秒</small>
-                <small v-for="extra in event.conditions" :key="extra.pointId">{{ extra.pointId }} · {{ event.readings ? reading(event.readings[extra.pointId]?.[1] ?? null, extra.pointId) : limits(extra) }}</small>
+                <small v-for="extra in event.conditions" :key="extra.pointId" :title="extra.pointId">{{ eventCondition(event, extra) }}</small>
               </span>
               <span v-if="event.dispatch" :data-dispatch="event.dispatch.status">
                 {{ dispatchSummary(event.dispatch) }}

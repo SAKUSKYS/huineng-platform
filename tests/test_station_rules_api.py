@@ -77,6 +77,81 @@ class StationRulesAPI(unittest.TestCase):
                            sentAt=self.now, samples={"in1.p": [self.now, value]}))
         self.call(PUSH_PATH, body, headers={SIGNATURE: signature(self.secret.encode(), body)})
 
+    def test_derived_history_respects_current_access_and_original_input_scope(self):
+        self.start()
+        admin = {}
+        self.call("/api/session/setup", dict(username="chief", name="值长", password=token_hex(16)),
+                  capture=admin)
+        endpoint = "/api/calculated-points"
+        command = dict(action="save", id=None, version=0, name="备用支路功率", formula="[out1.p]*2")
+        key = self.call(endpoint, command, headers=admin)["items"][0]["id"]
+        ref = key + "@1"
+        condition = dict(pointId=ref, operator="gt", threshold=10, recovery=8)
+        rule = dict(RULE, logic="any", conditions=[condition], holdSeconds=0)
+        saved = self.call(body=dict(action="save", rule=rule), headers=admin)["rules"][0]
+        self.now += 2000
+        raw = encode(dict(customerId="park", gatewayId="meter", mode="ingest", scenario=None, sentAt=self.now,
+                          samples={"in1.p":[self.now, 60], "out1.p":[self.now, 7]}))
+        self.call(PUSH_PATH, raw, headers={SIGNATURE: signature(self.secret.encode(), raw)})
+        code = self.call(headers=admin)["rules"][0]["alarmId"]
+        detail = "/api/alarm?id=" + code
+        first = self.call(detail, headers=admin)["stationRule"]
+        self.assertEqual(first["derived"], [dict(pointId=ref, name=command["name"], unit="kW")])
+        self.assertEqual(first["triggerReadings"][ref], [self.now, 14])
+        user = dict(administrator=False, username="reader", permissions=["alarms.view", "alarms.manage"],
+                    mustChangePassword=False, siteScope="all")
+        login = dict(username="alarm-reader", password=token_hex(16))
+        self.call("/api/accounts", dict(login, name="值班员", groupId="operator",
+                  grants=[], denials=["devices.view"]), headers=admin, expect=201)
+        headers = {}
+        self.call("/api/session/login", login, capture=headers)
+        self.call("/api/session/password", dict(currentPassword=login["password"], newPassword=token_hex(16)),
+                  headers=headers, capture=headers)
+        self.assertEqual(self.call(headers=headers)["rules"], [])
+        self.assertEqual(self.call(headers=headers)["events"], [])
+        for result in (self.call(detail, headers=headers),
+                       self.call("/api/alarms/acknowledge", {"id":code}, headers=headers),
+                       self.call("/api/alarms/notes", {"id":code, "message":"已复核"}, headers=headers)):
+            self.assertEqual(result["id"], code)
+            self.assertNotIn("stationRule", result)
+            self.assertNotIn(key, json.dumps(result))
+        self.call(body=dict(action="disable", id=saved["id"], version=1, reason="结束值守"), headers=admin)
+        with patch.object(self.server.identity, "resolve", return_value=(None, (user, "token"))):
+            ended = self.call(detail)
+            self.assertTrue(ended["closedManually"])
+            self.assertNotIn("stationRule", ended)
+        self.call(body=dict(action="delete", id=saved["id"], version=2), headers=admin)
+        self.close()
+        # Pre-upgrade rows carry the versioned condition, but no input snapshot.
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("ALTER TABLE station_rule_event DROP COLUMN derived_snapshot")
+        self.start()
+        self.call(endpoint, dict(command, id=key, version=1, name="新版本", formula="[in1.p]"), headers=admin)
+        self.call(endpoint, dict(action="delete", id=key, version=2), headers=admin)
+        self.start()
+        history = self.call(headers=admin)
+        self.assertNotIn("derived", history)
+        self.assertEqual([e["kind"] for e in history["events"]], ["deleted","disabled","trigger","created"])
+        self.assertTrue(all(e["derived"] == first["derived"] for e in history["events"]))
+        self.assertEqual(self.call(detail, headers=admin)["stationRule"]["derived"], first["derived"])
+        self.call(body=dict(action="save", rule=rule), headers=admin, expect=400)
+        with patch.object(self.server, "calculations_available", return_value=False):
+            self.assertEqual(self.call(headers=admin)["events"], [])
+            self.assertNotIn("stationRule", self.call(detail, headers=admin))
+        with patch.object(self.server.store, "point_ids", frozenset({"in1.p"})):
+            self.assertEqual(self.call(headers=admin)["events"], [])
+            self.assertNotIn("stationRule", self.call(detail, headers=admin))
+        self.server.monitoring.review_scope = frozenset({"in1.p"})
+        self.assertEqual(self.call(headers=admin)["events"], [])
+        self.assertNotIn("stationRule", self.call(detail, headers=admin))
+        # Never substitute a newer formula, or guess source scope after its deletion.
+        self.close()
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("ALTER TABLE station_rule_event DROP COLUMN derived_snapshot")
+        self.start()
+        self.assertEqual(self.call(headers=admin)["events"], [])
+        self.assertNotIn("stationRule", self.call(detail, headers=admin))
+
     def test_group_any_freezes_trigger_and_recovery_readings_for_primary_archive(self):
         self.start()
         account = {}

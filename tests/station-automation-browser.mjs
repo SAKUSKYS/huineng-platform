@@ -299,6 +299,32 @@ try {
   assert.equal((await read()).rules[0].conditions,undefined)
   await button('确认删除',dialog).click()
   await starters.first().waitFor()
+  // Releasing a formula lock and deleting the formula cannot rename or hide
+  // past evidence. Exercise the actual event list and alarm dialog together.
+  const writeRule = async data => {
+    const response = await page.request.post(origin+'/api/station-rules',
+      {headers:{'X-Role':'operator',Origin:origin},data})
+    assert.equal(response.status(),200)
+    return response.json()
+  }
+  const historical = (await writeRule({action:'save',rule:{name:'折算超限',id:null,version:0,
+    enabled:true,pointId:'in1.p',operator:'gt',threshold:100000,recovery:99999,holdSeconds:0,level:2,
+    logic:'any',conditions:[{pointId:virtualKey,operator:'gt',threshold:-1,recovery:-2}]}})).rules[0]
+  await refresh()
+  await detail.getByText('告警中').waitFor()
+  await writeRule({action:'disable',id:historical.id,version:1,reason:'核对历史记录'})
+  await writeRule({action:'delete',id:historical.id,version:2})
+  const remove = await page.request.post(origin+'/api/calculated-points',{headers:{'X-Role':'editor',Origin:origin},
+    data:{action:'delete',id:virtualKey.split('@')[0],version:1}})
+  assert.equal(remove.status(),200)
+  await page.reload()
+  const archived = events.locator('[data-station-event="trigger"]').filter({hasText:'折算超限'})
+  await archived.getByText(/进线功率折算 · V1 · .* kW/).waitFor()
+  await archived.getByRole('link').click()
+  await proof.getByText('虚拟 · 进线功率折算').waitFor()
+  await proof.locator('.crossed').filter({hasText:/kW/}).waitFor()
+  await check('archived-virtual')
+  await page.goBack()
   await button('执行记录').click()
   await page.getByText('本机执行记录').waitFor()
   await button('规则').click()
