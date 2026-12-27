@@ -20,6 +20,7 @@ import { testPlatformAuthorization } from './platform-authorization.mjs'
 import { testSiteScope } from './site-scope.mjs'
 import { testAssetManagement } from './asset-management.mjs'
 import { testDeviceTopologySpares } from './device-topology-spares.mjs'
+import { testWorkOrderCosts } from './workorder-costs.mjs'
 import { testMessageInbox } from './message-inbox.mjs'
 import { testCustomerRoutes } from './customer-routes.mjs'
 import { testCustomerPlatformConfig } from './customer-platform-config.mjs'
@@ -2062,6 +2063,9 @@ try {
   } else if (process.argv.includes('--demand-analysis')) {
     await testDemandAnalysis(browser, url)
     console.log('通过 Edge 需量日期、热力、峰值时间、支路下钻和手机布局回归。')
+  } else if (process.argv.includes('--workorder-costs')) {
+    await testWorkOrderCosts(browser, url, { screenshot })
+    console.log('通过 Edge 工单领退料、工时、异常回执核对、费用冲销、导出和完工只读回归。')
   } else if (process.argv.includes('--device-topology-spares')) {
     await testDeviceTopologySpares(browser, url, { screenshot })
     console.log('通过 Edge 拓扑、设备档案、演示备件流水和正式数据隔离回归。')

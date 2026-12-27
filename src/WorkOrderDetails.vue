@@ -4,6 +4,8 @@ import { Check, ClipboardCheck, Play, Wrench } from 'lucide-vue-next'
 import { alarmLevelNames } from './alarmLevels'
 import OpsActivity from './OpsActivity.vue'
 import OpsDialog from './OpsDialog.vue'
+import WorkOrderCosts from './WorkOrderCosts.vue'
+import { session } from './session'
 import { allows } from './permissions'
 import { stamp, useMonitoringFeed } from './useMonitoringFeed'
 import { alarmDetailHref, inspectionRecordHref, priorities, useOpsMutation, workStates, type Priority, type WorkDetails } from './useOperations'
@@ -11,7 +13,10 @@ import { alarmDetailHref, inspectionRecordHref, priorities, useOpsMutation, work
 const props = defineProps<{ orderId: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const url = computed(() => `/api/workorders?id=${encodeURIComponent(props.orderId)}`)
-const { data: order, error: loadError, refresh } = useMonitoringFeed<WorkDetails>(url)
+const { data: order, error: loadError, refresh, invalidate } = useMonitoringFeed<WorkDetails>(url)
+const costBusy = ref(false)
+const costView = computed(() => JSON.stringify([props.orderId, session.value?.user?.id,
+  session.value?.user?.permissions, session.value?.user?.administrator, session.value?.user?.siteScope]))
 const assignee = ref('')
 const priority = ref<Priority>('normal')
 const completion = ref('')
@@ -28,7 +33,7 @@ watch(order, (value, previous) => {
 
 async function update(action: 'assignment' | 'status' | 'notes', fields: object) {
   const item = order.value
-  if (!item) return
+  if (!item || costBusy.value) return
   const result = await submit<WorkDetails>(`/api/workorders/${action}`, { id: item.id, revision: item.revision, ...fields })
   if (!result) {
     if (conflict.value) void refresh()
@@ -48,7 +53,7 @@ async function update(action: 'assignment' | 'status' | 'notes', fields: object)
 </script>
 
 <template>
-  <OpsDialog title="工单详情" :subtitle="orderId" @close="emit('close')">
+  <OpsDialog title="工单详情" :subtitle="orderId" :busy="costBusy" @close="emit('close')">
     <p v-if="!order" class="ops-loading" role="status">{{ loadError ? '无法读取此工单' : '正在读取工单' }}</p>
     <template v-else>
       <section class="ops-section">
@@ -68,6 +73,10 @@ async function update(action: 'assignment' | 'status' | 'notes', fields: object)
         </dl>
       </section>
 
+      <WorkOrderCosts v-if="order.status !== 'pending' && allows('workorders.view')" :key="costView"
+        :id="order.id" :revision="order.revision" :blocked="busy || loadError"
+        @busy="costBusy = $event" @changed="invalidate(); emit('changed')" />
+
       <section v-if="order.status !== 'completed' && allows('workorders.manage')" class="ops-section">
         <h3><Wrench :size="16" />指派与处理</h3>
         <form class="ops-form" @submit.prevent="update('assignment', { assignee, priority })">
@@ -82,7 +91,7 @@ async function update(action: 'assignment' | 'status' | 'notes', fields: object)
             </select>
           </label>
           <div class="ops-form-actions ops-full">
-            <button type="submit" class="ops-button" :disabled="busy || (priority === order.priority && assignee.trim() === order.assignee)">保存指派</button>
+            <button type="submit" class="ops-button" :disabled="costBusy || busy || (priority === order.priority && assignee.trim() === order.assignee)">保存指派</button>
             <button v-if="order.status === 'pending'" type="button" class="ops-button ops-primary" :disabled="busy || !order.assignee" @click="update('status', { status: 'in_progress' })"><Play :size="14" />开始处理</button>
           </div>
         </form>
@@ -92,7 +101,7 @@ async function update(action: 'assignment' | 'status' | 'notes', fields: object)
             <span>完工说明</span>
             <textarea v-model="completion" rows="3" maxlength="1000" required aria-label="完工说明" />
           </label>
-          <div class="ops-form-actions ops-full"><button type="submit" class="ops-button ops-primary" :disabled="busy || !completion.trim()"><Check :size="15" />提交完工</button></div>
+          <div class="ops-form-actions ops-full"><button type="submit" class="ops-button ops-primary" :disabled="costBusy || busy || !completion.trim()"><Check :size="15" />提交完工</button></div>
         </form>
       </section>
 
@@ -101,7 +110,7 @@ async function update(action: 'assignment' | 'status' | 'notes', fields: object)
         <label class="ops-field ops-full"><span>处理记录</span><textarea v-model="note" rows="2" maxlength="1000" aria-label="处理记录" /></label>
         <p v-if="error" class="ops-error ops-full" role="alert">{{ error }}</p>
         <p v-if="loadError" class="ops-muted ops-full" role="status">刷新失败，正在显示上次成功记录。</p>
-        <div class="ops-form-actions ops-full"><button type="submit" class="ops-button" :disabled="busy || !note.trim()">添加记录</button></div>
+        <div class="ops-form-actions ops-full"><button type="submit" class="ops-button" :disabled="costBusy || busy || !note.trim()">添加记录</button></div>
       </form>
     </template>
   </OpsDialog>
