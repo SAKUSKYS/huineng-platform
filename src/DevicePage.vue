@@ -45,9 +45,11 @@ const recentSample = computed(() => Math.max(0, ...devicePoints.value.map(point 
 const communicationStatus = computed(() => props.telemetryError ? '采集连接中断' : props.timestamp ? healthLabel[status.value] : '等待采集')
 const validPoints = computed(() => props.telemetryError ? undefined : devicePoints.value.filter(isLivePoint).length)
 const DeviceCare = defineAsyncPage(() => import('./DeviceCare.vue'))
+const FacilityAnalysis = defineAsyncPage(() => import('./FacilityAnalysis.vue'))
 const tabs = computed(() => [
   { id: 'overview', label: '运行概览' },
   ...(canReadHistory() ? [{ id: 'trend', label: '测点趋势' }] : []),
+  ...(canReadHistory() && props.points.some(point => point.unit === 'kW') ? [{ id: 'facility', label: '专项分析' }] : []),
   ...(allows('alarms.view', 'workorders.view') ? [{ id: 'issues', label: '告警与工单' }] : []),
   ...(allows('alarms.view', 'workorders.view', 'inspections.view') ? [{ id: 'journal', label: '运维履历' }] : []),
   { id: 'archive', label: '设备档案' },
@@ -180,6 +182,8 @@ const deviceQuery = computed(() => encodeURIComponent(name.value))
       </nav>
       <DeviceJournal ref="journal" v-if="tab === 'issues' || tab === 'journal'" :key="name + tab" :device="name" :lifecycle="tab === 'journal'" @replay="replay" />
       <DeviceTrend v-else-if="tab === 'trend'" :key="name" :points="devicePoints" @back="back" />
+      <FacilityAnalysis v-else-if="tab === 'facility'" :key="code" :device="code" :points="points" :delivery="delivery"
+        :error="telemetryError" :timestamp="timestamp" />
       <DeviceArchive v-else-if="tab === 'archive'" :code="code" :points="points" expanded />
       <DeviceCare v-else-if="tab === 'care'" :key="code" :device="code" />
       <template v-else>
