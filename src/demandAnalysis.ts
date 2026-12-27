@@ -9,6 +9,11 @@ export type DemandPeriod = 'day' | 'week' | 'month'
 export type DemandSlot = Span & { demand: number | null; coverage: number }
 export type DemandDay = { date: string; start: number; slots: DemandSlot[]; peak: DemandSlot | null; coverage: number; validWindows: number }
 
+function intervals(samples: HistorySample[]) {
+  const breaks = new Set(samples.filter(s => s.breakBefore).map(s => s.time))
+  return powerIntervals(samples, 168, demandSampleStep).filter(s => !breaks.has(s.end))
+}
+
 export function demandDates(selected: string, period: DemandPeriod, latest: number) {
   const selectedStart = siteDayStart(selected)
   if (selectedStart === null) return []
@@ -24,13 +29,13 @@ export function demandDates(selected: string, period: DemandPeriod, latest: numb
 }
 
 export function demandDays(samples: HistorySample[], dates: string[], startMinute: number, endMinute: number, latest: number): DemandDay[] {
-  const intervals = powerIntervals(samples, 168, demandSampleStep)
+  const series = intervals(samples)
   return dates.flatMap(date => {
     const start = siteDayStart(date)
     if (start === null) return []
     const from = start + startMinute * MINUTE
     const until = Math.min(start + endMinute * MINUTE, latest)
-    const measured = intervals.filter(interval => interval.start < until && interval.end > from)
+    const measured = series.filter(interval => interval.start < until && interval.end > from)
     const slots: DemandSlot[] = []
     let peak: DemandSlot | null = null
     let validWindows = 0
@@ -50,7 +55,7 @@ export function demandDays(samples: HistorySample[], dates: string[], startMinut
 }
 
 export function demandBranchShares(branches: HistorySample[][], window: Span) {
-  const overlap = compareBranches(branches.map(samples => powerIntervals(samples, 168, demandSampleStep)), window)
+  const overlap = compareBranches(branches.map(intervals), window)
   return {
     coverage: overlap.coverage,
     demand: overlap.energy.map(energy => energy === null || overlap.coverage < 1 ? null : energy * HOUR / (window.end - window.start)),

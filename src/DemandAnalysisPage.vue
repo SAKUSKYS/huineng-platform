@@ -4,6 +4,7 @@ import './energy.css'
 import { computed, ref } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
 import DemandTrend from './DemandTrend.vue'
+import ContractDemand from './ContractDemand.vue'
 import LoadAnalysisTabs from './LoadAnalysisTabs.vue'
 import { demandBranchShares, demandDates, demandDays, type DemandPeriod, type DemandSlot } from './demandAnalysis'
 import { circuitList, coverageText, HOUR, INCOMER, numberText, type EnergyHours } from './energy'
@@ -18,10 +19,15 @@ const query = useMonitorQuery('load-analysis')
 const circuits = computed(() => circuitList(props.points))
 const current = computed(() => circuits.value.find(circuit => circuit.id === query.value.get('point')) ?? circuits.value[0]!)
 const branches = computed(() => current.value.id === INCOMER ? circuits.value.filter(circuit => circuit.id !== INCOMER) : [])
-const requested = computed(() => props.timestamp || props.points.length || props.telemetryError ? [current.value, ...branches.value] : [])
+const contract = computed(() => query.value.get('demandView') === 'contract')
+const requested = computed(() => props.timestamp || props.points.length || props.telemetryError
+  ? contract.value ? [current.value] : [current.value, ...branches.value] : [])
 const hours = ref<EnergyHours>(168)
 const { snapshot, pending, failures, stale, refresh } = useEnergyHistory(requested, hours, '5m')
 const latest = computed(() => snapshot.value?.window.end ?? props.timestamp ?? Date.now())
+const unavailable = computed(() => stale.value || props.telemetryError || !!failures.value.length ||
+  props.points.find(p => p.id === current.value.id)?.quality === 'stale' ||
+  latest.value < (props.timestamp ?? Date.now()) - 600_000)
 const latestDate = computed(() => siteDate(latest.value))
 const oldestDate = computed(() => siteDate(snapshot.value?.window.start ?? latest.value - 7 * DAY))
 const validDate = (value: string | null) => value !== null && siteDayStart(value) !== null && value >= oldestDate.value && value <= latestDate.value
@@ -111,13 +117,17 @@ function windowText(slot: DemandSlot) {
 <template>
   <main class="business-page energy-view demand-page" aria-labelledby="demand-title">
     <header class="energy-header">
-      <div class="energy-heading"><h1 id="demand-title">需量分析</h1><LoadAnalysisTabs active="demand" :point="current.id" :date="date" /></div>
+      <div class="energy-heading"><h1 id="demand-title">{{ contract ? '合同需量' : '需量分析' }}</h1>
+        <LoadAnalysisTabs :active="contract ? 'contract' : 'demand'" :point="current.id" :date="date" /></div>
       <div class="energy-actions">
         <span class="energy-status" :class="{ warn: failures.length || telemetryError }" role="status"><i />{{ syncLabel }}</span>
         <button class="energy-button" type="button" :disabled="pending || !requested.length" @click="refresh"><RefreshCw :size="15" aria-hidden="true" />刷新</button>
       </div>
     </header>
 
+    <ContractDemand v-if="contract" :key="current.id" :point="current" :circuits="circuits" :feed="snapshot?.reads.get(current.id)"
+      :pending="pending" :stale="unavailable" :end="latest" />
+    <template v-else>
     <div class="energy-toolbar">
       <div class="energy-filters">
         <label class="energy-field">回路<select :value="current.id" @change="updateRouteQuery({ point: ($event.target as HTMLSelectElement).value })">
@@ -204,6 +214,7 @@ function windowText(slot: DemandSlot) {
       </section>
     </div>
     <p class="energy-note demand-note">完整 15 分钟窗口以有功功率的时间加权平均计算。缺测留空，有效零值保留。</p>
+    </template>
   </main>
 </template>
 
