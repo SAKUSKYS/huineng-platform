@@ -39,6 +39,7 @@ NAMES = {
     "alarms": "告警事件", "alarm": "告警详情", "alarms/acknowledge": "确认告警",
     "alarm-capture": "告警现场留档",
     "alarm-captures": "告警留档目录",
+    "calculated-points": "虚拟测点与公式试算",
     "alarms/notes": "告警备注", "scenario": "切换网关工况", "report-archive": "运行日报",
     "handovers": "交接班与接班确认", "field-events": "移动值班事件订阅",
     "workorders/photos": "工单现场照片", "inspection-records/photos": "巡检现场照片",
@@ -80,6 +81,7 @@ READS = {
     "point-window": "start end stepMs points", "telemetry": "timestamp source scenario points", "history": "point unit source samples",
     "history-quality": "start end generatedAt channels",
     "alarm-captures": "generatedAt days items nextBefore",
+    "calculated-points": "generatedAt canManage canHistory items",
     "alarm-capture": ("alarmId point unit source gatewayId triggerAt start end generatedAt lastReceivedAt "
                       "stale state samples pointTableVersion truncated"),
     "history-statistics": "point unit source gatewayId days stepMs start end generatedAt lastReceivedAt stale summary buckets storage",
@@ -99,13 +101,14 @@ OPTIONAL_FIELDS = {
     "energy-history": "source backfillRanges",
 }
 DETAIL_FIELDS = {
+    "calculated-points": "generatedAt item samples",
     "report-archive": "report",
     "workorders": ("id alarmId alarmLevel inspectionRecordId device title description assignee priority status "
                    "createdAt updatedAt completedAt completion revision records"),
     "inspections": "id device name checklist intervalDays nextDue active lastRun revision",
     "inspection-records": "id planId planName device checklist dueAt executedAt result note actor workOrderId",
 }
-DATA_ROUTES = {"alarm-capture", "alarm-captures", "fire-monitoring", "equipment-monitoring", "vision-monitoring", "internal/watch-source", "internal/watch-feed",
+DATA_ROUTES = {"calculated-points", "alarm-capture", "alarm-captures", "fire-monitoring", "equipment-monitoring", "vision-monitoring", "internal/watch-source", "internal/watch-feed",
                "internal/simulation-switch", "internal/point-table", "point-window", "internal/telemetry-probe", "edge-collection", "internal/edge-link", "internal/telemetry-backfill",
                "internal/demo-history", "ingest", "telemetry", "history", "history-statistics", "history-quality", "energy-history", "alarms", "alarm", "scenario", "internal/telemetry",
                "site-weather", "site-solar", "report-archive", "enterprise-operations", "internal/station-summary"}
@@ -122,6 +125,8 @@ def param(key, label, default="", options=None, required=False):
 
 
 def params_for(key, points):
+    if key == "calculated-points":
+        return [param("id", "虚拟测点编号（留空查目录）")]
     if key == "alarm-captures":
         return [param("days", "最近天数", "30", ["1", "7", "30"]),
                 param("point", "测点编码"), param("before", "上一页的 nextBefore")]
@@ -288,6 +293,11 @@ def describe(path, method, points, provider=False):
                         "version 为网关版本，history 为最近十次变更快照。conflict 非空时停用换算。" )
         else:
             item["note"] = "发布或回退均须核对原版本并填写原因。仅开放本站可调模拟量，版本冲突返回 409。"
+    if key == "calculated-points" and not provider:
+        item.update(access="设备查看" if action else "设备查看与组态编辑",
+                    note=("目录含计算值、来源、失效状态和公式。带 id 时需历史分析权限，返回最近 5 分钟试算序列。"
+                          if action else "提交 action、id、version。preview 试算、save 保存均须附 name 和 formula，"
+                          "如 [in1.p]-[out1.p]。新建 id 传 null、version 传 0。delete 删除，版本冲突返回 409。"))
     if key == "station-rules" and not provider:
         item.update(access="查看告警" if action else "配置站端值守规则")
         if action:

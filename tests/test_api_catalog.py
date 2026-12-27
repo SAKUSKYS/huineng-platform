@@ -136,7 +136,7 @@ class ApiCatalogTests(unittest.TestCase):
         self.verify(data, {path: methods for path, methods in API_METHODS.items()
                            if path not in (STATION_NOTIFICATIONS, ENTERPRISE_NOTIFICATIONS, STATION_RULES, SECURITY,
                                            HISTORY_STATISTICS, HISTORY_QUALITY, "/api/alarm-capture",
-                                           "/api/alarm-captures", *WATCH_ROUTES, *DEMO_TOOLS)})
+                                           "/api/alarm-captures", "/api/calculated-points", *WATCH_ROUTES, *DEMO_TOOLS)})
         self.assertNotIn(str(self.root), json.dumps(data))
         with patch.object(app.identity, "resolve", return_value=(None, (dict(
                 administrator=False, siteScope="all", mustChangePassword=False), "csrf"))):
@@ -156,6 +156,8 @@ class ApiCatalogTests(unittest.TestCase):
         self.assertEqual(paths[STATION_RULES]["fields"], ["rules", "events", "canManage"])
         self.assertEqual(paths[STATION_RULES]["role"], "operator")
         self.assertTrue(paths[STATION_RULES]["callable"])
+        self.assertTrue(paths["/api/calculated-points"]["callable"])
+        self.assertEqual(paths["/api/calculated-points"]["detailFields"], ["generatedAt", "item", "samples"])
         param = paths["/api/history"]["params"][0]
         self.assertEqual(param["default"], "pv1.p")
         self.assertTrue(all(point.startswith("pv1.") for point in param["options"]))

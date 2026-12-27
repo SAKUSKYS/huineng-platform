@@ -54,6 +54,7 @@ import field_records
 import history_statistics
 import history_reader
 import alarm_capture
+import calculated_points
 import mobile_access
 import station_watch
 from operations import OPERATOR, OperationsError, OperationsStore
@@ -118,6 +119,7 @@ API_METHODS = {
     CATALOG: ("GET",),
     **{path: ("GET",) for path in HISTORY_ROUTES},
     STATION_RULES: ("GET", "POST"),
+    calculated_points.PATH: ("GET", "POST"),
     STATION_CONTROL: ("GET", "POST"),
     SECURITY: ("GET", "POST"),
     POINT_TABLE: ("GET", "POST"),
@@ -188,6 +190,8 @@ BUSINESS_PERMISSIONS = {
     **{(path, "GET"): {"analysis.view", "monitor.view", "devices.view"} for path in HISTORY_ROUTES},
     (STATION_RULES, "GET"): {"alarms.view"},
     (STATION_RULES, "POST"): {"alarms.configure"},
+    (calculated_points.PATH, "GET"): {"devices.view"},
+    (calculated_points.PATH, "POST"): {"devices.view", "drawings.edit"},
     (STATION_CONTROL, "GET"): {"devices.view"},
     (STATION_CONTROL, "POST"): {"devices.control", "devices.view"},
     (SECURITY, "GET"): {"devices.view", "notifications.manage"},
@@ -644,7 +648,8 @@ class Handler(health.LocalHandler):
                 self.serve_static("/sso.html" if path == "/sso" else path)
             else:
                 self.send_json({"error": "此资源仅供读取。"}, 405, allow=("GET", "HEAD"))
-        except (RequestError, ReceiverError, OperationsError, AccountError, PreferenceError, MapServiceError, ReportError, RuleError, mobile_access.MobileError) as error:
+        except (RequestError, ReceiverError, OperationsError, AccountError, PreferenceError, MapServiceError,
+                ReportError, RuleError, mobile_access.MobileError, calculated_points.CalculationError) as error:
             value = {"error": str(error)}
             if isinstance(error, RequestError) and error.code:
                 value["code"] = error.code
@@ -738,6 +743,8 @@ class Handler(health.LocalHandler):
                 raise RequestError(404, "当前项目未开放此功能。")
             if not health.local_request(self):
                 raise RequestError(403, "仅限本机同源访问。")
+        if path == calculated_points.PATH and not self.server.calculations_available():
+            raise RequestError(404, "本站未开放虚拟测点。")
         if path == STATION_RULES and not self.server.rules_available():
             raise RequestError(404, "当前项目未开放站端值守。")
         if path in alarm_capture.ROUTES and not self.server.capture_enabled():
@@ -784,6 +791,9 @@ class Handler(health.LocalHandler):
             self.authorize_site_data(query, account)
         if path in DEMO_TOOLS or path == SECURITY:
             self.serve_demo_tool(path, account)
+            return
+        if path == calculated_points.PATH:
+            self.serve_calculations(account, query)
             return
         if path == STATION_RULES:
             self.serve_station_rules(account)
@@ -1245,7 +1255,7 @@ class Handler(health.LocalHandler):
             if unified and self.command != "GET":
                 raise RequestError(403, "统一登录仅允许读取本站数据。")
             allowed = BUSINESS_PERMISSIONS.get((path, self.command), set())
-            if (path in (ENTERPRISE_OPERATIONS, STATION_CONTROL) or path in alarm_capture.ROUTES
+            if (path in (ENTERPRISE_OPERATIONS, STATION_CONTROL, calculated_points.PATH) or path in alarm_capture.ROUTES
                     or path in POLICY_ROUTES) and not allowed.issubset(account["permissions"]):
                 raise RequestError(403, "当前账号缺少所需的功能权限。")
             # Keep pre-upgrade display and device-only accounts out of history.
@@ -1323,6 +1333,39 @@ class Handler(health.LocalHandler):
             raise RequestError(exc.status, str(exc)) from None
         except GatewayUnavailable:
             raise RequestError(503, "未收到采集网关应答，请刷新核对结果。") from None
+        self.send_json(result)
+
+    def serve_calculations(self, account, query):
+        post = self.command == "POST"
+        self.require_same_origin(mandatory=post)
+        server = self.server
+        lengths = self.headers.get_all("Content-Length", [])
+        if ("Transfer-Encoding" in self.headers or len(self.headers.get_all("Origin", [])) > 1
+                or (not post and lengths not in ([], ["0"]))
+                or (post and (self.path != calculated_points.PATH or len(lengths) != 1
+                              or not re.fullmatch(r"[1-9][0-9]{0,3}", lengths[0]) or int(lengths[0]) > 4096
+                              or len(self.headers.get_all("Content-Type", [])) != 1
+                              or self.headers.get_content_type() != "application/json"))):
+            raise RequestError(400, "请核对虚拟测点请求格式。")
+        if query and not re.fullmatch(r"id=calc-[0-9a-f]{32}", query):
+            raise RequestError(400, "请提供有效的虚拟测点编号。")
+        manage = ((not account.get("sso") and "drawings.edit" in account["permissions"]) if account
+                  else health.local_request(self) and not server.telemetry.ingest)
+        if post and (not manage or (not account and self.headers.get_all("X-Role", []) != ["editor"])):
+            raise RequestError(403, "需要本站测点和组态编辑权限。")
+        modules = (server.project_release or {}).get("modules")
+        history = ((modules is None or "history" in modules)
+                   and (not account or "analysis.view" in account["permissions"]))
+        body = self.read_json() if post else None
+        write = post and body.get("action") in ("save", "delete")
+        stores = server.monitoring.stores.values() if server.multi_gateway else (server.monitoring,)
+        with server.store.write() if write else server.monitoring.read() as db:
+            if not write:
+                db.execute("BEGIN")
+            result = calculated_points.request(
+                db, stores, server.store.point_ids, now_ms(), manage=manage, history=history,
+                actor=account["username"] if post and account else "本站运维",
+                query_id=query[3:] if query else None, body=body)
         self.send_json(result)
 
     def serve_station_rules(self, account):
@@ -1920,6 +1963,8 @@ class HuinengServer(health.LocalServer):
                 else:
                     self.receiver = GatewayReceiver(self.store, client, gateway.get("intervalMs", 2000))
                 self.monitoring = self.receiver.monitoring
+                with self.store.write() as db:
+                    calculated_points.ensure_schema(db)
                 self.history_reader = history_reader.Reader(self.store.path, instance_id)
                 stores = self.monitoring.stores.values() if self.multi_gateway else (self.monitoring,)
                 for stream in stores:
@@ -2154,6 +2199,10 @@ class HuinengServer(health.LocalServer):
             return False
         return control_available(self) if path == STATION_CONTROL else model_available(self)
 
+    def calculations_available(self):
+        modules = (self.project_release or {}).get("modules")
+        return bool(self.receiver and not self.legacy_inventory and (modules is None or "points" in modules))
+
     def rules_available(self):
         modules = (self.project_release or {}).get("modules")
         return bool(self.receiver and not self.multi_gateway and not self.legacy_inventory and
@@ -2166,6 +2215,8 @@ class HuinengServer(health.LocalServer):
     def api_catalog(self):
         routes = {}
         for path, methods in API_METHODS.items():
+            if path == calculated_points.PATH and not self.calculations_available():
+                continue
             if (path in analysis_records.ROUTES and self.project_release
                     and STATION_MODULES[path] not in self.project_release.get("modules", ())):
                 continue
@@ -2216,6 +2267,8 @@ class HuinengServer(health.LocalServer):
         return catalog("project", info["name"], info["version"], routes, points, usage=self.api_usage)
 
     def project_readable(self, path, method):
+        if path == calculated_points.PATH:
+            return self.calculations_available()
         if path in alarm_capture.ROUTES:
             return self.capture_enabled() and method == "GET"
         if path in station_watch.ROUTES:

@@ -51,7 +51,9 @@ def check(port):
             compare(dict(params, recent="1"))
             count += 2
         if item.get("detailFields"):
-            rows = data[item["fields"][0]] if path != "/api/report-archive" else data["items"]
+            if path == "/api/calculated-points" and not data["canHistory"]:
+                continue
+            rows = data["items"] if path in ("/api/report-archive", "/api/calculated-points") else data[item["fields"][0]]
             if rows:
                 compare({"id": rows[0]["id"]}, detail=True)
                 count += 1
