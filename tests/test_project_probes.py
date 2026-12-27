@@ -381,6 +381,39 @@ class ProjectProbes(unittest.TestCase):
             self.assertNotIn(secret, raw)
         return {item["id"]: item for item in data}
 
+    def test_database_history_intervals_and_mirror_are_local_and_read_only(self):
+        from scripts import history_mirror as mirror
+
+        self.start(gateway="push", site=True)
+        self.push(now_ms()-100, "in1.p")
+        def inspect():
+            data = self.details()["database"]["inspection"]
+            return {row["label"]: row["value"] for row in data["facts"]}, data["tables"]
+
+        fields, tables = inspect()
+        self.assertEqual(fields["历史副本"], "未启用")
+        rows = next(t["rows"] for t in tables if t["title"] == "历史统计覆盖")
+        self.assertEqual([r[:2] for r in rows], [["meter", "分钟"], ["meter", "小时"]])
+        self.assertTrue(all(r[2] == r[3] != "—" for r in rows))
+        owner = dict(tenantId="test", instanceId="local", projectId="test", schemaVersion="1",
+                     bindingDigest="test", channels=[dict(id="meter", mode="ingest")])
+        with closing(sqlite3.connect(self.db)) as db:
+            mirror.install(db, owner, self.secret)
+            self.assertEqual(inspect()[0]["历史副本"], "初始化")
+            with db:
+                db.execute("UPDATE hn_mirror_state SET synced=heartbeat,seeded=1")
+            self.assertEqual(inspect()[0]["历史副本"], "已同步")
+            self.push(now_ms(), "in1.p")
+            fields, _ = inspect()
+            self.assertEqual((fields["历史副本"], fields["待同步时段"]), ("追平中", "2"))
+            mirror.beat(db, "offline")
+            self.assertEqual(inspect()[0]["历史副本"], "连接异常")
+            with db:
+                db.execute("UPDATE hn_mirror_state SET heartbeat=heartbeat-31000")
+            self.assertEqual(inspect()[0]["历史副本"], "心跳超时")
+            mirror.beat(db, "review")
+            self.assertEqual(inspect()[0]["历史副本"], "待复核")
+
     def test_runtime_reads_local_backup_index_but_not_the_database_copy(self):
         self.start(site=True)
         self.assertIn("暂无登记", str(self.details()["database"]))

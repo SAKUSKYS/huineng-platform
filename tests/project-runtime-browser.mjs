@@ -89,7 +89,8 @@ async function inspect(origin, full) {
           await snap('queue')
         }
         for (const table of info.tables) {
-          if (await button(details, table.title).count()) await button(details, table.title).click()
+          const category = table.title === '历史统计覆盖' ? '历史存储' : table.title
+          if (await button(details, category).count()) await button(details, category).click()
           const region = details.getByRole('region', { name:table.title, exact:true })
           await region.waitFor()
           assert.deepEqual(await region.locator('th').allTextContents(), table.columns)
@@ -192,6 +193,59 @@ async function inspect(origin, full) {
       await details.getByText('登记异常', { exact:true }).waitFor()
       assert.equal(await inventory.count(), 0)
       assert.equal(await panel.locator('.metrics button').getAttribute('data-state'), 'warning')
+      const storage = details.locator('.storage')
+      const coverage = storage.getByRole('region', { name:'历史统计覆盖' })
+      const replicaFields = ['历史副本','待同步时段','最近同步','副本心跳','副本核对']
+      info.tables = info.tables.filter(t => t.title !== '历史统计覆盖')
+      info.facts = info.facts.filter(f => !replicaFields.includes(f.label))
+      await button(panel, '刷新').click()
+      await button(panel, '刷新').waitFor()
+      assert.equal(await button(details,'历史存储').count(), 0)
+      const replica = {label:'历史副本',value:'未启用'}
+      info.facts.push(replica)
+      await button(panel,'刷新').click()
+      await button(details,'历史存储').press('Enter')
+      await storage.getByText('暂无统计时段').waitFor()
+      assert.equal(await storage.locator('strong').getAttribute('data-state'),'disabled')
+      assert.equal(await storage.locator('dl').count(),0)
+      const coverageRows = [
+        ['gateway-01','分钟','2026-12-03 00:00:00','2026-12-28 18:00:00'],
+        ['gateway-01','小时','2026-11-03 00:00:00','2026-12-28 18:00:00'],
+        ['gateway-02','小时','—','—'],
+      ]
+      info.tables.push({title:'历史统计覆盖',columns:['网关','粒度','最早时段','最近时段'],rows:coverageRows})
+      info.facts.push({label:'待同步时段',value:'0'}, {label:'最近同步',value:'2026-12-28 18:00:15'},
+        {label:'副本心跳',value:'2026-12-28 18:00:18'}, {label:'副本核对',value:'2026-12-28 18:00:12'})
+      for (const [value,state] of [['初始化','unknown'],['追平中','unknown'],['待复核','warning'],
+        ['连接异常','error'],['心跳超时','error'],['已同步','ok']]) {
+        replica.value = value
+        await button(panel,'刷新').click()
+        await storage.getByText(value,{exact:true}).waitFor()
+        assert.equal(await storage.locator('strong').getAttribute('data-state'),state)
+        assert.match(await storage.innerText(),/本机读写\s*SQLite/)
+        assert.deepEqual(await coverage.locator('td').allTextContents(),coverageRows.flat())
+        const labels = await details.locator('dt').allTextContents()
+        assert.deepEqual(labels.filter(k => replicaFields.includes(k)),replicaFields.slice(1))
+        if (state === 'warning') {
+          await storage.scrollIntoViewIfNeeded()
+          await snap('storage-glass')
+        }
+      }
+      assert.equal(await storage.locator('dd').first().innerText(),'0')
+      assert.equal(await button(details,'历史统计覆盖').count(),0)
+      await page.evaluate(() => window.huinengAppearance.write({ mode:'dark', shape:'electric-v1' }))
+      for (const width of [1440,1110,768,390,320]) {
+        await page.setViewportSize({ width, height:width > 800 ? 900 : 820 })
+        await storage.scrollIntoViewIfNeeded()
+        await snap('storage-' + width)
+        assert.ok(await coverage.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+      }
+      const history = storage.getByRole('link',{name:'历史统计'})
+      if (snapshot.project.id === 'enterprise-demo' || await history.count()) {
+        assert.equal(await history.getAttribute('href'),'#/history?view=statistics')
+        await history.click()
+        await page.getByRole('region',{name:'历史统计'}).waitFor()
+      }
       await page.unroute(origin + endpoint, showCopies)
       await page.goto(origin + direct)
       await page.setViewportSize({ width:1366, height:768 })
@@ -247,9 +301,14 @@ async function inspect(origin, full) {
       }
       siteScope = ['@current-station']
       mode = 'ok'
+      await page.route(origin + endpoint, showCopies)
       await page.reload()
       await panel.locator('.check').first().waitFor()
       assert.equal(requests.at(-1).headers()['x-role'], undefined)
+      await button(panel,'SQLite 业务库详情').click()
+      await button(details,'历史存储').click()
+      await coverage.waitFor()
+      assert.equal(await history.count(),0)
     }
     assert.deepEqual(errors, [])
     console.log(snapshot.project.id, snapshot.components.length, 'components, runtime checks passed')

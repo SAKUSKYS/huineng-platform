@@ -580,6 +580,46 @@ def _database_details(server, info, db):
     _table(info, "主要业务表结构", "业务表 字段数 主键字段数 索引数", schema)
 
 
+def _storage_details(server, info, db, now):
+    def stamp(at):
+        if type(at) is int and 0 < at < 4_102_444_800_000:
+            return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(at / 1000 + 8 * 3600))
+        return "—"
+
+    # Seek both ends of the primary key. Only report currently bound channels.
+    coverage = []
+    if server.receiver:
+        channels = server.receiver.channels.values() if server.multi_gateway else (server.receiver,)
+        for channel in channels:
+            for step, label in ((60000, "分钟"), (3600000, "小时")):
+                bounds = []
+                for order in ("ASC", "DESC"):
+                    row = db.execute("SELECT bucket FROM history_bucket WHERE stream=? AND step=? "
+                                     f"ORDER BY bucket {order} LIMIT 1", (channel.monitoring.stream, step)).fetchone()
+                    bounds.append(stamp(row[0]) if row else "—")
+                coverage.append([channel.gateway.gateway_id, label, *bounds])
+    _table(info, "历史统计覆盖", "网关 粒度 最早时段 最近时段", coverage)
+    if not db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='hn_mirror_state'").fetchone():
+        _facts(info, 历史副本="未启用")
+        return
+    beat, synced, verified, phase, seeded = db.execute(
+        "SELECT heartbeat,synced,verified,phase,seeded FROM hn_mirror_state WHERE id=1").fetchone()
+    # Bound the read even during a prolonged outage. No credentials or network calls here.
+    pending = db.execute("SELECT count(*) FROM (SELECT 1 FROM hn_mirror_queue LIMIT 10001)").fetchone()[0]
+    if phase == "review":
+        state = "待复核"
+    elif not beat or not -5000 <= now - beat <= 30000:
+        state = "心跳超时"
+    elif phase == "offline":
+        state = "连接异常"
+    elif not seeded:
+        state = "初始化"
+    else:
+        state = "追平中" if pending or not synced else "已同步"
+    _facts(info, 历史副本=state, 待同步时段="10000+" if pending > 10000 else str(pending),
+           最近同步=stamp(synced), 副本心跳=stamp(beat), 副本核对=stamp(verified))
+
+
 def _backup_time(value):
     if not isinstance(value, str):
         raise ValueError
@@ -887,6 +927,7 @@ def _local_details(server, now, rows, details):
     with closing(sqlite3.connect(server.store.path.as_uri() + "?mode=ro", uri=True, timeout=.1)) as db:
         db.execute("BEGIN")
         _inspect(info, _database_details, server, info, db)
+        _inspect(info, _storage_details, server, info, db, now)
         if rows["reports"]["status"] != "disabled":
             _inspect(details["reports"], _report_details, server, now, details["reports"], db)
         if receiver:

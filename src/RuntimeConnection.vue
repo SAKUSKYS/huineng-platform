@@ -1,16 +1,39 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { ArrowRight, History } from 'lucide-vue-next'
+import { AlertTriangle, ArrowRight, History } from 'lucide-vue-next'
 import { routeHref } from './navigation'
-import { fault, latency, stamp, statusLabels, type Check, type Snapshot } from './projectRuntime'
+import { canOpen } from './permissions'
+import { fault, latency, stamp, statusLabels, type Check, type Snapshot, type Status } from './projectRuntime'
 import RuntimeObservations from './RuntimeObservations.vue'
 
 const props = defineProps<{ item: Check; data: Snapshot }>()
 defineEmits<{ history: [] }>()
 const info = computed(() => props.item.inspection)
+const coverageTitle = '历史统计覆盖'
+const replicaFields = ['待同步时段','最近同步','副本心跳','副本核对']
+const replicaStates = new Map<string, Status>([
+  ['未启用','disabled'], ['初始化','unknown'], ['追平中','unknown'], ['已同步','ok'],
+  ['连接异常','error'], ['心跳超时','error'], ['待复核','warning'],
+])
+const storage = computed(() => {
+  if (props.item.id !== 'database' || !info.value) return
+  const { facts, tables } = info.value
+  const coverage = tables.some(t => t.title === coverageTitle)
+  const replica = facts.find(f => f.label === '历史副本')?.value
+  if (!coverage && !replica) return
+  return {
+    coverage, replica,
+    state: replicaStates.get(replica ?? '') ?? 'unknown',
+    metrics: replica === '未启用' ? [] : facts.filter(f => replicaFields.includes(f.label)),
+  }
+})
 const facts = computed(() => {
   const { metrics, latencyMs, lastSeenAt, since, id } = props.item
   const values = new Map([...metrics, ...(info.value?.facts ?? [])].map(m => [m.label, m.value]))
+  if (storage.value) {
+    values.delete('历史副本')
+    for (const label of replicaFields) values.delete(label)
+  }
   if (id === 'gateway') {
     if (values.has('采集来源')) values.delete('来源')
     if (values.has('失联阈值')) values.delete('超时阈值')
@@ -51,7 +74,13 @@ async function showBackups() {
   target?.scrollIntoView({ block:'nearest' })
 }
 defineExpose({ showBackups })
-const sections = computed(() => [...groups.value, ...(info.value?.tables ?? [])].map(g => g.title))
+const tables = computed(() => {
+  const tables = info.value?.tables ?? []
+  // The server omits empty inventories. Replica health is available independently.
+  return storage.value && !storage.value.coverage ? [...tables, { title:coverageTitle, columns:[], rows:[] }] : tables
+})
+const category = (title: string) => storage.value && title === coverageTitle ? '历史存储' : title
+const sections = computed(() => [...groups.value, ...tables.value].map(g => category(g.title)))
 const section = computed(() => sections.value.includes(chosen.value) ? chosen.value : sections.value[0])
 const lastIssue = computed(() => props.data.events.find(c => c.component === props.item.id && fault(c.status)))
 </script>
@@ -87,16 +116,34 @@ const lastIssue = computed(() => props.data.events.find(c => c.component === pro
     </p>
     <RuntimeObservations :item="item" :interval="data.intervalMs" />
     <div v-if="sections.length > 1" class="sections" role="group" aria-label="明细分类">
-      <button v-for="title in sections" :key="title" type="button" :aria-pressed="section === title" @click="chosen = title">{{ title }}</button>
+      <button v-for="title in sections" :key="title" type="button" :aria-pressed="section === title" @click="chosen = title">
+        {{ title }}
+        <AlertTriangle v-if="title === '历史存储' && storage && fault(storage.state)" :size="15" :data-state="storage.state" aria-hidden="true"/>
+      </button>
     </div>
     <dl v-for="group in groups" :key="group.title" class="facts" v-show="section === group.title">
       <div v-for="[label,value] of group.entries" :key="label" :class="{ wide:String(value).length > 28 }">
         <dt>{{ label }}</dt><dd>{{ value }}</dd>
       </div>
     </dl>
-    <section class="inventory" :class="{ 'backup-table': table.title === '本机备份' }" v-for="table in info?.tables" :key="table.title" v-show="section === table.title">
-      <h4 v-if="sections.length === 1">{{ table.title }}</h4>
-      <div class="scroll" tabindex="0" role="region" :aria-label="table.title">
+    <section v-for="table in tables" :key="table.title" v-show="section === category(table.title)"
+      class="inventory" :class="{ 'backup-table': table.title === '本机备份', storage:table.title === coverageTitle }">
+      <template v-if="storage && table.title === coverageTitle">
+        <div class="storage-head">
+          <span>本机读写 <b>SQLite</b></span>
+          <span v-if="storage.replica">MySQL 统计副本 <strong :data-state="storage.state">{{ storage.replica }}</strong></span>
+          <a v-if="canOpen('history')" :href="routeHref('history',{ view:'statistics' })">历史统计<ArrowRight :size="15" aria-hidden="true"/></a>
+        </div>
+        <dl v-if="storage.metrics.length" class="facts">
+          <div v-for="{label,value} of storage.metrics" :key="label" :class="{ wide:String(value).length > 28 }">
+            <dt>{{ label }}</dt><dd>{{ value }}</dd>
+          </div>
+        </dl>
+        <h4>本机统计时段 <small>北京时间</small></h4>
+        <p v-if="!table.rows.length" class="empty">暂无统计时段</p>
+      </template>
+      <h4 v-else-if="sections.length === 1">{{ table.title }}</h4>
+      <div v-if="table.rows.length" class="scroll" tabindex="0" role="region" :aria-label="table.title">
         <table>
           <thead><tr><th v-for="(col,i) in table.columns" scope="col" :key="i">{{ col }}</th></tr></thead>
           <tbody><tr v-for="(row,i) in table.rows" :key="i">
@@ -144,6 +191,26 @@ th,td { padding:6px 8px; border-bottom:1px solid var(--business-rule) }
 th { position:sticky; top:0; color:var(--theme-text-muted); background:var(--theme-surface-muted); font-weight:500 }
 tr:hover td { background:var(--stripe) }
 .backup-table strong { font-weight:550 }
+.storage-head,.storage-head span,.storage-head a { display:flex; align-items:center; gap:8px }
+.storage-head { flex-wrap:wrap; gap:4px 24px; color:var(--theme-text-muted); font-size:13px }
+.storage-head b,.storage-head strong { font-size:14px; font-weight:600; color:var(--theme-text) }
+.storage-head a { gap:4px; margin-left:auto; min-height:32px }
+.storage .facts { padding:8px 0 4px; font-size:13px }
+.storage h4 { margin-top:12px; font-weight:600 }
+.storage small { margin-left:4px; color:var(--theme-text-muted); font-size:12px; font-weight:400 }
+.storage table { white-space:normal }
+@container detail (min-width:601px) {
+  .storage td:first-child { max-width:14em }
+  .storage td:nth-child(n+3) { min-width:11em }
+}
+@container detail (max-width:710px) {
+  .storage .facts:has(> :nth-child(4)) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@container detail (max-width:405px) {
+  .storage-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px }
+  .storage-head span { grid-column:1 }
+  .storage-head a { grid-column:2; grid-row:1 / span 2; min-height:40px }
+}
 @container detail (min-width:601px) and (max-width:735px) {
   .backup-table td:first-child,.backup-table td:last-child { white-space:normal; min-width:84px; overflow-wrap:normal }
   .backup-table :is(th,td) { padding-inline:5px }
