@@ -160,6 +160,8 @@ def query(store, point, unit, days, until, now, *, hour=None):
             raise ValueError("所选时段尚未开始。")
         end = min(end, start + HOUR)
     width = min(step, HOUR)
+    reader = getattr(store, "history_reader", None)
+    route = reader.route() if reader else None
     with store.read() as db:
         db.execute("BEGIN")
         gateway, received = db.execute("SELECT gateway, received_at FROM received_stream WHERE id=?",
@@ -175,6 +177,11 @@ def query(store, point, unit, days, until, now, *, hour=None):
             FROM slots CROSS JOIN history_bucket b
             WHERE b.stream=? AND b.step=? AND b.bucket=slots.t AND b.point=?
         """, (start, width, width, end, store.stream, width, point)).fetchall()
+        if reader:
+            request = reader.snapshot(db, route, store.stream, gateway, store.mode, point, start, end, width)
+    metadata = {}
+    if reader:
+        rows, metadata["storage"] = reader.select(route, request, rows)
     reading = frame and frame["samples"].get(point)
     fresh = bool(reading and 0 <= now - frame["sentAt"] < store.stale_ms and 0 <= now - reading[0] < FRESH_MS)
     groups = {}
@@ -184,7 +191,7 @@ def query(store, point, unit, days, until, now, *, hour=None):
     buckets = [dict(time=t, **_summary(groups.get(t))) for t in range(start, end, step)]
     return dict(point=point, unit=unit, source=store.mode, gatewayId=gateway, days=days, stepMs=step,
                 start=start, end=end, generatedAt=now, lastReceivedAt=received, stale=not fresh,
-                summary=_summary(rows), buckets=buckets)
+                summary=_summary(rows), buckets=buckets, **metadata)
 
 
 def _minute_counts(db, store, points, start, end):

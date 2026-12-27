@@ -77,7 +77,7 @@ READS = {
     "project-runtime": "project startedAt checkedAt serverTime intervalMs storageOk components timeline events",
     "point-window": "start end stepMs points", "telemetry": "timestamp source scenario points", "history": "point unit source samples",
     "history-quality": "start end generatedAt channels",
-    "history-statistics": "point unit source gatewayId days stepMs start end generatedAt lastReceivedAt stale summary buckets",
+    "history-statistics": "point unit source gatewayId days stepMs start end generatedAt lastReceivedAt stale summary buckets storage",
     "energy-history": "samples", "alarms": "source events", "alarm": "id device pointId message level start end acknowledgedAt workOrderId records",
     "report-archive": "stationName source today minDate maxDate canManage items points schedule", "project-directory": "sites",
     "enterprise-operations": "timestamp sites", "live": "version doc", "example": "name items wires",
@@ -303,7 +303,9 @@ def describe(path, method, points, provider=False):
                         "90 或 365 天按日返回（近 400 天）。可指定 days=1 和 hour 单独汇总该小时。start 含、end 不含，时间戳单位为毫秒。"
                         "summary 和 buckets 含有效样本数 count、其中补传数 backfillCount、样本均值 avg、"
                         "极值 min/max 及其时刻 minAt/maxAt、首末采样 firstAt/lastAt。缺测时样本数为 0，数值为空。"
-                        "stale 表示当前测点失效，lastReceivedAt 为网关最近实时接收时刻。")
+                        "stale 表示当前测点失效，lastReceivedAt 为网关最近实时接收时刻。"
+                        "storage.mode 为 local、compare 或 prefer，servedBy 为本次实际查询结果来源 sqlite 或 mysql，"
+                        "state 为 local、matched 或 fallback。回退时 reason 记录原因，source 仍表示采集方式。")
     if key == "edge-collection" and action:
         item["note"] = ("backfill 下的 frames 为签收帧数，ranges[].counts 为每批读数统计。pointReview 和 lastGapReview "
                         "分别记录最近核对和最近过期批次，缺省表示无记录。details 最多 20 条，时间为毫秒。"

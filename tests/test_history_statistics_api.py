@@ -65,6 +65,9 @@ class HistoryStatisticsApiTests(unittest.TestCase):
         item = next(row for row in app.api_catalog()["items"] if row["path"] == URL)
         self.assertEqual(set(item["fields"]), set(empty))
         self.assertEqual(empty["days"], 30)
+        self.assertEqual(empty["storage"], dict(mode="local", state="local", servedBy="sqlite"))
+        self.request(url + "&mode=prefer", 400)
+        self.request(url + "&storage=mysql", 400)
         self.assertEqual(empty["summary"]["count"], 0)
         self.assertIsNone(empty["summary"]["avg"])
         self.assertTrue(all(b["count"] == 0 and b["max"] is None for b in empty["buckets"]))
@@ -93,6 +96,32 @@ class HistoryStatisticsApiTests(unittest.TestCase):
         for invalid in ("days=1&hour=13", "hour=0", "days=7&hour=0", "days=1&hour=00", "days=1&hour=-1",
                         "days=1&hour=24", "days=1&hour=", "days=1&hour=2&hour=1"):
             self.request(url + "&" + invalid, 400)
+
+    def test_failed_peer_does_not_hold_read_lock_or_change_an_accepted_result(self):
+        app = self.start()
+        base = dict(customerId="park", gatewayId="meter", mode="ingest", sentAt=self.clock)
+        live = dict(base, scenario=None, samples={"in1.p": [self.clock - 1, 42]})
+        self.request(PUSH_PATH, data=live)
+
+        def offline(*args):
+            # A writer can take an exclusive lock while this request is waiting on the peer.
+            import sqlite3
+            with closing(sqlite3.connect(app.store.path, timeout=.1)) as db:
+                db.execute("BEGIN EXCLUSIVE")
+                acquired.append(True)
+            raise ValueError("driver details")
+
+        acquired = []
+        with patch.object(app.history_reader, "route", return_value={"mode": "prefer"}), \
+                patch.object(app.history_reader, "snapshot", return_value={}), \
+                patch("history_reader.fetch", side_effect=offline):
+            report = self.request(URL + "?point=in1.p&days=7")
+        self.assertTrue(acquired)
+        self.assertEqual(report["storage"], dict(mode="prefer", state="fallback", servedBy="sqlite",
+                                                reason="unavailable"))
+        self.assertEqual(report["summary"]["avg"], 42)
+        self.assertEqual((report["gatewayId"], report["source"]), ("meter", "ingest"))
+        self.assertNotIn("driver details", str(report))
 
     def test_quality_query_and_retry_from_signed_frames(self):
         app = self.start()

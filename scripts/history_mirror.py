@@ -321,8 +321,10 @@ def verify(db, conn, streams):
     return count
 
 
-def connect():
-    name, user, password = [os.environ.get("HN_MIRROR_" + k, "") for k in ("SCHEMA", "USER", "PASSWORD")]
+def connect(*, read_only=False):
+    name = os.environ.get("HN_MIRROR_SCHEMA", "")
+    prefix = "HN_MIRROR_READ_" if read_only else "HN_MIRROR_"
+    user, password = [os.environ.get(prefix + k, "") for k in ("USER", "PASSWORD")]
     port = os.environ.get("HN_MIRROR_PORT", "3306")
     guard(re.fullmatch(r"hn_replica_[a-z0-9_]{1,40}", name)
           and re.fullmatch(r"[a-zA-Z0-9_]{1,32}", user) and user.lower() != "root"
@@ -332,7 +334,8 @@ def connect():
     except ImportError:
         raise Review("请在独立环境安装 mysql-connector-python 9.2 或更高版本") from None
     return mysql.connector.connect(host="127.0.0.1", port=int(port), user=user, password=password, database=name,
-                                   connection_timeout=4, read_timeout=8, write_timeout=8, allow_local_infile=False,
+                                   connection_timeout=1 if read_only else 4, read_timeout=1 if read_only else 8,
+                                   write_timeout=1 if read_only else 8, allow_local_infile=False,
                                    autocommit=False, use_pure=True)
 
 

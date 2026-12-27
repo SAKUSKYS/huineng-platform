@@ -52,6 +52,7 @@ from multi_gateway import MultiGatewayReceiver
 from notification_preferences import NotificationPreferences, PreferenceError, expected_revision, station_settings
 import field_records
 import history_statistics
+import history_reader
 import mobile_access
 import station_watch
 from operations import OPERATOR, OperationsError, OperationsStore
@@ -1867,6 +1868,10 @@ class HuinengServer(health.LocalServer):
                 else:
                     self.receiver = GatewayReceiver(self.store, client, gateway.get("intervalMs", 2000))
                 self.monitoring = self.receiver.monitoring
+                self.history_reader = history_reader.Reader(self.store.path, instance_id)
+                stores = self.monitoring.stores.values() if self.multi_gateway else (self.monitoring,)
+                for stream in stores:
+                    stream.history_reader = self.history_reader
                 self.station_control = None
                 if not self.multi_gateway:
                     self.station_dispatch = StationDispatch(self.store, self.monitoring, identity=self.identity)

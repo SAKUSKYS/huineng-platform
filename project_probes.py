@@ -586,6 +586,10 @@ def _storage_details(server, info, db, now):
             return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(at / 1000 + 8 * 3600))
         return "—"
 
+    if reader := getattr(server, "history_reader", None):
+        policy, source, result, at = reader.diagnostic()
+        _facts(info, 历史查询策略=policy, 最近查询库=source, 查询核对=result, 查询时间=stamp(at))
+
     # Seek both ends of the primary key. Only report currently bound channels.
     coverage = []
     if server.receiver:

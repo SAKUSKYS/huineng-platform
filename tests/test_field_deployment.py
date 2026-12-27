@@ -59,7 +59,7 @@ class FieldDeploymentTests(unittest.TestCase):
         write(folder / "project.json", dict(
             projectId="power-room", frontendVersion="1.1.0", backendVersion="1.1.0", mode="customer",
             setupStatus="ready", managementApi="v1", schemaVersion="1", profile="solar",
-            modules=["points"], home="points",
+            modules=["points", "history"], home="points",
             inventory=dict(siteId="lab", name="园区", devices=["pv1", "pv2"], bindings=bindings, excludePoints=[])))
         build_release("power-room", "1.1.0", root=fx.root)
         activate_release("power-room", "1.1.0", root=fx.root)
@@ -108,8 +108,64 @@ class FieldDeploymentTests(unittest.TestCase):
             child.wait(timeout=10)
         mirror("verify")
         self.assertTrue(json.loads(mirror("status"))["verified"])
+        if os.environ.get("HN_TEST_EMPTY_FIELD_READER") == "1":
+            self.check_reader(send, mirror)
         mirror("disable")
         self.assertFalse(json.loads(mirror("status"))["enabled"])
+
+    def check_reader(self, send, mirror):
+        from scripts.rehearse_customer import Client, credential
+        from scripts.history_mirror import connect
+        from contextlib import closing
+
+        url = "/api/history-statistics?point="
+        client = Client(self.port)
+        client.call(url + "pv1.p", expected=401)
+        client.call("/api/session/setup", dict(username="owner-test", password=credential(), name="管理员"))
+        base = client.call(url + "pv1.p")
+        self.assertEqual(base["storage"]["mode"], "local")
+        script = "scripts/history_read_service.py"
+        from platform_stack import exclusive
+        writer_lock, = self.server.rglob("*.mirror.lock")
+        with exclusive(writer_lock.with_name(writer_lock.name.removesuffix(".mirror.lock") + ".reader-mode.lock")):
+            self.command(script, "local", "power-room", success=False)
+        for mode in ("compare", "prefer"):
+            env = dict(os.environ)
+            for k in ("HN_MIRROR_USER", "HN_MIRROR_PASSWORD"):
+                env.pop(k, None)
+            proc = subprocess.Popen([sys.executable, "-B", "-X", "utf8", script, mode, "power-room"],
+                                    cwd=self.server, env=env)
+            try:
+                eventually(lambda: client.call(url + "pv1.p")["storage"]["mode"] == mode)
+                for point, gateway in (("pv1.p", "east"), ("pv2.p", "west")):
+                    for days in (1, 7, 30, 90, 365):
+                        result = client.call(url + point + "&days=" + str(days))
+                        self.assertEqual(result["gatewayId"], gateway)
+                        self.assertGreater(result["summary"]["count"], 0)
+                        self.assertEqual(result["storage"], dict(mode=mode, state="matched",
+                                         servedBy="mysql" if mode == "prefer" else "sqlite"))
+                if mode == "prefer":
+                    with closing(connect()) as writer, closing(writer.cursor()) as cur:
+                        cur.execute("UPDATE hn_live_bucket SET value_total=value_total+1 WHERE point_id='pv1.p'")
+                        writer.commit()
+                    fallback = client.call(url + "pv1.p")
+                    self.assertEqual(fallback["storage"]["reason"], "mismatch")
+                    self.assertEqual(fallback["summary"], base["summary"])
+                    self.assertEqual(fallback["storage"]["servedBy"], "sqlite")
+                    # Unrelated channel remains eligible on the same station.
+                    self.assertEqual(client.call(url + "pv2.p")["storage"]["servedBy"], "mysql")
+                    send()
+                    self.assertEqual(client.call(url + "pv2.p")["storage"]["reason"], "lag")
+                    mirror("sync")
+                    self.assertEqual(client.call(url + "pv2.p")["storage"]["servedBy"], "mysql")
+                self.command(script, "local", "power-room")
+                proc.wait(timeout=5)
+                self.assertEqual(proc.returncode, 0)
+                self.assertEqual(client.call(url + "pv1.p")["storage"]["mode"], "local")
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    proc.wait(timeout=5)
 
     def test_export_pair_and_start(self):
         self.install()
