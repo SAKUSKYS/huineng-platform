@@ -16,6 +16,16 @@ test('uses elapsed time and clips a linear sample interval at the report edge', 
   assert.deepEqual(reading.peak, { time: 4 * minute, value: 24 })
 })
 
+test('does not bill across a declared break and keeps the next continuous interval', () => {
+  const samples = [sample(0, 300), { ...sample(1, 12), breakBefore: true }, sample(2, 12)]
+  for (const hours of [24, 168]) {
+    const reading = calculateEnergy(powerIntervals(samples, hours), { start: 0, end: 2 * minute })
+    assert.equal(reading.coverage, .5)
+    closeTo(reading.energy, .2)
+    assert.deepEqual(powerIntervals([sample(0, 12), sample(NaN, 12)], hours), [])
+  }
+})
+
 test('excludes null endpoints and missed cadence, preserving measured zero', () => {
   const samples = [sample(0, 30), sample(4, null), sample(8, 20), sample(16, 0), sample(20, 0)]
   const reading = calculateEnergy(powerIntervals(samples, 24), { start: 0, end: 20 * minute }, samples)

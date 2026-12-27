@@ -44,7 +44,7 @@ export function powerIntervals(samples: HistorySample[], hours: EnergyHours, ste
     const previous = samples[i - 1]!
     const current = samples[i]!
     const elapsed = current.time - previous.time
-    if (elapsed <= 0 || elapsed > step) continue
+    if (current.breakBefore || !Number.isFinite(elapsed) || elapsed <= 0 || elapsed > step) continue
     if (!hasReading(previous) || !hasReading(current)) continue
     result.push({ start: previous.time, end: current.time, startPower: previous.value, endPower: current.value })
   }
