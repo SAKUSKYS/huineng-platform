@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import html
 import posixpath
 import re
@@ -12,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # 固定编号也是页面书签。新增条目只需补充清单和相关链接。
 CATALOG = (
+    ("changelog", "开发日志", "架构与部署", "docs/开发日志.md"),
     ("progress20261221", "开发进度与架构 · 2026-12-21", "架构与部署", "docs/开发进度与架构-20261221.md"),
     ("deploy", "平台连接与站点部署", "站点部署", "docs/汇能项目架构与部署.md"),
     ("local", "多层服务与本机部署", "站点部署", "docs/多层服务与本机部署.md"),
@@ -41,7 +43,8 @@ CATALOG = (
     ("tcdelivery", "ThingsCloud 调研 · 权限与交付", "平台调研", "docs/ThingsCloud调研-权限与交付.md"),
 )
 RELATED = {
-    "progress20261221": ("switching", "twin", "settings", "heartbeat"),
+    "changelog": ("versions", "handover", "storage"),
+    "progress20261221": ("changelog", "switching", "twin", "settings", "heartbeat"),
     "switching": ("twin", "gateway", "settings"),
     "deploy": ("local", "versions", "gateway"), "local": ("monitor", "heartbeat"),
     "versions": ("deploy", "handover", "backup", "demo"),
@@ -127,6 +130,9 @@ def _inline(text: str, source: str) -> str:
             name = posixpath.normpath(posixpath.join(posixpath.dirname(source), target))
             key = _FILES.get(name)
             caption = _escape(label)
+            if source == "docs/开发日志.md":
+                # Keep short revision numbers legible without linking out from the offline library.
+                caption = re.sub(r"`([a-f0-9]{7,40})`", r"<code>\1</code>", caption)
             if key and ":" not in target:
                 result.append(f'<a href="#doc-{key}">{caption}</a>')
             elif source in _RESEARCH and not m[0].startswith("!") and _OFFICIAL.fullmatch(url):
@@ -149,6 +155,8 @@ def _render(key: str, title: str, source: str, text: str) -> tuple[str, list[dic
     lines = _PRIVATE.sub("〔凭据已省略〕", text).splitlines()
     sections = [{"id": "doc-" + key, "title": title}]
     output = [f'<h2 id="doc-{key}">{_escape(title)}</h2>']
+    day = ""
+    topics = {}
     i = 0
     while i < len(lines):
         line = lines[i].strip()
@@ -171,6 +179,17 @@ def _render(key: str, title: str, source: str, text: str) -> tuple[str, list[dic
             anchor = f"doc-{key}-{len(sections)}"
             level = min(6, max(3, len(heading[1]) + 1))
             caption = html.unescape(re.sub(r"<[^>]*>", "", _inline(heading[2], source)))
+            if key == "changelog":
+                # Newer entries are prepended. Do not redirect an older bookmark to today's entry.
+                if heading[1] == "##" and re.fullmatch(r"\d{4}-\d{2}-\d{2}", caption):
+                    day = caption
+                    anchor = f"doc-changelog-{day}"
+                elif day:
+                    topic = hashlib.sha256(caption.encode("utf-8")).hexdigest()[:12]
+                    anchor = f"doc-changelog-{day}-{topic}"
+                topics[anchor] = topics.get(anchor, 0) + 1
+                if topics[anchor] > 1:
+                    anchor += f"-{topics[anchor]}"
             sections.append({"id": anchor, "title": caption})
             output.append(f'<h{level} id="{anchor}">{html.escape(caption)}</h{level}>')
             continue
@@ -209,7 +228,7 @@ def _render(key: str, title: str, source: str, text: str) -> tuple[str, list[dic
 
 
 def documents() -> list[dict]:
-    """文档编号无前缀，根章节和子章节分别为 doc-编号、doc-编号-序号。"""
+    """文档编号无前缀。开发日志按日期和标题定位，其他文档子章节沿用序号。"""
     if len(_TITLES) != len(CATALOG) or any(not re.fullmatch("[a-z][a-z0-9]*", key) for key in _TITLES):
         raise ValueError("档案编号重复或包含非法字符")
     result = []

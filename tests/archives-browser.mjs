@@ -114,6 +114,17 @@ async function verify(viewport) {
     assert.equal(await records.filter({ hasText: '系统架构手册' }).count(), 1)
     assert.equal(await reader.locator('header span').innerText(), total + ' 份')
     await layout('档案首页')
+    await reader.locator('a.record[href="#doc-changelog"]').click()
+    await section('doc-changelog')
+    const journal = reader.locator('.document')
+    const date = await journal.locator('h3').first().getAttribute('id')
+    assert.match(date, /^doc-changelog-\d{4}-\d{2}-\d{2}$/)
+    assert.equal(await journal.locator('a[href^="http"]').count(), 0)
+    await page.goto(entry.split('#')[0] + '#' + date)
+    await section(date)
+    await layout('开发日志')
+    await brand.click()
+    await records.first().waitFor()
     const research = ['thingscloud', 'tcaccess', 'tcdata', 'tcdelivery']
     for (const key of research) {
       await reader.locator('a.record[href="#doc-' + key + '"]').click()

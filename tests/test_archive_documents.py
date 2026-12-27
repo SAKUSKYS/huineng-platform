@@ -44,6 +44,8 @@ class ArchiveDocumentsTests(unittest.TestCase):
         self.assertIn("pv-west", by_id["pvgateways"]["html"])
         self.assertIn("pv-east", by_id["pvgateways"]["html"])
         self.assertIn("doc-progress20261221", anchors)
+        self.assertIn("doc-changelog", anchors)
+        self.assertIn('href="#doc-changelog"', by_id["progress20261221"]["html"])
         for doc in docs:
             key, body = doc["id"], doc["html"]
             for destination in re.findall(r'href="#([^"]+)"', body):
@@ -60,6 +62,18 @@ class ArchiveDocumentsTests(unittest.TestCase):
         for key in RESEARCH[1:]:
             self.assertIn(f'href="#doc-{key}"', by_id["thingscloud"]["html"])
             self.assertIn('href="#doc-thingscloud"', by_id[key]["html"])
+
+    def test_log_bookmarks_survive_new_entries_and_commits_remain_offline(self):
+        original = "## 2026-12-27\n### 站点升级\n[升级 `123abcd`](https://example.invalid/commit/123abcd)"
+        prefix = "## 2026-12-28\n### 站点升级\n### 站点升级\n"
+        args = ("changelog", "开发日志", "docs/开发日志.md")
+        body, old = archive._render(*args, original)
+        _, latest = archive._render(*args, prefix + original)
+        self.assertIn("升级 <code>123abcd</code>", body)
+        self.assertNotIn("example.invalid", body)
+        self.assertEqual(old[1]["id"], "doc-changelog-2026-12-27")
+        self.assertEqual(latest[-2:], old[-2:])
+        self.assertEqual(len({s["id"] for s in latest}), len(latest))
 
     def test_public_citations_are_explicit_and_report_only(self):
         for path in ("/docs/guide/api/http-api-reference.html", "/docs/tutorials/a/b.html#用法",
