@@ -638,11 +638,14 @@ class Deployment:
         manifest = release.manifest if release else {}
         inv = manifest.get("inventory", {})
         profile = manifest.get("profile")
+        if profile == "distribution" and "bindings" in inv:
+            from project_release import require_distribution_bindings
+            require_distribution_bindings(release.runtime)
         if external := self.field_channels.get(owner.id):
-            if (not release or profile not in ("solar", "storage") or manifest.get("mode") != "customer"
+            if (not release or profile not in ("distribution", "solar", "storage") or manifest.get("mode") != "customer"
                     or not inv.get("bindings") or not (release.runtime / "multi_gateway.py").is_file()
                     or b"supports_field_bindings = True" not in (release.runtime / "multi_gateway.py").read_bytes()):
-                raise ValueError("现场分通道采集需要含完整设备绑定的光伏或储能客户版发布包。")
+                raise ValueError("现场分通道采集需要含完整设备绑定的配电、光伏或储能客户版发布包。")
             from gateway.catalog import field_bindings, instance_bindings, validate_inventory
             validate_inventory(inv, profile)
             bound = instance_bindings(inv, [c["id"] for c in external])
@@ -652,10 +655,10 @@ class Deployment:
         if (len(group) <= 1 and "bindings" not in inv and
                 (profile not in ("solar", "storage") or inv.get("devices") in (["pv1"], ["ess1"]))):
             return {}
-        if (not group or not release or profile not in ("solar", "storage")
+        if (not group or not release or profile not in ("distribution", "solar", "storage")
                 or manifest.get("mode", "demo") != "demo" or any(g.mode != "simulation" for g in group)
                 or not (release.runtime / "multi_gateway.py").is_file()):
-            raise ValueError(f"{owner.id} 需要支持多设备采集的光伏或储能仿真版本和对应网关。")
+            raise ValueError(f"{owner.id} 需要支持多设备采集的配电、光伏或储能仿真版本和对应网关。")
         from gateway.catalog import instance_bindings, point_ids, validate_inventory
         from gateway.protocol import MAX_BATCH_BYTES
         validate_inventory(inv, profile)

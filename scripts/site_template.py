@@ -12,7 +12,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from project_release import (ROOT, RUNTIME_FILES, WEB_TYPES, check_modules, checksum, files, read,
-                             validate_project_id, verify, version, write)
+                             require_distribution_bindings, validate_project_id, verify, version, write)
 from service_health import validate_instance_id
 from supervision.config import configuration, label
 
@@ -183,15 +183,20 @@ def create_site(template_id, project_id, name, *, mode="demo", port=None, gatewa
             # The demo's simulated routes cannot provision a customer's ingest gateway.
             spec["inventory"].update(devices=["pv1"], excludePoints=[
                 p for p in inv["excludePoints"] if p.startswith("pv1.")])
-        elif bindings is None:
+        elif bindings is None and not (mode == "customer" and manifest.get("profile") == "distribution"):
             bindings = inv.get("bindings")
     if bindings is not None:
         from gateway.catalog import validate_inventory
-        if (mode != "demo" or manifest.get("profile") not in ("solar", "storage")
+        distribution = manifest.get("profile") == "distribution"
+        if distribution:
+            require_distribution_bindings(source.runtime)
+        if (not (distribution or mode == "demo" and manifest.get("profile") in ("solar", "storage"))
                 or not (source.runtime / "multi_gateway.py").is_file() or not isinstance(bindings, list)
                 or not bindings or not all(isinstance(item, dict) for item in bindings)):
-            raise ValueError("设备绑定需要新版光伏或储能仿真模板及有效的设备清单")
+            raise ValueError("设备绑定需要新版配电模板或光伏、储能仿真模板及有效的设备清单")
         devices = [item.get("deviceId") for item in bindings]
+        if distribution and sorted(inv["devices"]) != sorted(d for d in devices if isinstance(d, str)):
+            raise ValueError("配电站绑定须覆盖模板内所有设备，不能丢失进线或出线。")
         spec["inventory"] = dict(siteId=project_id, name=name, devices=devices, bindings=bindings,
                                  excludePoints=[p for p in inv["excludePoints"] if p.partition(".")[0] in devices])
         validate_inventory(spec["inventory"], manifest["profile"])
@@ -199,11 +204,16 @@ def create_site(template_id, project_id, name, *, mode="demo", port=None, gatewa
             modules["modules"] = spec["modules"] = [page for page in modules["modules"] if page != "automation"]
         if example:
             gateways = dict.fromkeys(item["gatewayId"] for item in bindings)
-            example = dict(deploymentMode="standalone", services=[
-                example["services"][0],
-                *(dict(role="gateway", id=identifier, customerId=project_id, mode="simulation",
-                       port=gateway_port + index, name=f"采集网关 {identifier}") for index, identifier in enumerate(gateways))
-            ])
+            customer = example["services"][0]
+            if mode == "customer":
+                channels = [dict(id=key, port=gateway_port + i) for i, key in enumerate(gateways)]
+                example = dict(deploymentMode="standalone", services=[dict(customer, fieldChannels=channels)])
+            else:
+                example = dict(deploymentMode="standalone", services=[
+                    customer,
+                    *(dict(role="gateway", id=identifier, customerId=project_id, mode="simulation",
+                           port=gateway_port + index, name=f"采集网关 {identifier}") for index, identifier in enumerate(gateways))
+                ])
             configuration(config=example)
     if mode == "customer":
         spec["setupStatus"] = "pending"
@@ -211,12 +221,16 @@ def create_site(template_id, project_id, name, *, mode="demo", port=None, gatewa
     if not example:
         hint = "未生成接入片段。部署前需另行确定租户、客户站端口和网关端口。"
     elif mode == "customer":
-        hint = ("独立部署示例 `deployment.example.json` 使用 `standalone` 模式，包含本站和一台 `ingest` 网关。"
+        gateway_hint = ("使用 `fieldChannels` 接收现场网关主动推送，端口为各现场端本机监听端口。"
+                        if bindings else "包含本站和一台 `ingest` 网关。")
+        ownership_hint = ("分通道现场接入仅限独立部署，请勿合并到其他服务清单。"
+                          if bindings else "若并入已有部署，只合并 `services` 条目，保留目标清单的部署模式，"
+                          "避免两套清单同时使用相同端口或业务库。")
+        hint = ("独立部署示例 `deployment.example.json` 使用 `standalone` 模式，" + gateway_hint +
                 "请核对租户、独立数据目录、端口、点表和账号权限方案，确认后再将 `project.json` 中的 "
                 "`setupStatus` 从 `pending` 改为 `ready`。构建并激活独立版本后，在根目录执行 "
                 f"`python -B -X utf8 platform_stack.py check --config projects/{project_id}/deployment.example.json`。"
-                "首次启动后先在本机认领管理员，再接入现场数据。若并入已有部署，只合并 `services` 条目，"
-                "保留目标清单的部署模式，避免两套清单同时使用相同端口或业务库。")
+                "首次启动后先在本机认领管理员，再接入现场数据。" + ownership_hint)
     else:
         hint = "deployment.example.json 仅供核对。确认租户名称、独立数据目录和端口后再合并服务条目。"
     target.parent.mkdir(exist_ok=True)
@@ -252,7 +266,7 @@ def main():
     create.add_argument("--port", type=int)
     create.add_argument("--gateway-port", type=int)
     create.add_argument("--tenant")
-    create.add_argument("--bindings", type=Path, help="仿真设备绑定 JSON 清单，网关按出现顺序从 --gateway-port 起分配端口")
+    create.add_argument("--bindings", type=Path, help="设备绑定 JSON 数组，按网关出现顺序从 --gateway-port 起分配端口，配电客户站使用 fieldChannels")
     create.add_argument("--scenes", metavar="SCENE[,SCENE...]",
                         help="从 enterprise 模板选择场景，按首页优先级以逗号分隔。可选 " + ", ".join(SCENES))
     try:

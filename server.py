@@ -1970,6 +1970,8 @@ class HuinengServer(health.LocalServer):
                 raise ValueError("站点发布包与能源设备类型不符。")
             if not self.receiver:
                 raise ValueError("光伏和储能站需要独立的推送网关。")
+        elif not self.multi_gateway and "bindings" in spec:
+            raise ValueError("配电设备已绑定网关，不能使用未分配通道的采集服务。")
         elif not spec["devices"] or not set(spec["devices"]).issubset(DEVICE_NAMES):
             raise ValueError("配电站发布包包含无效的设备范围。")
         devices = {code: self.device_names[code] for code in spec["devices"]}
@@ -2121,7 +2123,7 @@ class HuinengServer(health.LocalServer):
                     routes[station_watch.WATCH_PUSH] = ("POST",)
                 routes["/api/ingest"] = ("POST",)
             else:
-                if not self.multi_gateway:
+                if not self.multi_gateway or self.profile == "distribution" and "in1.p" in self.store.point_ids:
                     routes[DEMO_HISTORY_PATH] = ("POST",)
                 if any(self.watch.enabled(path) for path in station_watch.ROUTES):
                     routes["/internal/watch-source"] = ("POST",)
@@ -2225,7 +2227,8 @@ class HuinengServer(health.LocalServer):
                 self.instance_id, self.project_inventory["name"], remote=True, deadline=at + 1500,
                 change=request["change"] if request["action"] == "save" else None)
         point = {"distribution": "in1.p", "solar": "pv1.p", "storage": "ess1.p"}[self.profile]
-        power_points = [device + ".p" for device in self.device_names] if self.multi_gateway else [point]
+        aggregate = self.multi_gateway and self.profile in RENEWABLE_DEVICES
+        power_points = [device + ".p" for device in self.device_names] if aggregate else [point]
         if "history" not in release["modules"] or any(not self.includes_point(p) for p in power_points):
             return {"status": "protected"}
         with self.monitoring.read() as db:
@@ -2245,8 +2248,11 @@ class HuinengServer(health.LocalServer):
                 self.summary_cache = (bucket, self.monitoring.station_totals(point, at))
             totals = self.summary_cache[1]
         power = sum(values[p] for p in power_points) if all(p in values for p in power_points) else None
+        updated_at = snapshot["timestamp"]
+        if self.multi_gateway and self.profile == "distribution":
+            updated_at = next((p["time"] for p in points if p["id"] == point), None)
         return dict(status="online", source="simulation", release=release["release"],
-                    updatedAt=snapshot["timestamp"] or None, powerKw=power,
+                    updatedAt=updated_at or None, powerKw=power,
                     soc=values.get("ess1.soc") if not self.multi_gateway else None,
                     totalDevices=len(self.project_inventory["devices"]),
                     onlineDevices=len({p.partition(".")[0] for p in values}), alarms=alarms, **totals)

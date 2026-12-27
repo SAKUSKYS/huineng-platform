@@ -39,6 +39,15 @@ METER_RUNTIME_FILES = WATCH_RUNTIME_FILES + ("metering.py",)
 RUNTIME_FILES = METER_RUNTIME_FILES + ("analysis_records.py",)
 
 
+def require_distribution_bindings(runtime):
+    """Old frozen station bundles only know converter bindings."""
+    receiver = runtime / "multi_gateway.py"
+    catalog = runtime / "gateway/catalog.py"
+    if (not receiver.is_file() or b"supports_distribution_bindings = True" not in receiver.read_bytes()
+            or not catalog.is_file() or b"distribution-meter" not in catalog.read_bytes()):
+        raise ValueError("当前基线未支持配电设备分通道采集，请先选用新版配电站。")
+
+
 def runtime_files(root):
     # Old frozen releases have no independent field receiver. Do not add
     # requirements to their manifests or include commissioning credentials.
@@ -309,6 +318,8 @@ def build_release(project_id, release, root=ROOT):
         if not modules:
             raise ValueError("请指定监测站点、设备和测点范围")
         validate_inventory(inv, spec.get("profile"))
+        if spec.get("profile") == "distribution" and "bindings" in inv:
+            require_distribution_bindings(runtime)
         if not (runtime / "gateway/catalog.py").is_file():
             from gateway.model import DEVICE_NAMES
             if "bindings" in inv or not set(inv["devices"]) <= DEVICE_NAMES.keys():

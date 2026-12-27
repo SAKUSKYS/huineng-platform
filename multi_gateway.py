@@ -2,6 +2,7 @@
 
 from gateway.catalog import PROFILES, point_ids, queue_route, template_id, validate_inventory
 from gateway.client import GatewayClient
+from gateway.model import LEGACY_DEVICE_NAMES
 from gateway_receiver import GatewayReceiver, MAX_BACKFILL_BYTES, ReceiverError, STALE_MS
 from gateway.protocol import now_ms
 from monitoring import DAY
@@ -16,6 +17,9 @@ class ChannelSamples:
     def __init__(self, channels, profile):
         self.mode = next(iter(channels.values())).gateway.mode
         self.storage = profile == "storage"
+        self.distribution = profile == "distribution"
+        self.device_names = {device: name for channel in channels.values()
+                             for device, name in channel.device_names.items()}
         self.stores = {key: channel.monitoring for key, channel in channels.items()}
         self.read = next(iter(self.stores.values())).read
         self.by_point = {p: store for store in self.stores.values() for p in store.catalog}
@@ -25,6 +29,7 @@ class ChannelSamples:
         self.point_scope = scope
         for store in self.stores.values():
             store.point_scope = store.review_scope = scope & store.catalog
+            store.demo_incomer = self.distribution and self.mode == "simulation" and "in1.p" in store.point_scope
 
     def latest_frame(self, db=None):
         with self.read(db) as conn:
@@ -76,6 +81,10 @@ class ChannelSamples:
         return [dict(time=at, value=value) for at, value in rows]
 
     def station_totals(self, point, timestamp):
+        if self.distribution:
+            # The incomer already measures downstream feeders. Summing meters
+            # would also double-count the transformer and high-voltage line.
+            return self._owner("in1.p").station_totals("in1.p", timestamp)
         totals = [power_summary(self._owner(p).power_rows(p, timestamp - RETENTION, timestamp), timestamp, STALE_MS,
                                 storage=self.storage)
                   for p in sorted(self.point_scope) if p.endswith(".p")]
@@ -96,11 +105,18 @@ class ChannelSamples:
 
     def active_alarms(self, db, station):
         events = [event for store in self.stores.values() for event in store.active_alarms(db, station)]
+        self._label_devices(events)
         return sorted(events, key=lambda event: event["start"], reverse=True)
+
+    def _label_devices(self, events):
+        for event in events:
+            if event.get("pointId"):
+                event["device"] = self.device_names[event["pointId"].partition(".")[0]]
 
     def alarms(self, timestamp):
         events = [dict(event, gatewayId=key) for key, store in self.stores.items()
                   for event in store.alarms(timestamp)["events"]]
+        self._label_devices(events)
         return dict(source=self.mode, transport="push",
                     events=sorted(events, key=lambda event: event["start"], reverse=True))
 
@@ -109,6 +125,7 @@ class MultiGatewayReceiver:
     """One station, one source mode. Each channel has its own clock, key and watchdog."""
 
     supports_field_bindings = True
+    supports_distribution_bindings = True
 
     def __init__(self, documents, customer_id, config):
         configs = config["channels"]
@@ -134,9 +151,11 @@ class MultiGatewayReceiver:
                     or client.key in self.keys or (not self.ingest and client.port in ports)):
                 raise ValueError("数据推送通道必须使用独立的网关编号、端口和密钥。")
             if self.profile is None and isinstance(devices, list) and devices:
-                self.profile = next((p for p, model in PROFILES.items() if template_id(devices[0]) == model), None)
+                model = template_id(devices[0])
+                self.profile = ("distribution" if model in LEGACY_DEVICE_NAMES else
+                                next((p for p, code in PROFILES.items() if model == code), None))
             if self.profile is None:
-                raise ValueError("采集通道需要光伏或储能设备。")
+                raise ValueError("采集通道需要配电、光伏或储能设备。")
             validate_inventory(dict(siteId=customer_id, name=customer_id, devices=devices,
                                     bindings=bindings, excludePoints=[]), self.profile)
             if any(item["gatewayId"] != client.gateway_id for item in bindings):
