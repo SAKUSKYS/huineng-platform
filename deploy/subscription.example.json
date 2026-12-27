@@ -1,0 +1,8 @@
+{
+  "customer": "east-transformer",
+  "gateway": "east-transformer-gateway",
+  "mode": "ingest",
+  "points": ["in1.p", "in1.u"],
+  "url": "https://collector.invalid/v1/measurements",
+  "seconds": 15
+}
