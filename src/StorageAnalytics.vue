@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import ReportPdfButton from './ReportPdfButton.vue'
 import StorageReturnCharts from './StorageReturnCharts.vue'
+import StoragePayback from './StoragePayback.vue'
 import { returnMetrics, tariffFigures } from './storageReturns'
 import { coverageText, HOUR, type Span } from './energy'
 import { DAY, siteDate, siteDateTime } from './energyCalendar'
@@ -147,6 +148,7 @@ function download() {
       </table>
     </div>
   </section>
+  <StoragePayback v-if="!cycles" :totals="totals" :rows="rows" :hours="hours" :period="period" :tariff="tariff.label" :pending="pending" />
 </template>
 
 <style scoped>

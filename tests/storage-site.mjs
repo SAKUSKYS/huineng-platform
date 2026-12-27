@@ -17,6 +17,7 @@ points = [dict(id=k, value=v, name=MEASURES[k[5:]][0], unit=MEASURES[k[5:]][1], 
 samples = [dict(timestamp=t, **energy_frame(t,0)) for t in range(at-86400000,at+1,300000)]
 print(json.dumps(dict(samples=samples,frame=dict(points=points,timestamp=at,scenario='normal',delivery=dict(sentAt=at,gatewayId='test',mode='simulation',connected=True,staleMs=8000)))))
 `], {encoding:'utf8'}))
+let failMax = false
 const vite = await createServer({ configFile:false, appType:'custom', cacheDir:'node_modules/.vite-storage-test',
   optimizeDeps:{include:['vue','lucide-vue-next','pdf-lib','@pdf-lib/fontkit']}, plugins:[vue(),{
   name:'storage-test', configureServer(server) {
@@ -24,6 +25,13 @@ const vite = await createServer({ configFile:false, appType:'custom', cacheDir:'
       if (req.url.startsWith('/api/energy-history')) {
         res.setHeader('Content-Type','application/json')
         res.end(JSON.stringify({ samples:data.samples }))
+      } else if(req.url.startsWith('/api/history?')) {
+        const point = new URL(req.url,'http://localhost').searchParams.get('point')
+        if (failMax && point === 'ess1.tmax') {res.statusCode = 503;res.end();return}
+        const item = data.frame.points.find(p=>p.id===point)
+        const values = data.samples.map((sample,i)=>({time:sample.timestamp,value:item.value,backfilled:i===1}))
+        res.setHeader('Content-Type','application/json')
+        res.end(JSON.stringify({point,samples:values,source:'simulation',unit:item.unit}))
       } else if(req.url === '/') {
         res.setHeader('Content-Type','text/html;charset=utf-8')
         res.end(`<!doctype html><html lang="zh"><head><link rel="icon" href="data:,">
@@ -77,6 +85,25 @@ try {
   await page.getByText(/计划电量 273/).waitFor()
   await click('测点详情')
   await page.locator('[data-gateway-point="ess1.soh"]').waitFor()
+  const health = page.locator('.battery-check')
+  await health.getByText('同帧 289 组').waitFor()
+  await health.getByLabel('温差界限 (℃)').fill('1')
+  await health.getByText('1,440.0 分钟').waitFor()
+  await health.getByText(/补传 1/).waitFor()
+  await click('SOH 变化')
+  await health.getByText('0.00 个百分点').waitFor()
+  await page.setViewportSize({width:320,height:780})
+  await health.scrollIntoViewIfNeeded()
+  await capture('battery-mobile')
+  failMax=true
+  await click('近 7 天')
+  await health.getByText(/最高温度 历史不可用/).waitFor()
+  await health.getByText('0.00 个百分点').waitFor()
+  failMax=false
+  await click('重新读取')
+  await health.getByText(/最高温度 历史不可用/).waitFor({state:'hidden'})
+  await click('近 24 小时')
+  await page.setViewportSize({width:1180,height:776})
   await click('日内计划与试算')
   await page.getByLabel('SOC 上限 (%)').fill('35')
   await page.getByText(/受 SOC 边界限制/).waitFor()
@@ -86,6 +113,22 @@ try {
   await goto('storage-analysis')
   await page.locator('.return-grid').waitFor()
   await capture('analysis')
+  const recovery = page.locator('.payback')
+  for (const [label,value] of [['初始投资','10000'],['年固定成本','250'],['年运行天数','300'],['年电量衰减','2'],['测算年限','10']]) {
+    await recovery.getByLabel(label).fill(value)
+  }
+  await recovery.locator('tbody tr').nth(9).waitFor()
+  await click('手动输入')
+  await recovery.getByLabel('日均价差收益 (元)').fill('20')
+  await recovery.getByText('5,750.00 元').first().waitFor()
+  await page.setViewportSize({width:320,height:780})
+  await recovery.scrollIntoViewIfNeeded()
+  await capture('return-mobile')
+  await page.setViewportSize({width:1180,height:776})
+  const financial = page.waitForEvent('download')
+  await click('导出试算表')
+  assert.match((await financial).suggestedFilename(),/静态回报试算/)
+  await click('本期日均')
   assert.equal(await page.locator('.return-chart').count(), 4)
   assert.equal(await page.locator('.return-summary tbody tr').count(),5)
   const cost = page.locator('[data-metric="expense"]')
@@ -118,6 +161,8 @@ try {
   await page.evaluate(()=>{delete document.documentElement.dataset.theme})
   await click('近 7 天')
   await cost.locator('.chart-slot.gap').first().waitFor()
+  await recovery.getByText(/需完整周期或手动输入/).waitFor()
+  assert.equal(await recovery.locator('tbody tr').count(),0)
   assert.equal(await cost.locator('.chart-slot').count(),8)
   assert.equal(await cost.locator('.chart-slot.gap').count(),6)
   await capture('returns-week')

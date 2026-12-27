@@ -93,5 +93,5 @@ export function storageFeed(site: Ref<string | undefined>, hours: Ref<number>) {
     return output
   })
   const intervals = computed(() => segments(traces.value.power, limit.value))
-  return { gateway, points, simulation, now, period, error, pending, traces, intervals, limit, refresh: () => revision.value++ }
+  return { gateway, link, points, simulation, now, period, error, pending, traces, intervals, limit, refresh: () => revision.value++ }
 }

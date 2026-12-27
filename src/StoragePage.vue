@@ -7,6 +7,7 @@ import { computed, ref, watch } from 'vue'
 import { ArrowUpRight, BatteryCharging, Gauge, ShieldCheck, Thermometer, Zap } from 'lucide-vue-next'
 import CompareChart from './CompareChart.vue'
 import StorageAnalytics from './StorageAnalytics.vue'
+import StorageHealthReview from './StorageHealthReview.vue'
 import StorageStrategy from './StorageStrategy.vue'
 import StorageSchedule from './StorageSchedule.vue'
 import RenewableBoard from './RenewableBoard.vue'
@@ -34,7 +35,7 @@ const demo = computed(() => session.value?.mode === 'demo')
 const site = computed(() => demo.value ? demoStation : currentStation)
 const siteId = computed(() => !query.value.get('site') || query.value.get('site') === site.value ? site.value : undefined)
 const hours = computed(() => props.display || query.value.get('hours') !== '168' ? 24 : 168)
-const { gateway, points, simulation, now, period, traces, intervals, limit, error, pending, refresh } = storageFeed(siteId, hours)
+const { gateway, link, points, simulation, now, period, traces, intervals, limit, error, pending, refresh } = storageFeed(siteId, hours)
 const accessible = (page: PageRoute) => !props.display && canOpen(page) && menuVisible(page) && !platformRouteRestriction(page)
 const { key: settingsKey, options, problem, busy: loadingSettings, selectedPrice: original } = useStoragePreferences()
 const tariff = ref(original.value)
@@ -234,6 +235,8 @@ const switchState = computed(() => read('s') == null ? '开关未上报' : read(
       </template>
       <StorageStrategy v-else-if="tab === 'strategy'" :key="settingsVersion" :options="options" :tariff="tariff" :simulation="simulation" :time="now" />
       <StorageAnalytics v-else :key="settingsVersion" :options="options" :cycles="tab === 'cycles'" :tariff="tariff" :period="period" :hours="hours" :intervals="intervals" :pending="pending" :simulation="simulation" />
+      <StorageHealthReview v-if="!display && (tab === 'health' || tab === 'cycles') && canReadHistory()"
+        :key="settingsKey" :hours="hours" :period="period" :link="link" :show-period="tab === 'health'" />
     </template>
   </main>
 </template>
