@@ -14,6 +14,7 @@ from gateway.protocol import FRESH_MS, KNOWN_POINTS, now_ms, valid_reading
 from monitoring import CURRENT_RULES, DEMAND_HISTORY_STEP, HISTORY_STEPS, HOUR, STATION, ensure_alarm_schema
 from operations import STATION_ALARM_PREFIX
 import station_rules
+import history_statistics as statistics_store
 
 
 RETENTION = 168 * HOUR
@@ -157,6 +158,7 @@ class ReceivedSamples:
         with documents.write() as db:
             ensure_alarm_schema(db)
             station_rules.ensure_schema(db)
+            statistics_store.ensure_schema(db)
             db.execute("""
                 CREATE TABLE IF NOT EXISTS received_stream (
                     id INTEGER PRIMARY KEY, gateway TEXT NOT NULL, mode TEXT NOT NULL,
@@ -630,6 +632,9 @@ class ReceivedSamples:
                 [f["samples"][point][1] if f["samples"] else None for _, f, _ in pending],
                 separators=(",", ":"), allow_nan=False)) for point in catalog
         ))
+        statistics_store.accumulate(db, self.stream, (
+            (p, at, value) for _, f, _ in pending for p, (at, value) in f["samples"].items()
+        ), replay=True)
         for slot, (sent, frame, digest) in enumerate(pending):
             samples = frame["samples"]
             if self.devices:
@@ -649,6 +654,7 @@ class ReceivedSamples:
         # Preserve device time, not heartbeat time. Validate the entire batch
         # before writing. An earlier live delivery must keep its original source.
         readings = {}
+        reclassified = set()
         for sent, frame, _ in reversed(pending):
             for point, (at, value) in frame["samples"].items():
                 if received - at >= RETENTION:
@@ -665,6 +671,11 @@ class ReceivedSamples:
                     LEFT JOIN received_ingest_origin o USING(stream,point,time)
                     WHERE s.stream=? AND s.point=? AND s.time=? AND s.value IS NOT NULL
                 """, (self.stream, point, at) * 2).fetchall()
+                # A compacted point can have no remaining chart row. Its original
+                # signed heartbeat still determines whether to count or relabel it.
+                live = statistics_store.live_receipt(db, self.stream, point, at)
+                if live:
+                    previous.append((*live, 0))
                 if any(row[0] != value for row in previous):
                     return False
                 # The sample may have arrived at the gateway after another
@@ -674,7 +685,14 @@ class ReceivedSamples:
                            for _, origin, replayed in previous)
                 if seen:
                     outcomes[sent, point] = "duplicate"
+                elif live:
+                    reclassified.add((point, at))
                 readings[point, at] = (value, seen)
+        statistics_store.reclassify(db, self.stream, reclassified)
+        statistics_store.accumulate(db, self.stream, (
+            (p, at, value) for (p, at), (value, seen) in readings.items()
+            if not seen and (p, at) not in reclassified
+        ), replay=True)
         db.executemany("INSERT INTO received_ingest_replay VALUES (?, ?, ?, ?, ?)",
                        ((self.stream, p, at, value, received)
                         for (p, at), (value, seen) in readings.items() if not seen))
@@ -698,14 +716,31 @@ class ReceivedSamples:
             if previous and sent <= previous["sentAt"]:
                 return previous == frame or (self.point_scope is not None and previous == original)
             old = previous["samples"] if previous else {}
+            observations = []
             if self.mode == "ingest":
                 for point, (at, value) in samples.items():
-                    if point in old and at <= old[point][0] and [at, value] != old[point]:
-                        return False
+                    if point in old and at <= old[point][0]:
+                        if [at, value] != old[point]:
+                            return False
+                        continue
+                    replay = db.execute("""SELECT value FROM received_ingest_replay
+                                           WHERE stream=? AND point=? AND time=?""",
+                                        (self.stream, point, at)).fetchone()
+                    if replay:
+                        if replay[0] != value:
+                            return False
+                    else:
+                        observations.append((point, at, value))
                     if point not in old and db.execute("""
                         SELECT 1 FROM received_sample WHERE stream=? AND point=? AND time>=? AND value IS NOT NULL
                     """, (self.stream, point, at)).fetchone():
                         return False
+
+                statistics_store.remember_live(db, self.stream, sent, observations)
+            else:
+                observations = ((p, at, value) for p, (at, value) in samples.items())
+            statistics_store.accumulate(db, self.stream, observations)
+            statistics_store.prune(db, self.stream, sent, RETENTION)
 
             active = self._active(db)
             self._expire(db, sent, active)
@@ -888,6 +923,9 @@ class ReceivedSamples:
         if deadline is not None and deadline <= timestamp:
             values[deadline] = None
         return [{"time": at, "value": values[at]} for at in sorted(values)]
+
+    def history_statistics(self, point, unit, days, date, now):
+        return statistics_store.query(self, point, unit, days, date, now)
 
     def point_window(self, end, includes_point):
         """Read the bounded recent frame log once for the whole station."""

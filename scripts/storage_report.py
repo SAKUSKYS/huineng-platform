@@ -8,7 +8,7 @@ import sqlite3
 
 TABLES = (
     "received_stream", "received_frame", "received_recent", "received_load",
-    "received_sample", "received_energy", "received_alarm",
+    "received_sample", "received_energy", "received_alarm", "history_device_receipt",
 )
 
 
@@ -31,7 +31,14 @@ def report(path, counts):
                 if table in tables:
                     # Only fixed table names can reach this query.
                     count = db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-                    print(f"  {table:<18} {count:>12,} 行")
+                    print(f"  {table:<24} {count:>12,} 行")
+            if "history_bucket" in tables:
+                for step, label in ((60_000, "分钟"), (3_600_000, "小时")):
+                    count, valid, recovered = db.execute("""
+                        SELECT count(*), coalesce(sum(n),0), coalesce(sum(replayed),0)
+                        FROM history_bucket WHERE step=?
+                    """, (step,)).fetchone()
+                    print(f"  {label}统计 {count:>12,} 行，有效样本 {valid:,} 条，其中补传 {recovered:,} 条")
 
 
 def main():
@@ -48,6 +55,8 @@ def main():
     frames = 86_400_000 / args.interval_ms
     print(f"按每帧 {args.points} 点、每 {args.interval_ms} 毫秒一帧估算，"
           f"每天约 {frames:,.2f} 帧、{frames * args.points:,.2f} 个读数。")
+    print(f"按每个测点每分钟都有有效值估算，每天最多新增 {args.points * 1440:,} 行分钟统计、"
+          f"{args.points * 24:,} 行小时统计。不同粒度的样本数不能相加。")
     if args.db:
         try:
             report(args.db, args.counts)
