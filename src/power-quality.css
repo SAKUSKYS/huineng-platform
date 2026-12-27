@@ -1,6 +1,7 @@
 .pq-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: max-content;
   align-content: start;
   gap: 8px;
   min-width: 0;
@@ -9,6 +10,7 @@
 }
 .pq-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -33,6 +35,9 @@
   white-space: nowrap;
 }
 .pq-source button { border-radius: max(0px, calc(var(--business-control-radius) - 2px)); }
+@media (max-width: 420px) {
+  .pq-source button { padding-inline: 4px; min-height: 34px; }
+}
 .pq-source button:hover, .pq-tabs button:hover { color: var(--theme-text); }
 .pq-source button[aria-pressed="true"] { background: var(--theme-accent-soft); color: var(--theme-link); font-weight: 650; }
 .pq-control {

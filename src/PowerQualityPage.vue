@@ -6,6 +6,7 @@ import './power-quality.css'
 import { computed, inject, nextTick, ref, toRef, watch, type Ref } from 'vue'
 import { ArrowLeft, ArrowRight, Download, Pause, Play, Search } from 'lucide-vue-next'
 import PqAdvancedAnalysis from './PqAdvancedAnalysis.vue'
+import { defineAsyncPage } from './asyncPage'
 import PqTrendChart from './PqTrendChart.vue'
 import PqSpectrumChart from './PqSpectrumChart.vue'
 import { downloadReportCsv } from './energy'
@@ -24,13 +25,14 @@ import { stationName } from './projectProfile'
 import { hasCurrentStationAccess } from './siteScope'
 
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean }>()
+const ComtradeViewer = defineAsyncPage(() => import('./ComtradeViewer.vue'))
 const query = useMonitorQuery('power-quality')
 const { frame, snapshot: inventory, request, enabled: bridgeEnabled, state: bridgeState } = useInventoryBridge()
 const received = inject<Ref<Telemetry | undefined>>('receivedTelemetry')
 const delivery = computed(() => received?.value?.delivery)
 const mode = computed(() => {
   const requestedMode = query.value.get('mode')
-  if (requestedMode === 'replay' || requestedMode === 'site') return requestedMode
+  if (requestedMode === 'replay' || requestedMode === 'site' || requestedMode === 'comtrade') return requestedMode
   return received?.value && !delivery.value ? 'replay' : 'site'
 })
 const replay = computed(() => mode.value === 'replay')
@@ -120,11 +122,11 @@ const stationMetricDefinitions = {
   voltage: { label: '线电压', unit: 'kV', keys: ['total'] },
   current: { label: '电流', unit: 'A', keys: [...powerQualityPhases, 'total'], totalLabel: '电流（进线）' },
 }
-const stationTrend = usePqSiteTrend(computed(() => !replay.value && activeTab.value === 'trend' && canReadHistory.value &&
+const stationTrend = usePqSiteTrend(computed(() => mode.value === 'site' && activeTab.value === 'trend' && canReadHistory.value &&
   stationReading.value.time !== null), metric, toRef(props, 'points'))
 const stationReports = usePqReportStation(computed(() => {
   const section = analysisKind.value
-  return !replay.value && canReadHistory.value && bound.value && stationReading.value.time !== null &&
+  return mode.value === 'site' && canReadHistory.value && bound.value && stationReading.value.time !== null &&
     (section === 'imbalance' || section === 'assessment' || section === 'harmonics' && Boolean(delivery.value)) ? section : ''
 }), toRef(props, 'points'), computed(() => Boolean(delivery.value)))
 const trend = computed(() => {
@@ -222,9 +224,9 @@ function togglePlayback() {
   if (playing.value) selectedEvent.value = undefined
 }
 
-function setMode(value: 'replay' | 'site') {
+function setMode(value: 'replay' | 'site' | 'comtrade') {
   if (mode.value === value) return
-  const target = value === 'site' ? analysisKind.value : replayTab.value
+  const target = value === 'site' ? analysisKind.value : value === 'replay' ? replayTab.value : null
   updateRouteQuery({ mode: value, tab: target === 'trend' ? null : target ?? null })
 }
 
@@ -296,9 +298,12 @@ function exportEvents() {
       <h1 id="pq-title">电能质量</h1>
       <div class="pq-source" role="group" aria-label="电能质量数据来源">
         <button type="button" :aria-pressed="replay" @click="setMode('replay')">波形回放</button>
-        <button type="button" :aria-pressed="!replay" @click="setMode('site')">站点数据</button>
+        <button type="button" :aria-pressed="mode === 'site'" @click="setMode('site')">站点数据</button>
+        <button type="button" :aria-pressed="mode === 'comtrade'" @click="setMode('comtrade')">离线录波</button>
       </div>
     </header>
+    <ComtradeViewer v-if="mode === 'comtrade'" />
+    <template v-else>
     <iframe v-if="bridgeEnabled && hasArchiveContext" :src="inventoryBridgeUrl" ref="frame" hidden tabindex="-1" aria-hidden="true"
       title="站点档案同步" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" @load="request" />
     <div v-if="replay" class="business-surface pq-replay">
@@ -394,5 +399,6 @@ function exportEvents() {
     </div>
     </section>
 
+    </template>
   </main>
 </template>
