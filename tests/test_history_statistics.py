@@ -275,6 +275,25 @@ class StatisticsTest(unittest.TestCase):
             db.execute("DELETE FROM history_device_receipt")
         self.assertEqual(self.intervals(), dict(thresholdMs=30000, byPoint={}, incomplete=[POINT]))
 
+    def test_upgrade_in_middle_of_hour_uses_only_observed_clocks(self):
+        self.store = ReceivedSamples(self.docs, "feed", "simulation")
+        self.store.point_scope = frozenset([POINT])
+        self.store.accept(frame(T+1000, 1))
+        self.store.accept(frame(T+60000, 2))
+        # Pre-statistics delivered frames remain in the project database.
+        with self.docs.write() as db:
+            db.execute("DELETE FROM history_bucket")
+        start = T + 30*MINUTE + 2
+        for t in (start, start+32000, T+HOUR, T+HOUR+1000):
+            self.store.accept(frame(t, 0))
+        actual = self.intervals(T+HOUR+MINUTE)
+        self.assertEqual(actual["incomplete"], [])
+        self.assertEqual(actual["byPoint"][POINT]["latest"],
+                         [[start+32000, T+HOUR], [start, start+32000]])
+        with self.docs.write() as db:
+            db.execute("DELETE FROM received_delivery WHERE sent=?", (start,))
+        self.assertEqual(self.intervals(T+HOUR+MINUTE)["incomplete"], [POINT])
+
     def test_frame_clock_excludes_empty_frames_and_replay_repairs_an_interval(self):
         self.store = ReceivedSamples(self.docs, "upstream", "simulation")
         self.store.point_scope = frozenset([POINT])

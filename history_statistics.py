@@ -1,5 +1,6 @@
 """Transactional point statistics over accepted samples, independent of plot decimation."""
 
+from bisect import bisect_left
 from datetime import date
 from functools import lru_cache
 from itertools import groupby, pairwise
@@ -203,18 +204,18 @@ def _minute_counts(db, store, points, start, end):
         rows = db.execute("""
             SELECT point, SUM(n), SUM(replayed),
                    SUM(1 << ((bucket / 60000) % 60)),
-                   SUM((replayed > 0) << ((bucket / 60000) % 60))
+                   SUM((replayed > 0) << ((bucket / 60000) % 60)), MIN(first_at), MAX(last_at)
             FROM history_bucket
             WHERE stream=? AND step=? AND bucket>=? AND bucket<?
             GROUP BY point
         """, (store.stream, MINUTE, hour, min(end, hour + HOUR)))
-        for point, count, replayed, mask, replay_mask in rows:
+        for point, count, replayed, mask, replay_mask, first, last in rows:
             if point not in points:
                 continue
             if observed is None or observed >= hour:
                 earliest = hour + ((mask & -mask).bit_length() - 1) * MINUTE
                 observed = min(observed, earliest) if observed is not None else earliest
-            slots.append((point, hour, count, replayed, mask, replay_mask))
+            slots.append((point, hour, count, replayed, mask, replay_mask, first, last))
     return observed, slots
 
 
@@ -344,15 +345,24 @@ def _sample_intervals(store, slots, start, end, previous):
                 SELECT sent FROM received_delivery WHERE stream=? AND sent>=? AND sent<? AND offline=0
                 ORDER BY sent
             """, (store.stream, start, end))]
-        incomplete = {p for p, count in totals.items() if count != len(times)}
-        if times:
-            _, first, _, intervals = _pattern(times)
-            shared = _empty_intervals()
-            for a, b in intervals:
-                _interval(shared, a, b)
-            for p, row in gaps.items():
-                _interval(row, previous.get(p), first)
-                _combine(row, shared)
+        # A station may have been upgraded, or a point added, mid-day.
+        # Frame records can predate the first observation for this point.
+        # Verify both endpoints and the count before sharing a frame clock.
+        schedules = {}
+        for point, _, n, *_, first, last in slots:
+            lo = bisect_left(times, first)
+            hi = lo + n
+            if hi > len(times) or times[lo] != first or times[hi-1] != last:
+                incomplete.add(point)
+                continue
+            if (lo, hi) not in schedules:
+                shared = _empty_intervals()
+                for a, b in pairwise(times[lo:hi]):
+                    _interval(shared, a, b)
+                schedules[lo, hi] = shared
+            _interval(gaps[point], previous.get(point), first)
+            _combine(gaps[point], schedules[lo, hi])
+            previous[point] = last
     else:
         # Keep the writer unblocked between hours. Match each detail read
         # against the authoritative minute snapshot. Concurrent backfill or
@@ -360,8 +370,8 @@ def _sample_intervals(store, slots, start, end, previous):
         for hour, selections in groupby(slots, key=lambda s: s[1]):
             scoped = tuple(selections)
             first, last, counts, found = store.device_clock(scoped, min(hour + HOUR, end))
-            for p, _, count, *_ in scoped:
-                if counts[p] != count:
+            for p, _, count, *_, begin, finish in scoped:
+                if counts[p] != count or (first[p], last[p]) != (begin, finish):
                     incomplete.add(p)
                     continue
                 _interval(gaps[p], previous.get(p), first[p])
@@ -376,7 +386,7 @@ def _quality_rows(points, observed, end, slots, fresh):
     size = (end - observed) // MINUTE if observed is not None else 0
     rows = {p: dict(point=p, count=0, backfillCount=0, stale=p not in fresh, minutes=bytearray(b"0" * size))
             for p in sorted(points)}
-    for point, hour, count, replayed, mask, replay_mask in slots:
+    for point, hour, count, replayed, mask, replay_mask, *_ in slots:
         row = rows[point]
         row["count"] += count
         row["backfillCount"] += replayed
