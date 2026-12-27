@@ -2,15 +2,13 @@
 // node tests/site-navigation-browser.mjs --live            # live professional sites, isolated enterprise
 // node tests/site-navigation-browser.mjs --ports=18741,18751,18761
 // HUINENG_TEST_DIST may point to one candidate enterprise build for all isolated profiles.
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import { snapshot } from './enterprise-analysis.mjs'
+import { planningStation } from './planning-browser-fixture.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const projects = ['power-room', 'solar-station', 'storage-station', 'enterprise-demo']
@@ -21,13 +19,6 @@ if (args.length && (args.length !== 1 || ports.length !== 3 || !ports.every(p =>
   throw Error('Expected --live or --ports=power,solar,storage')
 }
 const json = async path => JSON.parse(await readFile(path, 'utf8'))
-const python = [
-  'from server import HuinengServer',
-  'import sys',
-  's = HuinengServer(0, sys.argv[1], dist=sys.argv[2])',
-  'print(s.server_port, flush=True)',
-  's.serve_forever()'
-].join('\n')
 async function isolated(project, { modules, home, profile, name }, run) {
   const active = join(root, 'projects', project, 'active.json')
   const release = existsSync(active) ? (await json(active)).release : null
@@ -37,27 +28,11 @@ async function isolated(project, { modules, home, profile, name }, run) {
   const html = process.env.HUINENG_TEST_DIST || !release
     ? raw.replace(/(<script id="project-modules"[^>]*>).*?(<\/script>)/, (_, start, end) =>
       start + JSON.stringify({ modules, home, profile, name }).replaceAll('<', '\\u003c') + end) : raw
-  const temp = resolve(tmpdir())
-  const dir = await mkdtemp(join(temp, 'hn-navigation-'))
-  const child = spawn(process.env.PYTHON || 'python', ['-u', '-B', '-c', python, join(dir, 'test.sqlite3'), web],
-    { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
-  const closed = new Promise(resolve => child.once('close', resolve))
-  let timer
+  const station = await planningStation({project,dist:web})
   try {
-    const port = Number(await Promise.race([
-      once(child.stdout, 'data').then(([msg]) => msg.toString().trim()),
-      once(child, 'error').then(() => 0), closed.then(() => 0),
-      new Promise(resolve => { timer = setTimeout(() => resolve(0), 15000) })
-    ]))
-    if (!Number.isInteger(port) || port <= 0 || port > 65535) throw Error()
-    await run(port, html)
+    await run(Number(new URL(station.url).port), html)
   } finally {
-    clearTimeout(timer)
-    if (child.exitCode === null) child.kill()
-    await closed
-    if (dirname(dir) === temp && /^hn-navigation-\w+$/.test(basename(dir))) {
-      await rm(dir, { recursive: true, force: true, maxRetries: 3 })
-    }
+    await station.close()
   }
 }
 
@@ -99,10 +74,13 @@ function readable({ route, dialog, witness }) {
 const tabs = {
   'load-analysis': ['需量分析', '负荷预测', '用电计划', '需求响应'],
   'power-quality': ['谐波报表', '三相不平衡', '周期评估'],
-  'solar-analysis': ['电量分析', '发电绩效', '收益报表'],
+  'solar-analysis': ['近七日逐日', '近 24 小时', '今日逐时'],
   storage: ['电池与变流器', '循环分析', '运行总览'],
   microgrid: ['充电桩监测', '微网节点', '策略记录'],
-  energy: ['班组能耗', '偏差分析', '用能诊断'],
+  energy: ['能流分析', '夜间排查', '班组能耗', '偏差分析', '用能诊断', '能效对标', '节能管理'],
+  metering: ['账期汇总', '账单归档', '损耗分析', '分户对账', '抄表记录'],
+  history: ['历史统计', '采集质量', '虚拟测点', '采样曲线'],
+  reports: ['日月报表','站级日报','虚拟测点'],
   'data-query': ['极值查询', '区间统计', '同比/环比'],
   alarms: ['告警统计', '事故追忆', '故障分析', '告警记录'],
   'asset-management': ['资产地图', '资产台账'],
@@ -151,11 +129,6 @@ async function scan(browser, project, spec, port, html) {
     if (html && pathname === '/api/station-rules') return route.fulfill({ json: { rules: [], events: [], canManage: false } })
     if (html && pathname === '/api/enterprise-notifications') return route.fulfill({ json: { sites: [] } })
     if (html && pathname === '/api/site-weather') return route.fulfill({ json: { status: 'unconfigured' } })
-    // Standalone simulation provides only distribution measurements.
-    if (html && pathname === '/api/history') {
-      const point = new URL(request.url()).searchParams.get('point')
-      if (point === 'pv1.p' || point === 'ess1.p') return route.fulfill({ json: { point, unit: 'kW', samples: [] } })
-    }
     return route.continue()
   })
 
@@ -178,7 +151,8 @@ async function scan(browser, project, spec, port, html) {
   }
   async function inspectTabs(route) {
     const labels = [...(tabs[route] || [])]
-    if (route === 'solar-analysis' && project === 'solar-station') labels.splice(0, labels.length, '近七日逐日', '近 24 小时', '今日逐时')
+    if (route === 'reports' && spec.modules.includes('energy')) labels.push('标准报表')
+    if (route === 'alarms' && spec.modules.includes('energy')) labels.splice(-1, 0, '供电分析')
     if (route === 'settings' && project === 'enterprise-demo') labels.push('子站告警策略')
     for (const label of labels) {
       step = route + '/' + label
