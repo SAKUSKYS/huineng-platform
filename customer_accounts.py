@@ -17,6 +17,8 @@ PERMISSIONS = (
     ("monitor.view", "查看运行总览和大屏", "运行监测"),
     ("devices.view", "查看设备和实时测点", "运行监测"),
     ("analysis.view", "查看历史和用能分析", "运行监测"),
+    ("analysis.readings", "录入抄表与登记换表", "用能计量"),
+    ("analysis.billing", "归档用能账单", "用能计量"),
     ("alarms.view", "查看告警", "告警处置"),
     ("alarms.manage", "确认告警和添加备注", "告警处置"),
     ("devices.control", "出线分合闸", "设备管理"),
@@ -35,7 +37,8 @@ READ_PERMISSIONS = {key for key in CAPABILITIES if key.endswith(".view")}
 BUILTIN_GROUPS = {
     "customer-admin": ("客户管理员", sorted(CAPABILITIES)),
     "viewer": ("查看人员", sorted(READ_PERMISSIONS | {"notifications.manage"})),
-    "operator": ("运维人员", sorted(CAPABILITIES - {"drawings.edit", "drawings.publish", "alarms.configure", "devices.control"})),
+    "operator": ("运维人员", sorted(CAPABILITIES - {"drawings.edit", "drawings.publish", "alarms.configure",
+                                                "devices.control", "analysis.readings", "analysis.billing"})),
     "editor": ("组态人员", sorted(READ_PERMISSIONS | {"drawings.edit", "drawings.publish", "notifications.manage"})),
 }
 SESSION_COOKIE = "huineng_session_api"

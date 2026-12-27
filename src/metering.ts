@@ -8,8 +8,8 @@ export const meterMedia = {
 } as const
 export type Medium = keyof typeof meterMedia
 export type Meter = { id: string; code: string; name: string; medium: Medium; role: 'supply' | 'branch'; multiplier: number; serial: string; dailyLimit: number }
-export type Reading = { meterId: string; at: number; bottom: number; note: string; flagged?: boolean; replacement?: { closing: number; serial: string; multiplier: number } }
-export type ArchivedBill = { id: string; meterId: string; medium: Medium; period: string; usage: string; rate: number; amount: string; archivedAt: number }
+export type Reading = { meterId: string; at: number; bottom: number; note: string; actorName?: string; flagged?: boolean; replacement?: { closing: number; serial: string; multiplier: number } }
+export type ArchivedBill = { id: string; meterId: string; medium: Medium; period: string; usage: string; rate: number; amount: string; archivedAt: number; actorName?: string }
 export type MeterBook = { version: 1; readings: Reading[]; bills: ArchivedBill[] }
 export type WindowResult = { used: bigint; startReading: number; endReading: number; changes: number }
 
@@ -185,10 +185,10 @@ export function seedMeterBook(site: string, now: number): MeterBook {
   return book
 }
 
-export function decodeMeterBook(value: unknown): MeterBook | undefined {
+export function decodeMeterBook(value: unknown, catalog?: readonly Meter[]): MeterBook | undefined {
   const candidate = value as Partial<MeterBook> | null
   if (!candidate || candidate.version !== 1 || !Array.isArray(candidate.readings) || !Array.isArray(candidate.bills)) return
-  const ids = new Set((Object.keys(meterMedia) as Medium[]).flatMap(medium => metersFor(medium).map(meter => meter.id)))
+  const ids = new Set((catalog ?? (Object.keys(meterMedia) as Medium[]).flatMap(metersFor)).map(meter => meter.id))
   if (!candidate.readings.every(row => row && ids.has(row.meterId) && Number.isSafeInteger(row.at) && row.at > 0 && row.at < 8.64e15 && validBottom(row.bottom) &&
       typeof row.note === 'string' && (!row.replacement || (validBottom(row.replacement.closing) && Number.isInteger(row.replacement.multiplier) &&
       row.replacement.multiplier > 0 && row.replacement.multiplier <= 10_000_000 && typeof row.replacement.serial === 'string')))) return

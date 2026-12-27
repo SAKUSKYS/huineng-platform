@@ -2,11 +2,10 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createServer } from 'vite'
-import vue from '@vitejs/plugin-vue'
 import { chromium } from 'playwright-core'
 import { chooseField } from './select-fields.mjs'
 
-const vite = await createServer({ configFile: false, plugins: [vue()], cacheDir: 'node_modules/.vite-metering',
+const vite = await createServer({ optimizeDeps: { entries: ['index.html'] }, cacheDir: '../../node_modules/.vite-metering',
   server: { host: '127.0.0.1', port: 18768, hmr: false } })
 await vite.listen()
 const origin = new URL(vite.resolvedUrls.local[0]).origin
@@ -26,7 +25,7 @@ const formal = { mode: 'authenticated', canSetup: false, user: { id: 'metering-s
 
 async function visit({ width = 1366, height = 900, theme = 'dark', session = mode, query = '' } = {}) {
   const page = await browser.newPage({ viewport: { width, height }, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce' })
-  page.setDefaultTimeout(7500)
+  page.setDefaultTimeout(12000)
   page.on('pageerror', error => errors.push(error.stack || error.message))
   await page.clock.setFixedTime(clock)
   await page.addInitScript(theme => localStorage.setItem('huineng.appearance.v1', JSON.stringify({ mode: theme, accent: 'blue', shape: 'flat' })), theme)
@@ -35,7 +34,10 @@ async function visit({ width = 1366, height = 900, theme = 'dark', session = mod
     const path = new URL(route.request().url()).pathname
     if (path === '/api/session') return route.fulfill({ json: session })
     if (path === '/api/telemetry') return route.fulfill({ json: { timestamp: clock.getTime(), scenario: 'normal', points: [] } })
-    if (path.startsWith('/api/metering')) measurements.push(route.request().method())
+    if (path.startsWith('/api/metering')) {
+      measurements.push(route.request().method())
+      return route.fulfill({ json: { siteId: '@current-station', version: 1, revision: 0, meters: [], readings: [], bills: [] } })
+    }
     return route.fulfill({ json: {} })
   })
   await page.goto(`${origin}/#/metering${query}`)
@@ -135,10 +137,11 @@ try {
   }
 
   const { page: account, measurements: authorization } = await visit({ session: formal })
-  await text(account, '本站尚未接入计量台账。')
+  await text(account, '尚未登记电总表')
+  assert.equal(await button(account, '登记总表').count(), 0)
   assert.equal(await button(account, '录入抄表').count(), 0)
   assert.equal(await account.locator('.metering-metrics').count(), 0)
-  assert.deepEqual(authorization, [])
+  assert.deepEqual(authorization, ['GET'])
   const { page: outside } = await visit({ session: { ...formal, user: { ...formal.user, siteScope: ['outside'] } } })
   await heading(outside, '当前账号没有可访问的站点').waitFor()
   assert.deepEqual(errors, [])

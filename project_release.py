@@ -21,7 +21,7 @@ BASE_RUNTIME_FILES = (
     "server.py", "service_health.py", "seed.json", "amap_service.py", "assets.py",
     "customer_accounts.py", "customer_identity.py", "gateway_receiver.py", "inspections.py",
     "monitoring.py", "notification_preferences.py", "operations.py", "qweather.py",
-    "received_samples.py", "spare_parts.py", "gateway/__init__.py", "gateway/client.py",
+    "received_samples.py", "metering.py", "spare_parts.py", "gateway/__init__.py", "gateway/client.py",
     "gateway/energy.py", "gateway/model.py", "gateway/protocol.py",
 )
 PROBE_RUNTIME_FILES = BASE_RUNTIME_FILES + ("project_probes.py", "project_runtime.py", "api_catalog.py")

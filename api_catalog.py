@@ -23,6 +23,8 @@ NAMES = {
     "edge-collection": "现场采集", "internal/edge-link": "网关上报链路",
     "internal/telemetry-backfill": "离线补传签收", "internal/telemetry-probe": "网关连接校验",
     "point-window": "近五分钟测点统计", "telemetry": "实时测点", "history": "测点历史", "energy-history": "微网能量历史",
+    "metering": "用能计量台账", "metering/meters": "表计建档",
+    "metering/readings": "登记抄表与换表", "metering/bills": "用能账单归档",
     "history-statistics": "测点历史统计", "history-quality": "分钟采集质量",
     "station-rules": "站端值守规则与事件",
     "station-control": "出线分合闸", "operation-security": "操作验证与模板同步",
@@ -160,7 +162,15 @@ def describe(path, method, points, provider=False):
         item["optionalFields"] = ["mobile"]
     if action and key in DETAIL_FIELDS:
         item["detailFields"] = DETAIL_FIELDS[key].split()
-    if key == "internal/watch-source":
+    if key == "metering":
+        item.update(access="用能分析查看", note="返回本站表计、读数、历史账单和当前修订号。")
+    elif key == "metering/meters":
+        item.update(access="客户管理员", note="提交 siteId、revision、medium、name、serial、multiplier、dailyLimit。每种介质首表为总表。")
+    elif key == "metering/readings":
+        item.update(access="抄表与换表", note="提交 siteId、revision、meterId、at、bottom、note、confirmed。表底和倍率为千分单位，换表补充 replacement。")
+    elif key == "metering/bills":
+        item.update(access="归档用能账单", note="提交 siteId、revision、meterId、period 和 rate（万分元）。服务器复算账期用量与金额。")
+    elif key == "internal/watch-source":
         item.update(target="gateway", access="网关签名", note="专用巡检采集源，按各网关最近确认的采样时标读取。")
     elif key == "internal/watch-feed":
         item["note"] = "现场签名上报。消防点带状态，图像带同一时刻的 YOLO 检测结果。仅接受本站已绑定的现场采集通道。"

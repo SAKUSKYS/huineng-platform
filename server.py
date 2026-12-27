@@ -34,6 +34,7 @@ from api_catalog import ApiUsage, CATALOG, catalog
 
 from amap_service import MapServiceError, PREFIX as AMAP_PREFIX, proxy as proxy_amap, read_configuration as read_amap
 from assets import AssetStore
+import metering
 from gateway.catalog import device_name, instance_bindings, validate_inventory
 from gateway.client import GatewayClient, GatewayUnavailable
 from gateway.model import (DEVICE_NAMES as GATEWAY_DEVICE_NAMES, POINT_IDS as GATEWAY_POINT_IDS,
@@ -131,6 +132,7 @@ API_METHODS = {
     "/api/inspections/status": ("POST",),
     "/api/inspections/execute": ("POST",),
     "/api/inspection-records": ("GET",),
+    **metering.ROUTES,
     "/api/assets": ("GET", "POST", "PUT"),
     "/api/asset-site-positions": ("PUT",),
     "/api/spare-parts": ("GET", "POST", "PUT"),
@@ -205,6 +207,10 @@ BUSINESS_PERMISSIONS = {
     ("/api/inspections/status", "POST"): {"inspections.manage"},
     ("/api/inspections/execute", "POST"): {"inspections.manage"},
     ("/api/inspection-records", "GET"): {"inspections.view"},
+    (metering.BOOK, "GET"): {"analysis.view"},
+    (metering.REGISTER, "POST"): {"analysis.view"},
+    (metering.READING, "POST"): {"analysis.readings"},
+    (metering.BILL, "POST"): {"analysis.billing"},
     ("/api/assets", "GET"): {"devices.view"},
     ("/api/assets", "POST"): {"devices.view"},
     ("/api/assets", "PUT"): {"devices.view"},
@@ -225,6 +231,7 @@ SITE_DATA_ROUTES = {path for path, _ in BUSINESS_PERMISSIONS if path != "/api/no
 # through the normal per-account authorization, site scope and CSRF checks.
 STATION_MODULES = {
     REPORT_ARCHIVE: "reports",
+    **{path: "metering" for path in metering.ROUTES},
     **{path: "accounts" for path in ADMIN_ROUTES},
     "/api/audit": "audit-records",
     **{path: "editor" for path in EDITOR_ROUTES},
@@ -769,6 +776,21 @@ class Handler(health.LocalHandler):
             return
         if path in POLICY_ROUTES:
             self.serve_notification_policy(path, account)
+            return
+        if path in metering.ROUTES:
+            if self.server.project_release and "metering" not in self.server.project_release.get("modules", ()):
+                raise RequestError(404, "本站未启用用能计量。")
+            if not account:
+                raise RequestError(403, "请先启用本站账号。")
+            if query and set(parse_qs(query, keep_blank_values=True)) != {"siteId"}:
+                raise RequestError(400, "计量接口仅支持本站查询。")
+            distribution = self.server.profile == "distribution"
+            if path == metering.BOOK:
+                self.send_json(self.server.metering.directory(distribution))
+            else:
+                if path == metering.REGISTER and not account["administrator"]:
+                    raise RequestError(403, "仅客户管理员可登记表计。")
+                self.send_json(self.server.metering.append(path, self.read_json(), account, distribution), 201)
             return
         if path in ASSET_ROUTES:
             self.serve_assets(path, account)
@@ -1781,6 +1803,7 @@ class HuinengServer(health.LocalServer):
             self.mobile_access = mobile_access.MobileAccess(self.store, self.accounts)
             self.identity = CustomerIdentity(self.store, instance_id, control)
             self.assets = AssetStore(self.store, devices)
+            self.metering = metering.MeteringStore(self.store)
             self.spares = SpareStore(self.store)
             self.notification_preferences = NotificationPreferences(self.store)
             self.operation_security = OperationSecurity(self)
@@ -2029,6 +2052,8 @@ class HuinengServer(health.LocalServer):
     def api_catalog(self):
         routes = {}
         for path, methods in API_METHODS.items():
+            if path in metering.ROUTES and self.project_release and "metering" not in self.project_release.get("modules", ()):
+                continue
             if path in station_watch.ROUTES and not self.watch.enabled(path):
                 continue
             if path in (SECURITY, HISTORY_STATISTICS, HISTORY_QUALITY) and not self.receiver:

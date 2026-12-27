@@ -11,6 +11,10 @@
 .metering-page :is(select, input[type='month']) { min-height: 34px; min-width: 116px; max-width: min(50vw, 250px); padding: 4px 6px;
   color: var(--theme-text); background: var(--theme-row); border: 1px solid var(--theme-input-border); border-radius: var(--shape-component-radius, 0); }
 .metering-page .metering-source { color: var(--theme-warning); font-size: 12px; }
+.metering-page .metering-revision { font-size: 12px; color: var(--theme-text-muted); font-variant-numeric: tabular-nums; }
+.metering-page .metering-setup { display: grid; place-items: center; align-content: center; min-height: 230px; gap: 14px; }
+.metering-page .metering-setup > svg { color: var(--theme-text-muted); }
+.metering-page .metering-setup h2 { font-size: 16px; margin: 0; }
 .metering-page .metering-controls { padding: 8px 12px; }
 .metering-page .metering-icon { min-width: 32px; padding-inline: 5px; }
 .metering-page .metering-controls nav { max-width: 100%; overflow: auto; }
