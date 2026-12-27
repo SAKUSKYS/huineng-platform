@@ -4,6 +4,7 @@ export type QualityPoint = {
   point: string; count: number; backfillCount: number; minutes: string; stale: boolean
 }
 export type QualityChannel = {
+  intervals?: SamplingIntervals | null
   gatewayId: string; source: 'simulation' | 'ingest'; observedFrom: number | null
   lastReceivedAt: number | null; connected: boolean; points: QualityPoint[]
 }
@@ -13,6 +14,49 @@ export const MINUTE = 60_000
 export const hours = Array.from({ length: 24 }, (_, i) => i)
 export const pad = (n: number) => String(n).padStart(2, '0')
 export const clock = (minute: number) => pad(Math.floor(minute / 60)) + ':' + pad(minute % 60)
+
+export type SamplingPair = [number,number]
+export type SamplingInfo = { count:number; latest:SamplingPair[]; longest:SamplingPair }
+export type SamplingIntervals = {
+  thresholdMs:number; byPoint:Record<string,SamplingInfo>; incomplete:string[]
+}
+
+function validateIntervals(intervals: SamplingIntervals | null | undefined, points:QualityPoint[],
+  start:number, end:number, now:number) {
+  if (intervals == null) return true
+  const {thresholdMs, byPoint, incomplete}=intervals
+  if (!Number.isSafeInteger(thresholdMs) || thresholdMs<=0 || !byPoint || typeof byPoint!=='object' ||
+      Array.isArray(byPoint) || !Array.isArray(incomplete)) return false
+  const ids=new Map(points.map(p=>[p.point,p]))
+  for (const id of incomplete) if (!ids.delete(id)) return false
+  return Object.entries(byPoint).every(([id,item])=>{
+    const p=ids.get(id)
+    if (!p || !item || !Number.isSafeInteger(item.count) || item.count<1 || item.count>p.count ||
+        !Array.isArray(item.latest) || item.latest.length!==Math.min(8,item.count)) return false
+    const valid=(pair:SamplingPair)=>Array.isArray(pair) && pair.length===2 && pair.every(Number.isSafeInteger) &&
+      pair[0]>=now-7*86400000 && pair[1]>=start && pair[1]<end && pair[1]-pair[0]>=thresholdMs
+    const peak=item.longest
+    if (!valid(peak)) return false
+    return item.latest.every((pair,i)=>valid(pair) && pair[1]-pair[0]<=peak[1]-peak[0] &&
+      (!i || pair[1]<=item.latest[i-1][0])) &&
+      (item.latest.some(pair=>pair[0]===peak[0] && pair[1]===peak[1]) ||
+        (item.count>8 && peak[1]<=item.latest[item.latest.length-1][0]))
+  })
+}
+
+export function intervalLength(pair:SamplingPair) {
+  const ms = pair[1] - pair[0]
+  if (ms < MINUTE) return ms / 1000 + ' 秒'
+  const s = Math.floor(ms/1000)
+  if (s >= 86400) return Math.floor(s/86400) + ' 天 ' + Math.floor(s/3600) % 24 + ' 小时'
+  if (s >= 3600) return Math.floor(s/3600) + ' 小时 ' + Math.floor(s/60) % 60 + ' 分'
+  return Math.floor(s/60) + ' 分 ' + s % 60 + ' 秒'
+}
+
+export function shownIntervals(info?: SamplingInfo) {
+  if (!info) return []
+  return [info.longest,...info.latest.filter(pair => pair[1] !== info.longest[1])]
+}
 
 export function isQualityReport(report: QualityReport, requested: string) {
   if (!report || !Number.isSafeInteger(report.generatedAt) || report.generatedAt < 0 ||
@@ -44,7 +88,7 @@ export function isQualityReport(report: QualityReport, requested: string) {
       return (observed.total !== observed.missing ? p.count >= observed.total - observed.missing : p.count === 0)
         && (observed.replayed ? p.backfillCount >= observed.replayed : p.backfillCount === 0)
         && p.count - p.backfillCount >= observed.total - observed.missing - observed.replayed
-    })
+    }) && validateIntervals(c.intervals,c.points,start,report.end,report.generatedAt)
   })
 }
 

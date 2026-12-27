@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { ChevronDown, ChevronLeft, ChevronRight, Download, RefreshCw, Search, X } from 'lucide-vue-next'
+import { ChevronDown, ChevronLeft, ChevronRight, Download, RefreshCw, Search, Timer, X } from 'lucide-vue-next'
 import type { Point } from './model'
 import { downloadReportCsv } from './energy'
 import { DAY, siteDate, siteDateTime, siteDayStart } from './energyCalendar'
@@ -9,7 +9,7 @@ import { historyLabel } from './pointDisplay'
 import { apiFetch } from './session'
 import SearchHit from './SearchHit.vue'
 import { channelMissing, clock, exceptionRuns, hourDescription, hourState, hours, isQualityReport, MINUTE,
-  minuteMap, pad, percentage, summarize, type QualityReport } from './historyQuality'
+  intervalLength, minuteMap, pad, percentage, shownIntervals, summarize, type QualityReport, type SamplingPair } from './historyQuality'
 
 const props = defineProps<{ points: Point[] }>()
 const query = useMonitorQuery()
@@ -99,7 +99,13 @@ const rows = computed(() => {
     return channel.points.map(point => {
       const map = minuteMap(report.start, channel, point)
       const byHour = hours.map(h => summarize(map.slice(h*60,(h+1)*60)))
+      const info = channel.intervals?.byPoint[point.point]
+      const intervalList = shownIntervals(info).map(pair => ({
+        pair, hour:Math.floor((pair[1]-report.start)/MINUTE/60), minute:Math.floor((pair[1]-report.start)/MINUTE),
+      }))
       return { ...point, channel, offset, allMissing, map, byHour, ...summarize(point.minutes),
+        info, intervalList, longestMs:info ? info.longest[1] - info.longest[0] : 0,
+        incomplete:channel.intervals?.incomplete.includes(point.point),
         deviceId:point.point.split('.')[0] }
     })
   })
@@ -128,13 +134,16 @@ const totals = computed(() => filtered.value.reduce((s, row) => ({
   valid:s.valid + row.count, backfill:s.backfill + row.backfillCount,
   longest:Math.max(s.longest,row.longest),
 }), { total:0, missing:0, valid:0, backfill:0, longest:0 }))
-const tabs = [
+const threshold = computed(() => gateways.value.find(c => c.intervals)?.intervals?.thresholdMs || 0)
+const hasIntervals = computed(() => threshold.value > 0)
+const tabs = computed(() => [
   { key:'', title:'全部', match:(_r: Row) => true },
   { key:'gap', title:'有缺口', match:(r:Row) => r.missing > 0 },
   { key:'replay', title:'含补传', match:(r:Row) => r.backfillCount > 0 },
   { key:'stale', title:'已失效', match:(r:Row) => r.stale },
-]
-const tab = computed(() => tabs.find(t => t.key === arg('condition')) ?? tabs[0])
+  ...(hasIntervals.value ? [{ key:'interval', title:'长间隔', match:(r:Row) => !!r.info }] : []),
+])
+const tab = computed(() => tabs.value.find(t => t.key === arg('condition')) ?? tabs.value[0])
 const search = computed(() => arg('find'))
 const fold = (s:string) => s.normalize('NFKC').toLowerCase()
 const found = computed(() => {
@@ -146,6 +155,7 @@ const sorters = [
   { key:'gap', title:'缺口优先', compare:(a:Row,b:Row) => b.missing-a.missing || b.longest-a.longest },
   { key:'longest', title:'连续无样最长', compare:(a:Row,b:Row) => b.longest-a.longest },
   { key:'replay', title:'补传最多', compare:(a:Row,b:Row) => b.backfillCount-a.backfillCount },
+  { key:'interval', title:'采样间隔最长', compare:(a:Row,b:Row) => b.longestMs-a.longestMs },
   { key:'point', title:'按点号', compare:(_a: Row, _b: Row) => 0 }
 ]
 const order = computed(() => sorters.find(s => s.key === arg('order')) ?? sorters[0])
@@ -169,7 +179,9 @@ const slot = computed(() => {
   if (!row) return 0
   const chosen = Number(arg('slot'))
   if (arg('slot') && row.byHour[chosen]?.total) return chosen
+  if (row.info && (tab.value.key === 'interval' || order.value.key === 'interval')) return row.intervalList[0].hour
   const first = row.byHour.findIndex(s => s.missing || s.replayed)
+  if (first < 0 && row.info) return row.intervalList[0].hour
   return first >= 0 ? first : row.byHour.reduce((last,s,h) => s.total ? h : last, 0)
 })
 const runsFor = (row:Row) => exceptionRuns(row, row.offset, row.allMissing)
@@ -178,9 +190,16 @@ function inspect(row:Row, h?:number) {
   const close = inspected.value === row && (h == null || slot.value === h)
   updateRouteQuery({ inspect:close ? null : row.point, slot:close ? null : h ?? null })
 }
-function jumpHour(row:Row, h:number) {
+const located = ref<{ point:string; at:number }>()
+function jumpHour(row:Row, h:number, at?:number) {
+  located.value = at == null ? undefined : { point:row.point, at }
   updateRouteQuery({ inspect:row.point, slot:h })
 }
+const selectedTime = computed(() => {
+  const row = inspected.value
+  if (!row || row.point !== located.value?.point) return
+  return row.intervalList.find(t => t.hour === slot.value && t.pair[1] === located.value?.at)
+})
 function moveFocus(e:KeyboardEvent, row:Row, h:number) {
   const enabled = hours.filter(t => row.byHour[t].total)
   const i = enabled.indexOf(h)
@@ -197,18 +216,30 @@ function moveFocus(e:KeyboardEvent, row:Row, h:number) {
 const statsLink = (row:Row, hour?:number) => routeHref('history', {
   point:row.point, view:'statistics', days:1, date:date.value, hour,
 })
+function intervalStamp(at:number, full = false) {
+  return stamp(at).slice(full ? 0 : siteDate(at) === date.value ? 11 : 5) +
+    (full ? '.' + String(at%1000).padStart(3,'0') : '')
+}
+function spanLabel(pair:SamplingPair, full = false) {
+  return intervalStamp(pair[0],full) + ' → ' + intervalStamp(pair[1],full)
+}
 function download() {
   const report = data.value
   if (!report) return
   downloadReportCsv([
     ['日期（北京）','网关','来源','设备','测点','点号','观察起点','统计截至（不含）','观察分钟','有样本分钟','无样本分钟',
-      '含补传分钟','分钟覆盖','最长连续无样本（分钟）','有效样本','其中补传','采集状态','最近收帧','查询时刻','异常时段（起含止不含）'],
+      '含补传分钟','分钟覆盖','最长连续无样本（分钟）','有效样本','其中补传','采集状态','最近收帧','查询时刻','异常时段（起含止不含）',
+      '长间隔阈值（秒）','长间隔次数','最长采样间隔（秒）','最长间隔前后采样时间','最近 8 次长间隔'],
     ...filtered.value.map(r => [
       date.value,r.channel.gatewayId,historyLabel(r.channel.source),deviceName(r),pointName(r),r.point,
       stamp(r.channel.observedFrom),stamp(report.end),r.total,r.total-r.missing,r.missing,r.replayed,percentage(r),
       r.longest,r.count,r.backfillCount,failure.value ? '上次快照' : r.stale ? '已失效' : '正常',
       stamp(r.channel.lastReceivedAt),stamp(report.generatedAt),
       runsFor(r).map(run => clock(run.start)+'–'+clock(run.end)+' '+run.kind).join(' / '),
+      r.channel.intervals ? r.channel.intervals.thresholdMs/1000 : '',
+      r.incomplete ? '明细待核对' : r.channel.intervals && r.count ? r.info?.count ?? 0 : '未统计',
+      r.info ? r.longestMs/1000 : '', r.info ? spanLabel(r.info.longest,true) : '',
+      r.info?.latest.map(pair => spanLabel(pair,true)).join(' / ') ?? '',
     ])
   ], '采集质量-' + date.value + '.csv')
 }
@@ -281,7 +312,7 @@ function download() {
           <header id="quality-filters">
             <div class="business-segments" role="group" aria-label="状态筛选">
               <button v-for="item in tabs" :key="item.key" :aria-pressed="tab === item" @click="filter({ condition:item.key || null })">
-                {{ item.title }} {{ found.filter(item.match).length }}
+                <span>{{ item.title }}</span> <span>{{ found.filter(item.match).length }}</span>
               </button>
             </div>
             <label class="find"><Search /><input type="search" placeholder="设备、测点或编号" aria-label="搜索采集测点"
@@ -294,7 +325,8 @@ function download() {
             <span><i class="covered" />有样本</span><span><i class="partial" />部分缺口</span>
             <span><i class="missing" />无样本</span><span><i class="covered replay" />含补传</span>
             <span><i class="outside" />未统计</span>
-            <details><summary>统计口径</summary><p>按测点统计有样本的分钟占比。从各网关首个有效样本所在分钟起，统计至上一完整分钟。补传计入原时段。无样本不一定表示离线。</p></details>
+            <span v-if="hasIntervals"><Timer />长间隔 ≥ {{ threshold / 1000 }} 秒</span>
+            <details><summary>统计口径</summary><p>按测点统计有样本的分钟占比。从各网关首个有效样本所在分钟起，统计至上一完整分钟。补传计入原时段。无样本不一定表示离线。近 7 天可核对相邻实测间隔，按后一次采样归入当日，含补传，低频测点请结合上报周期判断。</p></details>
           </div>
           <div v-if="visible.length" class="row columns">
             <span>测点 / 设备</span><div class="hours"><span v-for="h in hours" :key="h">{{ pad(h) }}</span></div>
@@ -305,7 +337,14 @@ function download() {
               <button class="identity" :aria-expanded="inspected === row" :title="pointName(row) + ' · ' + deviceName(row) + ' · ' + row.point"
                 @click="inspect(row)">
                 <ChevronDown class="disclose" />
-                <span><b><SearchHit :text="pointName(row)" :query="search"/></b><small v-if="row.stale" class="warning">已失效</small></span>
+                <span class="title-line">
+                  <b><SearchHit :text="pointName(row)" :query="search"/></b>
+                  <small v-if="row.info" class="interval-flag" :title="'长间隔 ' + row.info.count + ' 次 · 最长 ' + intervalLength(row.info.longest)">
+                    <Timer />{{ row.info.count }}
+                  </small>
+                  <small v-if="row.incomplete">待核对</small>
+                  <small v-if="row.stale" class="warning">已失效</small>
+                </span>
                 <small><SearchHit :text="deviceName(row)" :query="search"/> · <SearchHit :text="row.point" :query="search"/></small>
               </button>
               <div class="hours" role="group" :aria-label="row.point + ' 逐小时覆盖'">
@@ -338,10 +377,29 @@ function download() {
                 </div>
                 <div class="minute-track" :aria-label="hourDescription(slot,row.byHour[slot])" role="img">
                   <i v-for="(m,k) in row.map.slice(slot*60,slot*60+60).split('')" :key="k"
-                    :class="m === '-' ? 'outside' : m === '0' ? 'missing' : m === '2' ? 'covered replay' : 'covered'"
+                    :class="[m === '-' ? 'outside' : m === '0' ? 'missing' : m === '2' ? 'covered replay' : 'covered',
+                      { 'after-interval': row.intervalList.some(t => t.minute === slot*60+k), located:selectedTime?.minute === slot*60+k }]"
                     :title="clock(slot*60+k)+' · '+(m === '-' ? '未统计' : m === '0' ? '无样本' : m === '2' ? '含补传' : '有样本')" />
                 </div>
                 <div class="ticks"><span v-for="n in [0,10,20,30,40,50,60]" :key="n">{{ n === 60 ? clock((slot+1)*60) : pad(n) }}</span></div>
+                <div v-if="row.info" class="sampling" role="group" aria-label="长采样间隔">
+                  <div class="sampling-title">
+                    <Timer /><b>长间隔 {{ row.info.count }} 次</b>
+                    <span v-if="row.info.count > 8">最长及最近 8 次</span>
+                    <span>前次采样 → 后次采样</span>
+                  </div>
+                  <div class="sampling-list">
+                    <button v-for="(entry,index) in row.intervalList" :key="entry.pair[1]"
+                      :class="{ 'in-hour':selectedTime ? entry === selectedTime : entry.hour === slot }"
+                      :title="spanLabel(entry.pair,true)" :aria-pressed="entry === selectedTime"
+                      @click="jumpHour(row,entry.hour,entry.pair[1])">
+                      <span>{{ spanLabel(entry.pair) }}</span>
+                      <strong>{{ index ? '' : '最长 ' }}{{ intervalLength(entry.pair) }}</strong>
+                      <ChevronRight/>
+                    </button>
+                  </div>
+                </div>
+                <p v-else-if="row.incomplete" class="warning">采样间隔明细待核对，请刷新。</p>
                 <div class="exceptions">
                   <span>当日异常时段 {{ runs.length }}</span>
                   <button v-for="run in runs" :key="run.start" :class="{warning:run.kind !== '含补传'}"
@@ -447,6 +505,22 @@ details p { margin: 4px 0; }
 }
 .identity > span, .identity > small { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .identity span small { margin-left: 4px; }
+.identity .title-line, .interval-flag, .sampling-title { display: flex; align-items: center; }
+.identity .title-line b { overflow: hidden; text-overflow: ellipsis; }
+.identity .title-line small { flex: none; }
+.interval-flag { gap: 2px; }
+.interval-flag, .legend svg, .sampling svg:first-child { color: var(--theme-warning); }
+.interval-flag svg, .legend svg { width: 14px; height: 14px; }
+.minute-track .after-interval { border-top: 5px solid var(--theme-warning); }
+.minute-track .located { outline: 2px solid var(--theme-text); z-index: 1; }
+.sampling { margin-top: 8px; padding-block: 8px; border-block: 1px solid var(--line); }
+.sampling-title { flex-wrap: wrap; gap: 4px; }
+.sampling-title span { font-size: 12px; margin-left: 4px; }
+.sampling-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,310px),1fr)); gap: 4px 12px; margin-top: 4px; }
+.sampling-list button { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 6px 4px; color: var(--accent); background: none; border: 0; text-align:left; }
+.sampling-list button:hover, .sampling-list button:focus-visible, .sampling-list .in-hour { background: var(--business-hover); }
+.sampling-list button[aria-pressed=true] { box-shadow: inset 2px 0 var(--accent); }
+.sampling-list strong { margin-left: auto; color: var(--theme-text); font-weight: 550; }
 .identity .disclose { grid-row: 1/3; color: var(--muted); transform: rotate(-90deg); }
 .expanded .disclose { transform: none; }
 .expanded .identity, .identity:hover { color: var(--accent); }
@@ -505,8 +579,8 @@ footer span { margin-right: auto; }
   .date-tools { flex: 1 0 100%; }
   .date-tools input { flex: 1; }
   .quality-top .top-actions:has(.warning) { flex-basis: 100%; }
-  header .business-segments { flex: 1 0 100%; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
-  header .business-segments button { white-space: normal; padding: 4px; min-height: 36px; }
+  header .business-segments { flex: 1 0 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); }
+  header .business-segments button { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 3px 1px; min-height: 40px; }
   .hours { grid-template-columns: repeat(12,minmax(0,1fr)); }
   .hours button { padding: 4px 1px; }
   .row { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }

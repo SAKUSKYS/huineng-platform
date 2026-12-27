@@ -18,8 +18,13 @@ function qualityFixture(midnight, generatedAt, previous) {
         backfillCount:minutes.replaceAll(/[^2]/g,'').length}
     })
   })
+  const peak=[start+53*minute+11000,start+53*minute+43529]
+  const latest=[start+72*minute+14000,start+72*minute+44000]
+  const intervals = {thresholdMs:30000,incomplete:[],byPoint:{
+    'in1.p':{count:2,longest:peak,latest:[latest,peak]},
+  }}
   return {start,end,generatedAt,channels:[
-    channel('gateway-east',['in1.p','in1.i']),
+    {...channel('gateway-east',['in1.p','in1.i']),intervals:previous?null:intervals},
     channel('gateway-west',Array.from({length:18},(_,i)=>'west.'+i),100),
   ]}
 }
@@ -48,6 +53,17 @@ export async function verifyQuality(page, origin, midnight, generatedAt, calls) 
   await panel.getByRole('button',{name:/gateway-west/}).click()
   assert.equal(await panel.locator('.record .partial').count(),0)
   await panel.getByRole('button',{name:/全部测点/}).click()
+  await button('长间隔 1').click()
+  assert.equal(await panel.locator('.record').count(),1)
+  await row.locator('.identity').click()
+  await detail.waitFor()
+  assert.match(await detail.innerText(), /最长 32.529 秒/)
+  assert.equal(await detail.locator('.sampling-list button').count(),2)
+  assert.equal(await detail.locator('.after-interval').count(),1)
+  await detail.getByRole('button',{name:/01:12:14/}).click()
+  assert.match(await detail.innerText(), /01:00–02:00/)
+  assert.equal(await detail.locator('.after-interval').count(),1)
+  assert.equal(await detail.locator('.minute-track i.located:nth-child(13)').count(),1)
   await button('有缺口 2').click()
   assert.equal(await panel.locator('.record').count(),2)
   assert.equal(await panel.locator('.record .partial').count(),4)
@@ -58,6 +74,8 @@ export async function verifyQuality(page, origin, midnight, generatedAt, calls) 
   const content = await readFile(await (await csv).path(),'utf8')
   assert.equal(await panel.locator('.metrics dd').first().innerText(),'98.1%')
   assert.equal(content.trim().split('\n').length,2)
+  assert.match(content,/00:53:11\.000 → 2026-12-27 00:53:43\.529/)
+  assert.match(content,/01:12:14\.000 → 2026-12-27 01:12:44\.000/)
   assert.match(content,/00:56–01:03 网关下全部测点无样本.*01:03–01:05 部分测点无样本.*01:05–01:08 含补传/)
   await button('全部 20').click()
   await panel.getByRole('searchbox').fill('进线')
@@ -76,7 +94,7 @@ export async function verifyQuality(page, origin, midnight, generatedAt, calls) 
     const overflow = await panel.evaluate(async target => {
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
       return [target, target.closest('main'), document.documentElement, ...target.querySelectorAll(
-        '.metrics, .quality-top, .row, .detail, .record, .legend, .compact-selects, header, .hours, .business-segments, .date-tools')].
+        '.metrics, .quality-top, .row, .detail, .record, .sampling, .sampling-list, .legend, .compact-selects, header, .hours, .business-segments, .date-tools')].
         filter(e=>e.scrollWidth > e.clientWidth + 1).map(e=>[e.className,e.scrollWidth-e.clientWidth])
     })
     assert.deepEqual(overflow,[],width+'px layout overflow '+JSON.stringify(overflow))
