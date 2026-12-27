@@ -12,6 +12,8 @@ DATA = "采集数据"
 # The routing table determines existence. This table only supplies metadata.
 # A newly registered endpoint defaults to documentation-only until reviewed.
 NAMES = {
+    "fire-monitoring": "消防监测", "equipment-monitoring": "设备实时监控", "vision-monitoring": "智能设备与目标识别",
+    "internal/watch-source": "巡检网关数据", "internal/watch-feed": "现场消防与图像签收",
     "health": "接口存活", "service-health": "服务健康", "service-inventory": "服务与站点清单",
     "service-status": "节点状态与事件", "service-status/check": "立即检查节点",
     "architecture": "平台部署关系", "topology": "项目实时拓扑", "management/v1/manifest": "运行版本",
@@ -50,6 +52,9 @@ NAMES = {
 # Keys are the only GET requests the console may issue. Avoid sessions, credentials,
 # personal directories, outbound weather requests and writes through internal channels.
 READS = {
+    "fire-monitoring": "mode generatedAt channels sensors events trend",
+    "equipment-monitoring": "mode generatedAt channels cameras events frame",
+    "vision-monitoring": "mode generatedAt channels cameras events track frame",
     "health": "ok", "service-health": "role instanceId status checkedAt uptimeSeconds components summary",
     "service-inventory": "role instanceId port generatedAt access sites",
     "management/v1/manifest": "instanceId projectId release frontendVersion backendVersion schemaVersion capabilities role mode managementApi routes digest",
@@ -88,7 +93,8 @@ DETAIL_FIELDS = {
     "inspections": "id device name checklist intervalDays nextDue active lastRun revision",
     "inspection-records": "id planId planName device checklist dueAt executedAt result note actor workOrderId",
 }
-DATA_ROUTES = {"internal/simulation-switch", "internal/point-table", "point-window", "internal/telemetry-probe", "edge-collection", "internal/edge-link", "internal/telemetry-backfill",
+DATA_ROUTES = {"fire-monitoring", "equipment-monitoring", "vision-monitoring", "internal/watch-source", "internal/watch-feed",
+               "internal/simulation-switch", "internal/point-table", "point-window", "internal/telemetry-probe", "edge-collection", "internal/edge-link", "internal/telemetry-backfill",
                "internal/demo-history", "ingest", "telemetry", "history", "history-statistics", "history-quality", "energy-history", "alarms", "alarm", "scenario", "internal/telemetry",
                "site-weather", "site-solar", "report-archive", "enterprise-operations", "internal/station-summary"}
 SERVICE_ROUTES = {"health", "service-health", "service-inventory", "management/v1/manifest", "project-runtime",
@@ -104,6 +110,10 @@ def param(key, label, default="", options=None, required=False):
 
 
 def params_for(key, points):
+    if key == "fire-monitoring":
+        return [param("point", "消防测点编码"), param("minutes", "趋势分钟数", "30", ["30", "360", "1440"])]
+    if key in ("equipment-monitoring", "vision-monitoring"):
+        return [param("camera", "通道编码"), param("at", "回看采样时间（毫秒）")]
     if key == "history-quality":
         return [param("date", "查询日期 YYYY-MM-DD（北京时间）")]
     if key in ("history", "history-statistics"):
@@ -150,7 +160,11 @@ def describe(path, method, points, provider=False):
         item["optionalFields"] = ["mobile"]
     if action and key in DETAIL_FIELDS:
         item["detailFields"] = DETAIL_FIELDS[key].split()
-    if key == "internal/edge-link":
+    if key == "internal/watch-source":
+        item.update(target="gateway", access="网关签名", note="专用巡检采集源，按各网关最近确认的采样时标读取。")
+    elif key == "internal/watch-feed":
+        item["note"] = "现场签名上报。消防点带状态，图像带同一时刻的 YOLO 检测结果。仅接受本站已绑定的现场采集通道。"
+    elif key == "internal/edge-link":
         item.update(target="gateway", access="网关签名", note="采集网关管理通道，可查询队列、暂停或恢复上报。")
     elif key == "internal/simulation-switch":
         item.update(target="gateway", access="网关签名", note="仅本站配对的本机采集网关。签名应答标记受理结果，位置由实时采样确认。")
@@ -222,6 +236,11 @@ def describe(path, method, points, provider=False):
         else:
             item["note"] = ("save 新建或更新规则，delete 删除，disable 人工结束活动告警并停用。"
                             "修改需带版本号，版本冲突返回 409。")
+    if key == "fire-monitoring" and action:
+        item["note"] = "各通道独立判断时效。传入 point 时返回趋势，采样数组为毫秒时标、点值与设备上报状态。"
+    if key in ("equipment-monitoring", "vision-monitoring") and action:
+        item["note"] = ("仅返回授权站点的通道。source 区分三维巡检与现场图像。指定 camera 读取当前帧，at 精确定位回看帧。"
+                        "智能设备的现场图像包含类别、归一化中心坐标、宽高与置信度，模型轨迹以万分之一画幅为单位。")
     if key == "telemetry" and action:
         item["note"] = ("推送站以 delivery.mode 标识来源，staleMs 为网关超时，freshMs 为读数有效期，单位毫秒。"
                         "points[].value 与 quality 表示当前读数。失效原因见 staleReason，上次实测见 lastValid，"

@@ -103,6 +103,9 @@ class FieldPairTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             prepare(folder, "demo", "gw", f"http://127.0.0.1:{site}", edge)
         field = folder / "现场端"
+        self.assertTrue((field / "gateway/watch_upload.py").is_file())
+        self.assertFalse((field / "gateway/patrol").exists())
+        self.assertFalse((field / "gateway/watch_source.py").exists())
         profile = json.loads((field / "field.local.json").read_text(encoding="utf-8"))
         binding = folder / "receiver.local.json"
         self.assertNotIn("ingestToken", json.loads(binding.read_text(encoding="utf-8")))

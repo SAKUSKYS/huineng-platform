@@ -38,7 +38,11 @@ reference-articles.js reference-library.js reference.css select-enhancer.css sel
 service-workorders.css service-workorders.js site-controls.css site-controls.js state.js status.css status.html status.js
 style.css ticket-sla.js tickets.css tickets.html tickets.js topology.css topology.js yq-catalog.json
 """.split()
-GATEWAY = "gateway/__init__.py gateway/client.py gateway/energy.py gateway/model.py gateway/catalog.py gateway/protocol.py gateway/local_controls.py gateway/point_table.py gateway/publisher.py gateway/server.py gateway/outbox.py gateway/transport.py gateway/field.py gateway/field.html".split()
+FIELD_GATEWAY = "gateway/__init__.py gateway/client.py gateway/energy.py gateway/model.py gateway/catalog.py gateway/protocol.py gateway/local_controls.py gateway/point_table.py gateway/publisher.py gateway/server.py gateway/outbox.py gateway/transport.py gateway/field.py gateway/field.html".split()
+FIELD_GATEWAY += ["gateway/watch_payload.py", "gateway/watch_upload.py"]
+GATEWAY = [*FIELD_GATEWAY, "gateway/watch_source.py"]
+GATEWAY += [f"gateway/patrol/{camera}.json" for camera in
+            "aisle low supply pump drive cooler inverter solar storage rack bay".split()]
 CONTROL = "customer_accounts.py control/__init__.py control/server.py control/store.py control/site/index.html control/site/style.css control/site/app.js".split()
 HSL_FILES = ("LICENSE", "LICENSES/HSL-NC-1.0.md", "LICENSES/HSL-Commercial-1.0.md")
 NOTICE = "THIRD_PARTY_NOTICES.md"

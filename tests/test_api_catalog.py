@@ -11,6 +11,7 @@ from unittest.mock import patch
 from api_catalog import CATALOG, NAMES, catalog
 from provider.server import ProviderServer, ROUTES
 from operation_security import SECURITY
+from station_watch import ROUTES as WATCH_ROUTES
 from server import API_METHODS, HOST, Handler, HuinengServer, STATION_NOTIFICATIONS, ENTERPRISE_NOTIFICATIONS, REPORT_ARCHIVE, STATION_RULES, DEMO_TOOLS, HISTORY_STATISTICS, HISTORY_QUALITY
 
 
@@ -134,7 +135,7 @@ class ApiCatalogTests(unittest.TestCase):
         data = self.get(app, **role)
         self.verify(data, {path: methods for path, methods in API_METHODS.items()
                            if path not in (STATION_NOTIFICATIONS, ENTERPRISE_NOTIFICATIONS, STATION_RULES, SECURITY,
-                                           HISTORY_STATISTICS, HISTORY_QUALITY, *DEMO_TOOLS)})
+                                           HISTORY_STATISTICS, HISTORY_QUALITY, *WATCH_ROUTES, *DEMO_TOOLS)})
         self.assertNotIn(str(self.root), json.dumps(data))
         with patch.object(app.identity, "resolve", return_value=(None, (dict(
                 administrator=False, siteScope="all", mustChangePassword=False), "csrf"))):

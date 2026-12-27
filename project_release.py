@@ -33,7 +33,8 @@ MULTI_RUNTIME_FILES = CONTROL_RUNTIME_FILES + ("gateway/catalog.py", "multi_gate
 SECURITY_RUNTIME_FILES = MULTI_RUNTIME_FILES + ("operation_security.py",)
 RECORD_RUNTIME_FILES = SECURITY_RUNTIME_FILES + ("field_records.py",)
 MOBILE_RUNTIME_FILES = RECORD_RUNTIME_FILES + ("mobile_access.py",)
-RUNTIME_FILES = MOBILE_RUNTIME_FILES + ("history_statistics.py",)
+HISTORY_RUNTIME_FILES = MOBILE_RUNTIME_FILES + ("history_statistics.py",)
+RUNTIME_FILES = HISTORY_RUNTIME_FILES + ("station_watch.py", "gateway/watch_payload.py")
 
 
 def runtime_files(root):
@@ -41,8 +42,10 @@ def runtime_files(root):
     # requirements to their manifests or include commissioning credentials.
     server = root / "server.py"
     imports = server.read_bytes() if server.is_file() else b""
-    if root == ROOT or (root / "history_statistics.py").is_file() or b"history_statistics" in imports:
+    if root == ROOT or (root / "station_watch.py").is_file() or b"import station_watch" in imports:
         return RUNTIME_FILES
+    if (root / "history_statistics.py").is_file() or b"history_statistics" in imports:
+        return HISTORY_RUNTIME_FILES
     if (root / "mobile_access.py").is_file() or b"import mobile_access" in imports:
         return MOBILE_RUNTIME_FILES
     if (root / "field_records.py").is_file() or b"import field_records" in imports:
@@ -70,7 +73,7 @@ def runtime_files(root):
 
 WEB_TYPES = {".html", ".css", ".js", ".mjs", ".json", ".wasm", ".svg", ".png", ".webp",
              ".avif", ".jpg", ".jpeg", ".ico", ".ttf", ".woff", ".woff2", ".glb", ".gltf",
-             ".bin", ".gif", ".mp3", ".wav"}
+             ".bin", ".gif", ".mp3", ".wav", ".mp4"}
 
 
 @dataclass(frozen=True)

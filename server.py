@@ -51,6 +51,7 @@ from notification_preferences import NotificationPreferences, PreferenceError, e
 import field_records
 import history_statistics
 import mobile_access
+import station_watch
 from operations import OPERATOR, OperationsError, OperationsStore
 from qweather import SiteForecasts
 from spare_parts import SpareStore
@@ -103,6 +104,7 @@ API_METHODS = {
     "/api/live": ("GET",),
     "/api/example": ("GET",),
     "/api/telemetry": ("GET",),
+    **{path: ("GET",) for path in station_watch.ROUTES},
     PROJECT_DIRECTORY: ("GET",),
     ENTERPRISE_OPERATIONS: ("GET",),
     **{path: ("GET", "PUT") for path in POLICY_ROUTES},
@@ -168,6 +170,7 @@ BUSINESS_PERMISSIONS = {
     ("/api/live", "GET"): {"drawings.view"},
     ("/api/example", "GET"): {"drawings.view"},
     ("/api/telemetry", "GET"): READ_PERMISSIONS,
+    **{(path, "GET"): {"monitor.view"} for path in station_watch.ROUTES},
     (mobile_access.PATH, "GET"): READ_PERMISSIONS,
     (mobile_access.PATH, "POST"): READ_PERMISSIONS,
     (PROJECT_DIRECTORY, "GET"): READ_PERMISSIONS,
@@ -589,6 +592,14 @@ class Handler(health.LocalHandler):
                     self.server.project_runtime.note_link("enterprise", start, True, reason="已响应企业汇总查询")
                 body = encode(result)
                 self.send_json_bytes(body, 200, signed=signature(key, raw, body))
+            elif path == station_watch.WATCH_PUSH:
+                if self.path != path or not self.server.watch.accepts_field:
+                    raise RequestError(404, "接口不存在。")
+                if self.command != "POST":
+                    self.send_json({"error": "仅接收监测上报。"}, 405, allow=("POST",))
+                    return
+                body, signed = self.server.watch.receive(self)
+                self.send_json_bytes(body, 200, signed=signed)
             elif path in (PUSH_PATH, BACKFILL_PATH, PROBE_PATH):
                 receiver = self.server.receiver
                 if not receiver or self.path != path:
@@ -784,6 +795,10 @@ class Handler(health.LocalHandler):
             result = store.example
         elif path == "/api/telemetry":
             result = self.server.visible_snapshot(telemetry.snapshot())
+        elif path in station_watch.ROUTES:
+            if account is None and telemetry.ingest:
+                raise RequestError(401, "现场监测需登录本站。")
+            result = self.server.watch.read(path, query)
         elif path in (PROJECT_DIRECTORY, ENTERPRISE_OPERATIONS):
             if self.path != path or "Transfer-Encoding" in self.headers or self.headers.get_all("Content-Length", []) not in ([], ["0"]):
                 raise RequestError(400, "此接口不接受参数或请求体。")
@@ -1639,6 +1654,44 @@ class Handler(health.LocalHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
+    def serve_clip(self, file_path):
+        size = file_path.stat().st_size
+        first, last = 0, size - 1
+        ranges = self.headers.get_all("Range", [])
+        if ranges:
+            match = re.fullmatch(r"bytes=([0-9]{0,15})-([0-9]{0,15})", ranges[0]) if len(ranges) == 1 else None
+            if match and (match[1] or match[2]):
+                first = int(match[1]) if match[1] else max(0, size - int(match[2]))
+                if match[1] and match[2]:
+                    last = min(last, int(match[2]))
+            else:
+                first = size
+            if first > last:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+        with file_path.open("rb") as file:
+            self.send_response(206 if ranges else 200)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Content-Length", str(last - first + 1))
+            if ranges:
+                self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            if self.command == "GET":
+                file.seek(first)
+                left = last - first + 1
+                while left:
+                    block = file.read(min(64 * 1024, left))
+                    if not block:
+                        break
+                    self.wfile.write(block)
+                    left -= len(block)
+
     def serve_static(self, path):
         dist = self.server.dist
         try:
@@ -1656,6 +1709,8 @@ class Handler(health.LocalHandler):
                 file_path = health.public_file(previous[0], path)
             except (OSError, ValueError, RuntimeError):
                 raise RequestError(404, "页面不存在。") from None
+        if file_path.suffix == ".mp4":
+            return self.serve_clip(file_path)
         content_type = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
         if file_path.suffix in {".js", ".mjs"}:
             content_type = "text/javascript"
@@ -1680,7 +1735,9 @@ class HuinengServer(health.LocalServer):
     def __init__(self, port, db_path, *, seed_path=ROOT / "seed.json", dist=ROOT / "dist", instance_id="customer",
                  control=None, gateway=None, gateway_only=False):
         self.instance_id = health.validate_instance_id(instance_id)
-        self.api_usage = ApiUsage({**API_METHODS, PUSH_PATH: ("POST",), BACKFILL_PATH: ("POST",), PROBE_PATH: ("POST",),
+        self.watch = station_watch.StationWatch(self)
+        self.api_usage = ApiUsage({**API_METHODS, station_watch.WATCH_PUSH: ("POST",),
+                                   PUSH_PATH: ("POST",), BACKFILL_PATH: ("POST",), PROBE_PATH: ("POST",),
                                    STATION_SUMMARY: ("POST",),
                                    STATION_POLICY: ("POST",)})
         self.project_directory = None
@@ -1972,6 +2029,8 @@ class HuinengServer(health.LocalServer):
     def api_catalog(self):
         routes = {}
         for path, methods in API_METHODS.items():
+            if path in station_watch.ROUTES and not self.watch.enabled(path):
+                continue
             if path in (SECURITY, HISTORY_STATISTICS, HISTORY_QUALITY) and not self.receiver:
                 continue
             if path in DEMO_TOOLS and not self.demo_tool_available(path):
@@ -1994,10 +2053,14 @@ class HuinengServer(health.LocalServer):
             routes[PROBE_PATH] = ("POST",)
             routes[BACKFILL_PATH] = ("POST",)
             if self.telemetry.ingest:
+                if self.watch.accepts_field:
+                    routes[station_watch.WATCH_PUSH] = ("POST",)
                 routes["/api/ingest"] = ("POST",)
             else:
                 if not self.multi_gateway:
                     routes[DEMO_HISTORY_PATH] = ("POST",)
+                if any(self.watch.enabled(path) for path in station_watch.ROUTES):
+                    routes["/internal/watch-source"] = ("POST",)
                 routes["/internal/edge-link"] = ("POST",)
                 if self.demo_tool_available(STATION_CONTROL):
                     routes[SIMULATOR_CONTROL_PATH] = ("POST",)
@@ -2009,6 +2072,8 @@ class HuinengServer(health.LocalServer):
         return catalog("project", info["name"], info["version"], routes, points, usage=self.api_usage)
 
     def project_readable(self, path, method):
+        if path in station_watch.ROUTES:
+            return self.watch.enabled(path)
         if path == SECURITY:
             return bool(self.receiver)
         if path in DEMO_TOOLS:

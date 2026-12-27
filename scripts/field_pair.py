@@ -16,7 +16,7 @@ from gateway.model import sampled_values
 from gateway.protocol import encode, now_ms
 from service_health import local_response
 from gateway.transport import parse_origin
-from scripts.export_server import GATEWAY
+from scripts.export_server import FIELD_GATEWAY
 from service_health import validate_instance_id
 
 
@@ -41,7 +41,7 @@ def prepare(path, customer, gateway, url, port=18885, interval=2000):
     path.mkdir(parents=True, exist_ok=False, mode=0o700)
     field = path / "现场端"
     (field / "gateway").mkdir(parents=True)
-    for name in [*GATEWAY, "service_health.py"]:
+    for name in [*FIELD_GATEWAY, "service_health.py"]:
         shutil.copyfile(ROOT / name, field / name)
     binding = dict(customerId=customer, gatewayId=gateway, mode="ingest",
                    secret=token_urlsafe(32), port=port, intervalMs=interval)
