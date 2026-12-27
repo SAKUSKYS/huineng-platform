@@ -3,6 +3,7 @@ import './metering.css'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Archive, ChevronLeft, ChevronRight, Download, Gauge, Plus, RefreshCw, Repeat2 } from 'lucide-vue-next'
 import OpsDialog from './OpsDialog.vue'
+import MeterAllocation from './MeterAllocation.vue'
 import { session } from './session'
 import { appendEntry, LedgerError, readStationBook, type StationBook } from './meteringApi'
 import { hasCurrentStationAccess } from './siteScope'
@@ -16,7 +17,8 @@ import { parseQueryTime, queryLocalTime } from './dataQuery'
 import { activeMeter, appendMeterReading, billAmount, calculateWindow, createMeterBill, decodeMeterBook, fixedText, forMeter, meterBalance,
   meterMedia, metersFor, monthWindow, moveMonth, parseFixed, recentClosedMonth, seedMeterBook, type Medium, type MeterBook, type Reading } from './metering'
 
-const tabs = [{ id: 'readings', name: '抄表记录' }, { id: 'totals', name: '账期汇总' }, { id: 'bills', name: '账单归档' }, { id: 'loss', name: '损耗分析' }] as const
+const tabs = [{ id: 'readings', name: '抄表记录' }, { id: 'totals', name: '账期汇总' }, { id: 'bills', name: '账单归档' },
+  { id: 'loss', name: '损耗分析' }, { id: 'allocation', name: '分户对账' }] as const
 type Tab = typeof tabs[number]['id']
 const choices = (Object.keys(meterMedia) as Medium[]).filter(id => !isDistributionProject || id === 'electricity')
   .map(id => ({ id, ...meterMedia[id] }))
@@ -32,6 +34,8 @@ const station = computed(() => sites.value.find(item => item.id === (query.value
 const medium = computed<Medium>(() => choices.find(item => item.id === query.value.get('medium'))?.id ?? 'electricity')
 const tab = computed<Tab>(() => tabs.find(item => item.id === query.value.get('tab'))?.id ?? 'readings')
 const directory = shallowRef<StationBook>()
+const media = choices.map(choice => choice.id)
+const allMeters = computed(() => isDemo.value ? media.flatMap(metersFor) : directory.value?.meters ?? [])
 const meters = computed(() => isDemo.value ? metersFor(medium.value) :
   directory.value?.meters.filter(row => row.medium === medium.value) ?? [])
 const loading = ref(false)
@@ -336,16 +340,19 @@ function exportTable() {
           <label v-if="tab === 'readings' && meter">表计<select :value="meter.id" @change="updateRouteQuery({ meter: ($event.target as HTMLSelectElement).value })">
             <option v-for="item in meters" :key="item.id" :value="item.id">{{ item.name }} · {{ item.code }}</option></select></label>
           <button v-if="meter && tab === 'readings' && canRegister" type="button" class="button outline" @click="startForm('meter')"><Plus :size="15"/>新增分项表</button>
-          <template v-if="meter && tab !== 'readings'">
+          <div class="metering-tools metering-period" v-if="tab === 'allocation' || meter && tab !== 'readings'">
             <button type="button" class="button outline metering-icon" aria-label="上个账期" @click="month = moveMonth(month, -1)"><ChevronLeft :size="16" aria-hidden="true" /></button>
             <label>账期<input :key="month" type="month" :value="month" :max="limitMonth" @change="changeMonth($event.target as HTMLInputElement)" /></label>
             <button type="button" class="button outline metering-icon" aria-label="下个账期" :disabled="month >= limitMonth" @click="month = moveMonth(month, 1)"><ChevronRight :size="16" aria-hidden="true" /></button>
-          </template>
+          </div>
         </div>
       </section>
       <p v-if="feedback" class="metering-feedback" role="status">{{ feedback }}</p>
 
-      <section v-if="!meter" class="business-surface metering-setup">
+      <MeterAllocation v-if="tab === 'allocation'" :key="[station.id, owner, month, directory?.revision].join('|')"
+        :site="station.id" :station-name="station.name" :media="media" :medium="medium" :book="book"
+        :meters="allMeters" :period="month" :revision="directory?.revision" @medium="changeMedium" />
+      <section v-else-if="!meter" class="business-surface metering-setup">
         <Gauge :size="32" aria-hidden="true"/>
         <h2>尚未登记{{ meterMedia[medium].label }}总表</h2>
         <button v-if="canRegister" type="button" class="button primary" @click="startForm('meter')"><Plus :size="15"/>登记总表</button>

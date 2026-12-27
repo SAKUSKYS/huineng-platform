@@ -18,6 +18,10 @@
 .metering-page .metering-controls { padding: 8px 12px; }
 .metering-page .metering-icon { min-width: 32px; padding-inline: 5px; }
 .metering-page .metering-controls nav { max-width: 100%; overflow: auto; }
+@media (max-width: 450px) {
+  .metering-page .metering-controls nav { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .metering-page .metering-period { gap: 6px; }
+}
 .metering-page .metering-controls select { min-width: min(195px, 58vw); }
 .metering-page .metering-panel { min-width: 0; }
 .metering-page .metering-panel-head { padding: 8px 12px; border-bottom: 1px solid var(--business-rule); }
