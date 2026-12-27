@@ -71,6 +71,55 @@ class GatewayChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "身份或配置"):
             self.verify()
 
+    def test_enabled_feeds_require_paired_observations_and_same_camera_tracks(self):
+        with TemporaryDirectory() as folder:
+            web = Path(folder)
+            (web / "patrol").mkdir()
+            package = SimpleNamespace(web=web, manifest={"profile": "solar", "modules": [
+                "fire-monitoring", "equipment-monitoring", "vision-monitoring"]})
+
+            def check():
+                return upgrade.confirm_observations(self.plan, self.site, package)
+
+            for name, client in self.apps.items():
+                (web / "patrol" / f"{name}.mp4").write_bytes(b"clip")
+                def serve(params, name=name):
+                    self.assertEqual(params["total"], 2)
+                    self.assertEqual(params["index"], 0 if name == "east" else 1)
+                    self.assertEqual(params["profile"], "solar")
+                    camera = dict(id=name, state="normal", time=100, source="model",
+                                  frames=12, fps=1, width=960, height=540)
+                    track = dict(camera, camera=name, tracks={"helmet":[None]})
+                    return {"payload": dict(cameras=[camera], track=track, sensors=[
+                        dict(id=name + ".heat", time=100, state="normal")])}
+                client.watch_source.side_effect = serve
+            self.assertEqual(check(), {"消防点位": 2, "监控通道": 2, "识别通道": 2})
+            self.assertTrue(all(c.kwargs["existing_only"] for c in self.plan.gateway_options.call_args_list))
+            west = self.apps["west"].watch_source
+            reply = west.side_effect
+            def missing_track(q):
+                result = reply(q)
+                result["payload"]["track"] = None
+                return result
+            west.side_effect = missing_track
+            with self.assertRaisesRegex(ValueError, "west 识别通道"):
+                check()
+            west.side_effect = GatewayUnavailable
+            with self.assertRaisesRegex(ValueError, "west 消防点位"):
+                check()
+            west.side_effect = reply
+            (web / "patrol" / "west.mp4").unlink()
+            with self.assertRaisesRegex(ValueError, "west 监控通道"):
+                check()
+
+    def test_legacy_or_external_gateways_do_not_invent_observations(self):
+        package = SimpleNamespace(manifest={"modules": ["points"]})
+        self.assertEqual(upgrade.confirm_observations(self.plan, self.site, package), {})
+        package.manifest["modules"].append("fire-monitoring")
+        self.plan.field_queues.clear()
+        self.assertEqual(upgrade.confirm_observations(self.plan, self.site, package), {})
+        self.plan.gateway_options.assert_not_called()
+
     def test_external_ingest_claims_health_only(self):
         self.plan.field_queues.clear()
         self.assertEqual(self.verify(), {"east":{"run":"east"}, "west":{"run":"west"}})

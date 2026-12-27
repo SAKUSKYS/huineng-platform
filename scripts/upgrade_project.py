@@ -109,9 +109,68 @@ def confirm_gateways(plan, target, *, wait=15, before=None, fresh=True):
         time.sleep(.35)
 
 
+def confirm_observations(plan, target, package):
+    """Read only the enabled feeds from already paired, locally managed publishers."""
+    from gateway.client import GatewayClient, GatewayUnavailable
+    from gateway.watch_payload import identifier
+
+    features = set(package.manifest.get("modules", ()))
+    requested = [spec for spec in (
+        ("fire-monitoring", "fire", "sensors", "消防点位"),
+        ("equipment-monitoring", "video", "cameras", "监控通道"),
+        ("vision-monitoring", "vision", "cameras", "识别通道"),
+    ) if spec[0] in features]
+    members = plan.gateway_groups.get(target.id, ())
+    if not requested or not any(member.id in plan.field_queues for member in members):
+        return {}
+    checked = {label: set() for _, _, _, label in requested}
+    bindings = plan.channel_bindings(target)
+    for i, member in enumerate(members):
+        name = member.id
+        if name not in plan.field_queues:
+            continue
+        client = GatewayClient(target.id, plan.gateway_options(
+            target, member, bindings.get(name), existing_only=True))
+        query = dict(profile=package.manifest.get("profile") or "enterprise", index=i,
+                     total=len(members), focus="", minutes=30)
+        for _, view, field, label in requested:
+            try:
+                report = client.watch_source(dict(query, view=view))["payload"]
+                rows = report[field]
+                if not isinstance(rows, list):
+                    raise ValueError
+                for item in rows:
+                    code = item["id"]
+                    if (not identifier(code) or code in checked[label] or item.get("state") == "offline"
+                            or type(item.get("time")) is not int):
+                        raise ValueError
+                    checked[label].add(code)
+                    if field != "cameras":
+                        continue
+                    media = package.web / "patrol" / (code + ".mp4")
+                    if item["source"] != "model" or not media.is_file() or not media.stat().st_size:
+                        raise ValueError
+                    if view == "vision":
+                        track = client.watch_source(dict(query, view=view, focus=code))["payload"]["track"]
+                        if (track["camera"] != code or not track["tracks"] or
+                                any(track[key] != item[key] for key in ("frames", "fps", "width", "height")) or
+                                any(len(series) not in (1, item["frames"]) for series in track["tracks"].values())):
+                            raise ValueError
+            except (GatewayUnavailable, ValueError, KeyError, TypeError, AttributeError) as exc:
+                raise ValueError(f"{name} {label}校验未通过，请核对网关版本、巡检素材和上报状态") from exc
+    if any(not items for items in checked.values()):
+        raise ValueError("本机网关未返回已启用的消防或巡检数据")
+    if "监控通道" in checked and "识别通道" in checked and checked["监控通道"] != checked["识别通道"]:
+        raise ValueError("本站监控与识别通道不一致")
+    return {label: len(rows) for label, rows in checked.items()}
+
+
 def confirm_delivery(plan, target, *, before=None):
     reports = confirm_gateways(plan, target, before=before)
     confirm_running(plan, target)
+    observed = confirm_observations(plan, target, plan.release_for(target))
+    if observed:
+        print("本机巡检核验通过  " + " · ".join(f"{label} {count}" for label, count in observed.items()))
     for name, current in reports.items():
         if "replayed" in current:
             delta = f"，切换期间补传 {current['replayed'] - before[name]['replayed']} 帧" if before else ""
@@ -180,6 +239,7 @@ def upgrade(project_id, version, config, *, verify_only=False):
         peers = {item["port"]: item for item in manager.records(config).values()}
         trial.paired_targets(target, peers, restart=False)
         before = confirm_gateways(plan, target, wait=4, fresh=False)
+        confirm_observations(trial, target, package)
         backup = backup_database(plan, target, upgrade=new)
         print(f"业务库已备份到 {backup}", flush=True)
         if (manager.Deployment(config).signature != plan.signature or pointer.read_bytes() != original
@@ -212,7 +272,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="备份并切换一个已运行的本机客户项目，保留网关和其他实例。")
     parser.add_argument("project")
     parser.add_argument("version")
-    parser.add_argument("--verify-only", action="store_true", help="只复核运行版本、本机网关回执和待补传队列，不切换版本")
+    parser.add_argument("--verify-only", action="store_true", help="只复核运行版本、本机网关回执、巡检通道和待补传队列，不切换版本")
     parser.add_argument("--config", type=Path, default=manager.DEFAULT_CONFIG)
     args = parser.parse_args()
     try:
