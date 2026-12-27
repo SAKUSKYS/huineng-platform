@@ -22,6 +22,7 @@ RESPONSES = "/api/analysis/responses"
 TEMPLATES = "/api/analysis/report-templates"
 TARIFFS = "/api/analysis/tariffs"
 ELECTRICITY_BILL = "/api/analysis/electricity-bill"
+ELECTRICITY_YEAR = "/api/analysis/electricity-year"
 BENCHMARK = "/api/analysis/benchmark"
 EFFICIENCY = "/api/analysis/efficiency"
 SOLAR = "/api/analysis/solar-options"
@@ -29,9 +30,10 @@ STORAGE = "/api/analysis/storage-options"
 DASHBOARDS = "/api/analysis/dashboards"
 _SETTINGS = {TARIFFS: "分时电价", SOLAR: "光伏测算参数", STORAGE: "储能测算参数"}
 _SCOPE = {PLAN: {"point", "date"}, ELECTRICITY_BILL: {"point", "date"},
+          ELECTRICITY_YEAR: {"point", "year"},
           RESPONSES: {"point"}, TEMPLATES: set(), BENCHMARK: set(), EFFICIENCY: {"point"},
           TARIFFS: set(), SOLAR: {"source"}, STORAGE: {"source"}, DASHBOARDS: set()}
-ROUTES = {path: ("GET", "POST") for path in _SCOPE}
+ROUTES = {path: ("GET",) if path == ELECTRICITY_YEAR else ("GET", "POST") for path in _SCOPE}
 PERMISSIONS = {path: "monitor.view" if path == DASHBOARDS else "analysis.view" for path in ROUTES}
 _ACTIONS = {PLAN: "analysis.plan.save", RESPONSES: "analysis.response.append",
             ELECTRICITY_BILL: "analysis.electricity-bill.save",
@@ -283,6 +285,8 @@ def _dashboards(data, allowed, prior):
 def _key(path, data, account, allowed, *, writing=False, source=None):
     if path not in ROUTES:
         raise AccountError("分析记录不存在。", 404)
+    if writing and "POST" not in ROUTES[path]:
+        raise AccountError("此分析记录仅供查询。", 405)
     if not account or not account.get("id"):
         raise AccountError("请先登录本站账号。", 401)
     sites = account.get("siteScope")
@@ -300,14 +304,17 @@ def _key(path, data, account, allowed, *, writing=False, source=None):
         _require(data["source"] in ("simulation", "ingest"), "采集来源无效。")
         if data["source"] != source:
             raise AccountError("采集来源已变更，请重新加载。", 409)
-    if path in (PLAN, RESPONSES, EFFICIENCY, ELECTRICITY_BILL):
+    if path in (PLAN, RESPONSES, EFFICIENCY, ELECTRICITY_BILL, ELECTRICITY_YEAR):
         _point(data["point"], allowed)
     if path == PLAN:
         _time(data["date"])
     if path == ELECTRICITY_BILL:
         _require(isinstance(data["date"], str) and re.fullmatch(r"20[0-9]{2}-(?:0[1-9]|1[0-2])", data["date"]),
                  "电费账期须为 2000-01 至 2099-12 之间的月份。")
-    return (account["id"], path, data.get("point", data.get("source", "")), data.get("date", ""))
+    if path == ELECTRICITY_YEAR:
+        _require(isinstance(data["year"], str) and re.fullmatch(r"20[0-9]{2}", data["year"]),
+                 "电费年度须为 2000 至 2099 之间的四位年份。")
+    return (account["id"], path, data.get("point", data.get("source", "")), data.get("date", data.get("year", "")))
 
 
 def _plan(plan, day, prior, now):
@@ -506,7 +513,15 @@ class AnalysisRecords:
 
     @staticmethod
     def _load(db, key):
-        owner, path, point, _ = key
+        owner, path, point, period = key
+        if path == ELECTRICITY_YEAR:
+            # One snapshot of the twelve possible monthly keys. Missing months
+            # remain absent and each worksheet retains its own save revision.
+            months = [f"{period}-{m:02d}" for m in range(1, 13)]
+            rows = db.execute("""SELECT day, revision, document FROM analysis_document
+                                 WHERE owner=? AND kind=? AND point=? AND day IN (?,?,?,?,?,?,?,?,?,?,?,?)
+                                 ORDER BY day""", (owner, ELECTRICITY_BILL, point, *months))
+            return 0, [dict(date=day, revision=rev, value=json.loads(raw)) for day, rev, raw in rows]
         if path == RESPONSES:
             rows = db.execute("""SELECT revision, document FROM analysis_response
                                  WHERE owner=? AND point=? ORDER BY revision DESC""", (owner, point)).fetchall()

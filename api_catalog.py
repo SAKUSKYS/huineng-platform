@@ -26,6 +26,7 @@ NAMES = {
     "analysis/plan": "个人负荷计划", "analysis/responses": "个人需求响应方案",
     "analysis/report-templates": "个人报表模板", "analysis/tariffs": "个人分时电价与对照方案",
     "analysis/electricity-bill": "月度电费底稿",
+    "analysis/electricity-year": "年度电费台账",
     "analysis/solar-options": "个人光伏测算参数", "analysis/storage-options": "个人储能测算参数",
     "analysis/dashboards": "我的看板布局",
     "analysis/benchmark": "工序与产品单耗台账",
@@ -217,6 +218,10 @@ def describe(path, method, points, provider=False):
                     note=("仅返回本站个人布局 selected、boards，首次读取 value 为 null，不含采样数据。"
                           if method == "GET" else "提交 siteId、revision、value（selected、boards），恢复默认传 null。"
                           "最多 20 个看板，每板 60 个组件，共 240 个。统一登录只读，版本冲突返回 409。"))
+    elif key == "analysis/electricity-year":
+        item.update(access="分析查看", fields=["siteId", "revision", "value"],
+                    note="按回路 point 和年度 year（2000 至 2099）查询本站本人底稿。只读，外层 revision 为 0。"
+                         "value 按月升序返回 date、revision 和 value，缺失月份不补零，全年无记录返回空数组。")
     elif key in {"analysis/plan", "analysis/responses", "analysis/report-templates", "analysis/tariffs", "analysis/electricity-bill",
                "analysis/solar-options", "analysis/storage-options", "analysis/benchmark", "analysis/efficiency"}:
         scope, value = {"analysis/plan": ("point、date（北京时间）", "当日负荷计划"),

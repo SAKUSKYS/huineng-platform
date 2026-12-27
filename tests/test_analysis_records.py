@@ -8,7 +8,7 @@ from threading import Barrier
 import unittest
 from unittest.mock import patch
 
-from analysis_records import AnalysisRecords, ELECTRICITY_BILL, PLAN, RESPONSES, TEMPLATES
+from analysis_records import AnalysisRecords, ELECTRICITY_BILL, ELECTRICITY_YEAR, PLAN, RESPONSES, TEMPLATES
 from customer_accounts import AccountError, CURRENT_SITE_ID, CustomerAccounts
 from server import DocumentStore, ROOT
 
@@ -17,7 +17,7 @@ POINTS = {"in1.p", "out1.p"}
 OWNER = dict(id="operator-a", username="operator", permissions=["analysis.view"], siteScope=[CURRENT_SITE_ID])
 OTHER = dict(OWNER, id="operator-b", username="second", siteScope="all")
 SCOPE = {PLAN: dict(point="in1.p", date="2026-12-20"), RESPONSES: dict(point="in1.p"), TEMPLATES: {},
-         ELECTRICITY_BILL: dict(point="in1.p", date="2026-12")}
+         ELECTRICITY_BILL: dict(point="in1.p", date="2026-12"), ELECTRICITY_YEAR: dict(point="in1.p", year="2026")}
 
 
 def bill(**overrides):
@@ -116,6 +116,19 @@ class AnalysisTests(unittest.TestCase):
             stored = self.save(ELECTRICITY_BILL, values, version)
             self.assertEqual(stored["value"], values)
             self.assertEqual(stored["revision"], version + 1)
+
+    def test_electricity_year_scope_and_boundaries(self):
+        for year in ("1999", "2100", "2026-01", " 2026", "２０２６", None, 2026):
+            self.denied(400, self.read, ELECTRICITY_YEAR, year=year)
+        self.denied(400, self.read, ELECTRICITY_YEAR, date="2026-01")
+        self.denied(404, self.read, ELECTRICITY_YEAR, allowed=set())
+        self.denied(405, self.save, ELECTRICITY_YEAR, bill())
+        for year in ("2000", "2099"):
+            months = [f"{year}-{m:02d}" for m in range(1, 13)]
+            for month in reversed(months):
+                self.save(ELECTRICITY_BILL, bill(), date=month)
+            rows = self.read(ELECTRICITY_YEAR, year=year, actor=dict(OWNER, sso=True))["value"]
+            self.assertEqual([row["date"] for row in rows], months)
 
     def test_bill_rejects_invalid_amounts_computed_totals_and_incomplete_modes(self):
         for raw in (" 1", "1 ", "+1", "1.", ".1", "01e1", "1\n", "NaN", "-0", "０", "0" * 33, 0, 1.1, None, True, {}):
