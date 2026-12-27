@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { Plus, X } from 'lucide-vue-next'
 import OpsDialog from './OpsDialog.vue'
+import StationRuleFlow from './StationRuleFlow.vue'
 import { alarmLevelNames } from './alarmLevels'
 import { siteDateTime } from './energyCalendar'
 import type { Delivery, Point } from './model'
@@ -20,7 +21,8 @@ const props = defineProps<{
   error: string
 }>()
 const emit = defineEmits<{ close: []; submit: [change: StationMutation] }>()
-const form = ref({ ...props.draft })
+const form = ref({ ...props.draft, conditions: props.draft.conditions?.map(c => ({...c})) })
+const fields = ref<HTMLFormElement>()
 const reason = ref('')
 const issue = ref('')
 const point = computed(() => props.points.find(p => p.id === form.value.pointId))
@@ -30,6 +32,20 @@ const pointIssue = computed(() => point.value && readingReason(point.value, prop
 const sample = computed(() => !pointIssue.value && isLivePoint(point.value) ? point.value : null)
 const title = computed(() => props.action === 'disable' ? '强制停用站端规则' : props.action === 'delete' ? '删除站端规则'
   : form.value.id ? '编辑站端规则' : '新建站端规则')
+
+function moveCondition(from:number, to:number) {
+  if (from < 0 || from >= count.value || to < 0 || to >= count.value || from === to) return
+  const { pointId, operator, threshold, recovery, conditions } = form.value
+  const nodes = [{pointId,operator,threshold,recovery}, ...conditions ?? []]
+  nodes.splice(to,0,nodes.splice(from,1)[0])
+  Object.assign(form.value,nodes[0],{conditions:nodes.slice(1)})
+  issue.value = ''
+}
+
+function edit(index:number) {
+  const label = index ? '条件 ' + (index+1) + ' 触发值' : '触发阈值'
+  fields.value?.querySelector<HTMLInputElement>('input[aria-label="'+label+'"]')?.focus()
+}
 
 function addCondition() {
   if (count.value >= 4) return
@@ -79,7 +95,7 @@ function submit() {
 
 <template>
   <OpsDialog :title="title" :subtitle="action === 'save' ? undefined : form.name" :busy="busy" @close="emit('close')">
-    <form class="ops-form automation-form station-rule-form" @submit.prevent="submit">
+    <form ref="fields" class="ops-form automation-form station-rule-form" @submit.prevent="submit">
       <template v-if="action === 'save'">
         <label class="ops-field"><span>规则名称</span><input v-model="form.name" required maxlength="60" /></label>
         <label class="ops-field"><span>告警级别</span>
@@ -87,6 +103,8 @@ function submit() {
             <option v-for="(label, level) in alarmLevelNames" :key="level" :value="level">{{ label }}</option>
           </select>
         </label>
+        <StationRuleFlow :draft="form" :points="byId" @reorder="moveCondition" @edit="edit"
+          @toggle="form.logic = form.logic === 'any' ? 'all' : 'any'" />
         <div v-if="count > 1" class="ops-full station-combination">
           <div class="business-segments" role="group" aria-label="组合逻辑">
             <button type="button" :aria-pressed="form.logic === 'all'" @click="form.logic = 'all'">全部满足</button>
