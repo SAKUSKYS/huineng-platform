@@ -35,7 +35,8 @@ RECORD_RUNTIME_FILES = SECURITY_RUNTIME_FILES + ("field_records.py",)
 MOBILE_RUNTIME_FILES = RECORD_RUNTIME_FILES + ("mobile_access.py",)
 HISTORY_RUNTIME_FILES = MOBILE_RUNTIME_FILES + ("history_statistics.py",)
 WATCH_RUNTIME_FILES = HISTORY_RUNTIME_FILES + ("station_watch.py", "gateway/watch_payload.py")
-RUNTIME_FILES = WATCH_RUNTIME_FILES + ("metering.py",)
+METER_RUNTIME_FILES = WATCH_RUNTIME_FILES + ("metering.py",)
+RUNTIME_FILES = METER_RUNTIME_FILES + ("analysis_records.py",)
 
 
 def runtime_files(root):
@@ -43,8 +44,10 @@ def runtime_files(root):
     # requirements to their manifests or include commissioning credentials.
     server = root / "server.py"
     imports = server.read_bytes() if server.is_file() else b""
-    if root == ROOT or (root / "metering.py").is_file() or b"import metering" in imports:
+    if root == ROOT or (root / "analysis_records.py").is_file() or b"import analysis_records" in imports:
         return RUNTIME_FILES
+    if (root / "metering.py").is_file() or b"import metering" in imports:
+        return METER_RUNTIME_FILES
     if (root / "station_watch.py").is_file() or b"import station_watch" in imports:
         return WATCH_RUNTIME_FILES
     if (root / "history_statistics.py").is_file() or b"history_statistics" in imports:

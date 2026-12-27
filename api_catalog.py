@@ -23,6 +23,8 @@ NAMES = {
     "edge-collection": "现场采集", "internal/edge-link": "网关上报链路",
     "internal/telemetry-backfill": "离线补传签收", "internal/telemetry-probe": "网关连接校验",
     "point-window": "近五分钟测点统计", "telemetry": "实时测点", "history": "测点历史", "energy-history": "微网能量历史",
+    "analysis/plan": "个人负荷计划", "analysis/responses": "个人需求响应方案",
+    "analysis/report-templates": "个人报表模板",
     "metering": "用能计量台账", "metering/meters": "表计建档",
     "metering/readings": "登记抄表与换表", "metering/bills": "用能账单归档",
     "history-statistics": "测点历史统计", "history-quality": "分钟采集质量",
@@ -163,7 +165,16 @@ def describe(path, method, points, provider=False):
         item["optionalFields"] = ["mobile"]
     if action and key in DETAIL_FIELDS:
         item["detailFields"] = DETAIL_FIELDS[key].split()
-    if key == "metering":
+    if key in {"analysis/plan", "analysis/responses", "analysis/report-templates"}:
+        scope, value = {"analysis/plan": ("point、date（北京时间）", "当日负荷计划"),
+                        "analysis/responses": ("point", "单条响应方案，返回按保存时间倒序排列的方案列表"),
+                        "analysis/report-templates": ("", "完整模板列表，最多 30 条")}[key]
+        args = scope + "、" if scope else ""
+        note = (("查询参数为 " + scope + "。" if scope else "无需查询参数。") + "仅返回本站本人记录。"
+                if method == "GET" else "提交 siteId、" + args + "revision、value（" + value + "）。版本冲突返回 409。")
+        item.update(access="分析查看 / 本站账号" if method == "POST" else "分析查看",
+                    note=note, fields=["siteId", "revision", "value"])
+    elif key == "metering":
         item.update(access="用能分析查看", note="返回本站表计、读数、历史账单和当前修订号。")
     elif key == "metering/meters":
         item.update(access="客户管理员", note="提交 siteId、revision、medium、name、serial、multiplier、dailyLimit。每种介质首表为总表。")

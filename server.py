@@ -35,6 +35,7 @@ from api_catalog import ApiUsage, CATALOG, catalog
 from amap_service import MapServiceError, PREFIX as AMAP_PREFIX, proxy as proxy_amap, read_configuration as read_amap
 from assets import AssetStore
 import metering
+import analysis_records
 from gateway.catalog import device_name, instance_bindings, validate_inventory
 from gateway.client import GatewayClient, GatewayUnavailable
 from gateway.model import (DEVICE_NAMES as GATEWAY_DEVICE_NAMES, POINT_IDS as GATEWAY_POINT_IDS,
@@ -132,6 +133,7 @@ API_METHODS = {
     "/api/inspections/status": ("POST",),
     "/api/inspections/execute": ("POST",),
     "/api/inspection-records": ("GET",),
+    **analysis_records.ROUTES,
     **metering.ROUTES,
     "/api/assets": ("GET", "POST", "PUT"),
     "/api/asset-site-positions": ("PUT",),
@@ -207,6 +209,7 @@ BUSINESS_PERMISSIONS = {
     ("/api/inspections/status", "POST"): {"inspections.manage"},
     ("/api/inspections/execute", "POST"): {"inspections.manage"},
     ("/api/inspection-records", "GET"): {"inspections.view"},
+    **{(path, method): {"analysis.view"} for path, methods in analysis_records.ROUTES.items() for method in methods},
     (metering.BOOK, "GET"): {"analysis.view"},
     (metering.REGISTER, "POST"): {"analysis.view"},
     (metering.READING, "POST"): {"analysis.readings"},
@@ -231,6 +234,9 @@ SITE_DATA_ROUTES = {path for path, _ in BUSINESS_PERMISSIONS if path != "/api/no
 # through the normal per-account authorization, site scope and CSRF checks.
 STATION_MODULES = {
     REPORT_ARCHIVE: "reports",
+    analysis_records.PLAN: "load-analysis",
+    analysis_records.RESPONSES: "load-analysis",
+    analysis_records.TEMPLATES: "reports",
     **{path: "metering" for path in metering.ROUTES},
     **{path: "accounts" for path in ADMIN_ROUTES},
     "/api/audit": "audit-records",
@@ -777,6 +783,9 @@ class Handler(health.LocalHandler):
         if path in POLICY_ROUTES:
             self.serve_notification_policy(path, account)
             return
+        if path in analysis_records.ROUTES:
+            self.serve_analysis_records(path, query, account)
+            return
         if path in metering.ROUTES:
             if self.server.project_release and "metering" not in self.server.project_release.get("modules", ()):
                 raise RequestError(404, "本站未启用用能计量。")
@@ -1144,6 +1153,31 @@ class Handler(health.LocalHandler):
         self.send_authenticated(accounts.change_password(
             account["id"], token, self.read_json(), self.client_address[0], client=mobile_access.session_client(self.headers)))
 
+    def serve_analysis_records(self, path, query, account):
+        release = self.server.project_release
+        if release and STATION_MODULES[path] not in release.get("modules", ()):
+            raise RequestError(404, "本站未启用此分析页面。")
+        if not account:
+            raise RequestError(403, "请先启用本站账号。")
+        # Another tab may have replaced the session cookie since this page loaded.
+        actors = self.headers.get_all("X-Analysis-Account", [])
+        if actors and (len(actors) != 1 or unquote(actors[0]) != account["id"]):
+            raise RequestError(403, "登录账号已变更，请重新进入分析页面。")
+        points = frozenset(p for p in self.server.point_ids if self.server.includes_point(p)
+                           and re.fullmatch(r"(?:in1|out[0-9]+)\.p", p))
+        records = self.server.analysis_records
+        if self.command == "POST":
+            if query:
+                raise RequestError(400, "保存分析记录不接受网址参数。")
+            result = records.write(path, self.read_json(), account, points)
+        else:
+            params = parse_qs(query, keep_blank_values=True)
+            if any(len(values) != 1 for values in params.values()):
+                raise RequestError(400, "请勿重复提交分析参数。")
+            scope = {key: values[0] for key, values in params.items() if key != "siteId"}
+            result = records.read(path, scope, account, points)
+        self.send_json(result)
+
     def authorize_business(self, path):
         accounts = self.server.accounts
         token = self.cookie_token(SESSION_COOKIE, LEGACY_SESSION_COOKIE)
@@ -1182,7 +1216,7 @@ class Handler(health.LocalHandler):
             if policy:
                 if not policy.active:
                     raise RequestError(403, "本站授权已停用或过期。", "policy_inactive")
-                if (path in HISTORY_ROUTES or path == REPORT_ARCHIVE) and "analysis" not in policy.modules:
+                if (path in HISTORY_ROUTES or path in analysis_records.ROUTES or path == REPORT_ARCHIVE) and "analysis" not in policy.modules:
                     raise RequestError(403, "本站未开通历史分析。", "module_denied")
                 account = policy.limit(account)
             if unified and self.command != "GET":
@@ -1804,6 +1838,7 @@ class HuinengServer(health.LocalServer):
             self.identity = CustomerIdentity(self.store, instance_id, control)
             self.assets = AssetStore(self.store, devices)
             self.metering = metering.MeteringStore(self.store)
+            self.analysis_records = analysis_records.AnalysisRecords(self.store)
             self.spares = SpareStore(self.store)
             self.notification_preferences = NotificationPreferences(self.store)
             self.operation_security = OperationSecurity(self)
@@ -2053,6 +2088,9 @@ class HuinengServer(health.LocalServer):
     def api_catalog(self):
         routes = {}
         for path, methods in API_METHODS.items():
+            if (path in analysis_records.ROUTES and self.project_release
+                    and STATION_MODULES[path] not in self.project_release.get("modules", ())):
+                continue
             if path in metering.ROUTES and self.project_release and "metering" not in self.project_release.get("modules", ()):
                 continue
             if path in station_watch.ROUTES and not self.watch.enabled(path):

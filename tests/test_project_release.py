@@ -34,6 +34,9 @@ class ReleaseTests(unittest.TestCase):
         # A missing file in a new build must still be rejected by verification.
         server.write_text("import metering\nimport station_watch\n", encoding="utf-8")
         self.assertIn("metering.py", releases.runtime_files(runtime))
+        self.assertNotIn("analysis_records.py", releases.runtime_files(runtime))
+        server.write_text("import analysis_records\nimport metering\n", encoding="utf-8")
+        self.assertIn("analysis_records.py", releases.runtime_files(runtime))
 
     def make_site(self, name):
         project = self.root / "projects" / name
