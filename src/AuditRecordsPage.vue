@@ -44,6 +44,7 @@ const actionLabels: Record<string, string> = {
   'notifications.update': '站级通知配置', 'notifications.distribute': '下发通知配置',
   'report.schedule': '日报计划调整', 'report.manual': '手工归档日报', 'report.scheduled': '定时归档日报',
   login: '登录', logout: '退出',
+  'session.revoke': '注销登录会话', 'session.revoke-others': '注销其他会话',
   'account.setup': '启用账号管理', 'account.create': '新增子账号', 'account.update': '更新账号',
   'account.enable': '启用账号', 'account.disable': '停用账号', 'account.reset-password': '重置密码', 'account.change-password': '修改密码',
   'permission-group.create': '新增权限组', 'permission-group.update': '更新权限组', 'permission-group.delete': '删除权限组',

@@ -14,6 +14,7 @@ import { compositionIncludes } from './projectScenes'
 import { currentStation, hasCurrentStationAccess } from './siteScope'
 import type { PageRoute } from './navigation'
 import AccountAccess from './AccountAccess.vue'
+import SessionDevices from './SessionDevices.vue'
 import MenuSettings from './MenuSettings.vue'
 import { routeHref, useMonitorQuery } from './navigation'
 import { isSpecialist, project } from './projectProfile'
@@ -117,7 +118,13 @@ function tabHref(tab: Section) {
       <SettingsInventory v-if="canInspect && active === 'station'" :key="session?.user?.id ?? session?.mode" />
       <SettingsCommissioning v-if="canInspect && technical" :view="active === 'checks' ? 'checks' : 'commissioning'" />
       <p v-if="!canConfigure(active) || ((technical || active === 'station') && !canInspect) || (active === 'station-notifications' && !canManageSites)" class="business-surface settings-status" role="status">{{ platformAuthorization.source.value === 'checking' ? '正在核对站点授权…' : '当前账号或站点未开放此项设置。' }}</p>
-      <AccountAccess v-if="signedIn && active === 'security'" mode="password" section-only />
+      <template v-if="signedIn && active === 'security'">
+        <p v-if="session?.user?.sso" class="business-surface settings-status" role="status">统一登录账号请在控制中心管理。</p>
+        <div v-else class="security-settings">
+          <AccountAccess mode="password" section-only />
+          <SessionDevices v-if="session?.user?.mustChangePassword === false" :key="session.csrfToken" />
+        </div>
+      </template>
       <p v-if="!maySubscribe && (active === 'delivery' || (legacyNotifications && active === 'alerts'))"
         class="business-surface settings-status" role="status">当前账号没有管理站外通知的权限。</p>
       <p v-if="active === 'security' && !signedIn" class="business-surface settings-status" role="status">登录后可管理账号与密码。</p>
@@ -131,5 +138,7 @@ function tabHref(tab: Section) {
 .settings-page > .settings-body { min-width:0; margin:0 }
 @media(max-width:1150px) { .settings-page { grid-template-columns:minmax(0,1fr); grid-template-rows:max-content max-content max-content; } }
 .settings-status { margin: 0; padding: 12px; }
+.security-settings { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--business-section-gap); align-items:start }
+@media(min-width:960px) { .security-settings { grid-template-columns:346px minmax(0,1fr) } }
 
 </style>

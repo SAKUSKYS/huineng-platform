@@ -2,7 +2,7 @@ import { shallowRef } from 'vue'
 
 export type SessionUser = {
   id: string; username: string; name: string; administrator: boolean
-  permissions: string[]; mustChangePassword: boolean
+  permissions: string[]; mustChangePassword: boolean; sso?: boolean
   departmentId?: string | null; positionId?: string | null; siteScope?: 'all' | string[]
 }
 

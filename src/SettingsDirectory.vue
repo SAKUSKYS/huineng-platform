@@ -26,7 +26,7 @@ const directory: Record<string,[string, typeof Palette, string]> = {
   station: ['站点维护', Building2, '站点 档案 网关 设备 位置 地图 采集 接入'],
   commissioning: ['站点维护', ScanLine, '接入 调试 网关 协议 测点 数据 诊断'],
   checks: ['站点维护', ClipboardCheck, '配置 检查 验收 质量'],
-  security: ['站点维护', KeyRound, '账号 安全 个人 修改密码'],
+  security: ['站点维护', KeyRound, '账号 安全 个人 修改密码 登录设备 登录会话 注销'],
 }
 const search = ref('')
 const nav = ref<HTMLElement>()
