@@ -31,14 +31,14 @@ const analysisViews = [{ id: 'power', label: '功率分析' }, { id: 'energy', l
 const views = computed(() => props.analysis ? analysisViews : monitorViews)
 const tab = computed(() => views.value.find(view => view.id === query.value.get('tab'))?.id ?? views.value[0].id)
 const { demo, hours, setHours, siteAvailable, siteId, siteName, current, window, readings, totals, siteAssets, devices,
-  positions, canRead, pending, error, refresh, weatherLocation, standalone, source } =
-  useMicrogridWorkspace(computed(() => tab.value === 'strategy'))
+  positions, canRead, pending, error, refresh, weatherLocation, standalone, source, account } =
+  useMicrogridWorkspace()
 const positionRevision = computed(() => positions.value.find(position => position.siteId === siteId.value)?.revision)
 const charging = computed(() => siteAssets.value.filter(asset => assetScenario(asset.category) === 'charging'))
 const selectedNode = ref<string>()
 const node = computed(() => siteAssets.value.find(asset => asset.id === selectedNode.value))
 const chargingHref = computed(() => canRead.value ? routeHref('asset-management', { site: siteId.value, scenario: 'charging' }) : undefined)
-const records = computed(() => demo.value ? demoDispatchRecords() : [])
+const records = computed(() => account.value ? demoDispatchRecords(account.value) : [])
 const powerKeys = ['solarKw', 'loadKw', 'batteryKw', 'gridKw'] as const
 const hidden = ref<string[]>([])
 const series = computed(() => microgridSeries(readings.value, [...powerKeys]))
@@ -101,7 +101,7 @@ const marker = ref<{time:number;label:string}>()
 const money = (value: number) => value.toFixed(2)
 
 function exportReport() {
-  if (!demo.value || !totals.value) return
+  if (!totals.value) return
   downloadReportCsv([
     ['站点', '来源', '北京时间', '覆盖率', ...reportColumns, '估算电价'],
     ...reportValues.value.map(row => [siteName.value, archiveSource.value, row.label, row.coverage,
@@ -114,7 +114,7 @@ function exportReport() {
   <main class="business-page microgrid-page" aria-labelledby="microgrid-title">
     <header class="microgrid-heading">
       <h1 id="microgrid-title">{{ analysis ? '微网分析' : '微电网' }}</h1>
-      <div v-if="siteAvailable && (!demo || sourceBadge(source))" class="microgrid-context"><span class="microgrid-source">{{ demo ? sourceBadge(source) : '微网遥测未接入' }}</span></div>
+      <div v-if="siteAvailable && sourceBadge(source)" class="microgrid-context"><span class="microgrid-source">{{ sourceBadge(source) }}</span></div>
     </header>
 
     <p v-if="!siteAvailable" class="business-surface microgrid-empty" role="status">所选站点暂无可显示的微网数据。</p>
@@ -219,18 +219,18 @@ function exportReport() {
       </OpsDialog>
     </section>
 
-    <MicrogridDispatch v-else-if="tab === 'strategy'" :readings="readings" records />
+    <MicrogridDispatch v-else-if="tab === 'strategy'" :key="account" :readings="readings" :account="account" :source="source" />
 
     <section v-else-if="tab === 'records'" class="business-surface microgrid-panel" aria-labelledby="microgrid-records-title">
-      <header class="microgrid-panel-header"><h2 id="microgrid-records-title">控制策略记录</h2><span v-if="demo" class="microgrid-source">本浏览器中的推演记录</span></header>
+      <header class="microgrid-panel-header"><h2 id="microgrid-records-title">控制策略记录</h2><span v-if="account" class="microgrid-source">本浏览器中的推演记录</span></header>
       <p v-if="!records.length" class="microgrid-empty">{{ demo ? '暂无推演记录。' : '本站暂无控制策略运行记录。' }}</p>
       <div v-else class="microgrid-table-scroll" role="region" aria-label="微网推演记录列表" tabindex="0">
         <table class="microgrid-table">
           <thead><tr><th scope="col">北京时间</th><th scope="col">策略</th><th scope="col">最低 SOC</th>
-            <th scope="col">购电峰值（kW）</th><th scope="col">购电量（kWh）</th><th scope="col">估算节省（元）</th></tr></thead>
+            <th scope="col">购电峰值（kW）</th><th scope="col">购电量（kWh）</th><th scope="col">估算差额（元）</th></tr></thead>
           <tbody><tr v-for="entry in records" :key="entry.id">
             <th scope="row">{{ energyTime(entry.timestamp) }}</th>
-            <td>{{ entry.mode }}<small v-if="entry.target !== null"> · 目标 {{ entry.target }} kW</small></td><td>{{ entry.reserve }}%</td>
+            <td>{{ entry.mode }}<small v-if="entry.target !== null"> · 目标 {{ entry.target }} kW</small><small v-if="entry.end">截止 {{ energyTime(entry.end) }} · 覆盖 {{ coverageText(entry.coverage ?? 0) }}</small></td><td>{{ entry.reserve }}%</td>
             <td>{{ energyNumber(entry.peakBefore) }} → {{ energyNumber(entry.peakAfter) }}</td>
             <td>{{ energyNumber(entry.importBefore) }} → {{ energyNumber(entry.importAfter) }}</td><td>{{ energyNumber(entry.estimatedSavings) }}</td>
           </tr></tbody>
@@ -242,7 +242,7 @@ function exportReport() {
       class="business-surface microgrid-panel" aria-labelledby="microgrid-analysis-title">
       <header class="microgrid-panel-header">
         <h2 id="microgrid-analysis-title">{{ tab === 'overview' ? '功率趋势' : views.find(view => view.id === tab)?.label }}</h2>
-        <div v-if="demo" class="microgrid-tools">
+        <div v-if="demo || totals" class="microgrid-tools">
           <div class="business-segments" role="group" aria-label="微网分析统计周期">
             <button v-for="period in microgridPeriods" :key="period.hours" type="button"
               :aria-pressed="hours === period.hours" @click="setHours(period.hours)">{{ period.label }}</button>

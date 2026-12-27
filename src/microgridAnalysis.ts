@@ -1,9 +1,8 @@
-import { maxEnergyInterval, renewablesDemoBatteryEfficiency, renewablesDemoBatteryKwh, renewablesDemoStep } from './renewablesDemo'
+import { maxEnergyInterval, renewablesDemoBatteryEfficiency, renewablesDemoStep } from './renewablesDemo'
 import type { Span } from './energy'
 
 export const microgridTimeZone = 'Asia/Shanghai'
 export const storagePowerLimit = 180
-const intervalHours = renewablesDemoStep / 3_600_000
 const meterNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
 const meterTime = new Intl.DateTimeFormat('zh-CN', { timeZone: microgridTimeZone,
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -59,24 +58,6 @@ export function microgridTotals(readings: MicrogridReading[], measuredIntervals 
   return { solar, load, charge, discharge, imported, exported, peakImport, duration,
     selfUse: solar > 0 ? 100 * locallyUsedSolar / solar : null,
     loss: charge * (1 - efficiency) + discharge * (1 / efficiency - 1) }
-}
-
-export function simulateDispatch(readings: MicrogridReading[], reserve: number, importLimit: number) {
-  const efficiency = renewablesDemoBatteryEfficiency
-  const capacity = renewablesDemoBatteryKwh
-  const storedReserve = capacity * reserve / 100
-  let stored = capacity * (readings[0]?.soc ?? 0) / 100
-  return readings.map(reading => {
-    const netLoad = reading.loadKw - reading.solarKw
-    const chargePower = Math.min(Math.max(0, -netLoad), storagePowerLimit,
-      Math.max(0, capacity * 0.95 - stored) / (intervalHours * efficiency))
-    const dischargePower = Math.min(Math.max(0, netLoad - importLimit), storagePowerLimit,
-      Math.max(0, stored - storedReserve) * efficiency / intervalHours)
-    const next = { ...reading, batteryKw: dischargePower - chargePower,
-      gridKw: netLoad + chargePower - dischargePower, soc: 100 * stored / capacity }
-    stored += (chargePower * efficiency - dischargePower / efficiency) * intervalHours
-    return next
-  })
 }
 
 const powerStyles = {
