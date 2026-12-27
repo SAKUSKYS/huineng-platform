@@ -103,7 +103,14 @@ class FieldPairTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             prepare(folder, "demo", "gw", f"http://127.0.0.1:{site}", edge)
         field = folder / "现场端"
-        self.assertTrue((field / "gateway/watch_upload.py").is_file())
+        for name in ("watch_upload.py", "watch_camera.py", "watch_inference.py", "vision-requirements.txt"):
+            self.assertTrue((field / "gateway" / name).is_file(), name)
+        self.assertFalse(list(field.rglob("*.onnx")))
+        # CLI and the electrical collector must still start without a CV backend.
+        help_result = subprocess.run([sys.executable, "-S", "-m", "gateway.watch_camera", "--help"],
+                                     cwd=field, timeout=15, capture_output=True)
+        self.assertEqual(help_result.returncode, 0, help_result.stderr)
+        self.assertIn(b"--inspect", help_result.stdout)
         self.assertFalse((field / "gateway/patrol").exists())
         self.assertFalse((field / "gateway/watch_source.py").exists())
         profile = json.loads((field / "field.local.json").read_text(encoding="utf-8"))

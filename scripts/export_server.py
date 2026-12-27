@@ -39,7 +39,8 @@ service-workorders.css service-workorders.js site-controls.css site-controls.js 
 style.css ticket-sla.js tickets.css tickets.html tickets.js topology.css topology.js yq-catalog.json
 """.split()
 FIELD_GATEWAY = "gateway/__init__.py gateway/client.py gateway/energy.py gateway/model.py gateway/catalog.py gateway/protocol.py gateway/local_controls.py gateway/point_table.py gateway/publisher.py gateway/server.py gateway/outbox.py gateway/transport.py gateway/field.py gateway/field.html".split()
-FIELD_GATEWAY += ["gateway/watch_payload.py", "gateway/watch_upload.py"]
+FIELD_GATEWAY += ["gateway/watch_payload.py", "gateway/watch_upload.py", "gateway/watch_camera.py",
+                  "gateway/watch_inference.py", "gateway/vision-requirements.txt"]
 GATEWAY = [*FIELD_GATEWAY, "gateway/watch_source.py"]
 GATEWAY += [f"gateway/patrol/{camera}.json" for camera in
             "aisle low supply pump drive cooler inverter solar storage rack bay".split()]
