@@ -59,7 +59,7 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(self.capture(now=expired)["state"], "unavailable")
         self.send(expired, 90)
         with self.store.read() as db:
-            for table in ("alarm_capture", "alarm_capture_sample"):
+            for table in ("alarm_capture", "alarm_capture_sample", "alarm_scene_event", "alarm_scene_frame"):
                 self.assertEqual(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 0)
 
     def test_replays_before_and_after_trigger_do_not_rewrite_evidence(self):

@@ -38,6 +38,7 @@ NAMES = {
     "point-table": "采集模型与点表版本",
     "alarms": "告警事件", "alarm": "告警详情", "alarms/acknowledge": "确认告警",
     "alarm-capture": "告警现场留档",
+    "alarm-scene": "事故多设备同步回放",
     "alarm-captures": "告警留档目录",
     "calculated-points": "虚拟测点与公式试算",
     "alarms/notes": "告警备注", "scenario": "切换网关工况", "report-archive": "运行日报",
@@ -81,6 +82,8 @@ READS = {
     "point-window": "start end stepMs points", "telemetry": "timestamp source scenario points", "history": "point unit source samples",
     "history-quality": "start end generatedAt channels",
     "alarm-captures": "generatedAt days items nextBefore",
+    "alarm-scene": ("alarmId point triggerAt triggerFrame source gatewayId generatedAt lastReceivedAt "
+                    "state truncated frames points events"),
     "calculated-points": "generatedAt canManage canHistory items",
     "alarm-capture": ("alarmId point unit source gatewayId triggerAt start end generatedAt lastReceivedAt "
                       "stale state samples pointTableVersion truncated"),
@@ -108,7 +111,7 @@ DETAIL_FIELDS = {
     "inspections": "id device name checklist intervalDays nextDue active lastRun revision",
     "inspection-records": "id planId planName device checklist dueAt executedAt result note actor workOrderId",
 }
-DATA_ROUTES = {"calculated-points", "alarm-capture", "alarm-captures", "fire-monitoring", "equipment-monitoring", "vision-monitoring", "internal/watch-source", "internal/watch-feed",
+DATA_ROUTES = {"calculated-points", "alarm-scene", "alarm-capture", "alarm-captures", "fire-monitoring", "equipment-monitoring", "vision-monitoring", "internal/watch-source", "internal/watch-feed",
                "internal/simulation-switch", "internal/point-table", "point-window", "internal/telemetry-probe", "edge-collection", "internal/edge-link", "internal/telemetry-backfill",
                "internal/demo-history", "ingest", "telemetry", "history", "history-statistics", "history-quality", "energy-history", "alarms", "alarm", "scenario", "internal/telemetry",
                "site-weather", "site-solar", "report-archive", "enterprise-operations", "internal/station-summary"}
@@ -130,7 +133,7 @@ def params_for(key, points):
     if key == "alarm-captures":
         return [param("days", "最近天数", "30", ["1", "7", "30"]),
                 param("point", "测点编码"), param("before", "上一页的 nextBefore")]
-    if key == "alarm-capture":
+    if key in ("alarm-capture", "alarm-scene"):
         return [param("id", "测点告警编号", required=True)]
     if key == "fire-monitoring":
         return [param("point", "消防测点编码"), param("minutes", "趋势分钟数", "30", ["30", "360", "1440"])]
@@ -256,6 +259,8 @@ def describe(path, method, points, provider=False):
                         "运行巡检仅读取登记和文件属性，不执行整库校验。")
     if key == "alarm" and action:
         item["note"] = "站端告警的 stationRule 保留触发版本、回差、读数与结束依据。closedManually 为真表示人工结束。"
+    if key == "alarm-scene" and action:
+        item.update(access="告警与历史分析", note="同一网关的历史帧。readings 按 points 顺序返回设备时标与值，缺测为 null。triggerFrame 为触发帧发送时间。")
     if key == "alarm-capture" and action:
         item.update(access="告警查看及分析查看", note=(
             "按告警编号查触发测点前 2 分钟至后 5 分钟的在线读数。samples 含 time、value、breakBefore（与前值间断）。"

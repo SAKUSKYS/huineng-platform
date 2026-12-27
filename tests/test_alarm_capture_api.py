@@ -194,6 +194,45 @@ class AlarmCaptureApiTests(unittest.TestCase):
         self.call(INDEX, 400, body=b"{}")
         self.call(INDEX, 405, method="POST")
 
+    def test_multi_device_scene_freezes_live_data_and_filters_scope(self):
+        app = self.start()
+        t = self.clock
+        self.push({"out1.p": [t, 15], "out1.s": [t, 1], POINT: [t, 50]})
+        self.clock += 2000
+        self.push({"out1.p": [t+1500, 9], "out1.s": [t+1800, 0], POINT: [t+1750, 210]})
+        code = self.alarms()[POINT]
+        path = "/api/alarm-scene?id=" + code
+        self.clock += 12000
+        self.push({POINT: [self.clock, 100]})
+        data = self.call(path)
+        self.assertEqual(data["triggerFrame"], t+2000)
+        self.assertEqual(data["triggerAt"], t+1750)
+        self.assertEqual([row["time"] for row in data["frames"]], [t, t+2000, t+14000])
+        self.assertTrue(data["frames"][2]["breakBefore"])
+        self.assertEqual(data["events"][0]["point"], POINT)
+        col = [p["id"] for p in data["points"]].index("out1.p")
+        self.assertEqual([r["readings"][col] for r in data["frames"]], [[t,15],[t+1500,9],None])
+        with app.store.write() as db:
+            db.execute("DELETE FROM received_recent")
+        self.assertEqual(self.call(path)["frames"], data["frames"])
+        with patch.object(app.store, "point_ids", frozenset([POINT])):
+            trimmed = self.call(path)
+            self.assertEqual([p["id"] for p in trimmed["points"]], [POINT])
+            self.assertEqual(trimmed["frames"][1]["readings"], [[t+1750,210]])
+        self.clock += 31 * DAY
+        self.assertEqual(self.call(path)["state"], "unavailable")
+
+    def test_overlapping_scenes_share_frames_and_old_alarms_cannot_borrow_them(self):
+        app = self.start()
+        self.push({POINT: [self.clock, 210], "in1.ib": [self.clock, 215]})
+        url = "/api/alarm-scene?id=" + self.alarms()[POINT]
+        self.assertEqual(self.call(url)["state"], "recording")
+        with app.store.write() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM alarm_scene_event").fetchone()[0], 2)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM alarm_scene_frame").fetchone()[0], 1)
+            db.execute("DELETE FROM alarm_scene_event")
+        self.assertEqual(self.call(url)["frames"], [])
+
     def test_unbound_station_has_no_callable_capture(self):
         app = self.start(unbound=True)
         self.assertTrue({URL, INDEX}.isdisjoint(r["path"] for r in app.api_catalog()["items"]))

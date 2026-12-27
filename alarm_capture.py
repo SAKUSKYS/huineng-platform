@@ -1,4 +1,7 @@
 """Freeze the triggering point as observed online, independently of decimated trends."""
+import json
+import zlib
+
 from gateway.model import MEASURES
 from gateway.protocol import FRESH_MS
 from operations import STATION_ALARM_PREFIX
@@ -6,7 +9,8 @@ from operations import STATION_ALARM_PREFIX
 
 PATH = "/api/alarm-capture"
 INDEX = "/api/alarm-captures"
-ROUTES = (PATH, INDEX)
+SCENE = "/api/alarm-scene"
+ROUTES = (PATH, INDEX, SCENE)
 BEFORE, AFTER = 120_000, 300_000
 RETENTION = 30 * 86_400_000
 LIMIT = 5000  # A seven-minute window at the gateway's 100 ms interval has 4,201 readings.
@@ -28,6 +32,27 @@ def ensure_schema(db):
         PRIMARY KEY(stream, point, at)
     ) WITHOUT ROWID""")
     db.execute("CREATE INDEX IF NOT EXISTS capture_age ON alarm_capture_sample(stream, at)")
+    db.execute("""CREATE TABLE IF NOT EXISTS alarm_scene_event (
+        alarm_id INTEGER PRIMARY KEY, first_sent INTEGER NOT NULL
+    )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS alarm_scene_frame (
+        stream INTEGER NOT NULL, sent INTEGER NOT NULL, payload BLOB NOT NULL,
+        PRIMARY KEY(stream, sent)
+    ) WITHOUT ROWID""")
+
+
+def _scene_frames(db, store, start, end):
+    # Overlapping events share their signed live frames. Never copy a replay
+    # batch from the recent ring or put the same frame on disk twice.
+    stream = store.stream
+    rows = db.execute("""
+        SELECT r.sent, r.samples FROM received_recent r
+        CROSS JOIN received_frame f USING(stream,sent)
+        WHERE r.stream=? AND r.sent BETWEEN ? AND ?
+        AND NOT EXISTS (SELECT 1 FROM alarm_scene_frame a WHERE a.stream=r.stream AND a.sent=r.sent)
+        ORDER BY r.sent""", (stream, start, end))
+    db.executemany("INSERT INTO alarm_scene_frame VALUES (?,?,?)",
+                   ((stream, t, zlib.compress(raw.encode(), 1)) for t, raw in rows))
 
 
 _INSERT = "INSERT OR IGNORE INTO alarm_capture_sample VALUES (?,?,?,?,?)"
@@ -93,6 +118,7 @@ def record(db, store, frame, previous, watermark):
         SELECT id, point_id, start FROM simulation_alarm a JOIN received_alarm r ON r.alarm_id=a.id
         WHERE a.id>? AND r.stream=? AND a.point_id IS NOT NULL
     """, (watermark, stream))
+    scene_start = sent
     for alarm, point, trigger in events:
         if point not in store._review_points():
             continue
@@ -113,10 +139,20 @@ def record(db, store, frame, previous, watermark):
         if active.get(point, -1) < trigger:
             db.executemany(_INSERT, _preceding(db, store, point, start, sent))
         active[point] = trigger + AFTER
+        db.execute("INSERT INTO alarm_scene_event VALUES (?,?)", (alarm, sent))
+        scene_start = min(scene_start, start)
+    if active:
+        _scene_frames(db, store, scene_start, sent)
 
     # Bound catch-up work after a long shutdown. Samples are shared, so keep
     # the leading two minutes until the last possible event using them expires.
     cutoff = sent - RETENTION
+    db.execute("""DELETE FROM alarm_scene_event WHERE alarm_id IN (
+                    SELECT alarm_id FROM alarm_capture WHERE stream=? AND until_at<? LIMIT 128
+                )""", (stream, cutoff))
+    db.execute("""DELETE FROM alarm_scene_frame WHERE stream=? AND sent IN (
+                    SELECT sent FROM alarm_scene_frame WHERE stream=? AND sent<? LIMIT 256
+                )""", (stream, stream, cutoff - BEFORE - AFTER))
     db.execute("""DELETE FROM alarm_capture WHERE alarm_id IN (
                     SELECT alarm_id FROM alarm_capture WHERE stream=? AND until_at<? LIMIT 128
                 )""", (stream, cutoff))
@@ -124,6 +160,68 @@ def record(db, store, frame, previous, watermark):
                     SELECT stream, point, at FROM alarm_capture_sample
                     WHERE stream=? AND at<? LIMIT 1024
                 )""", (stream, cutoff - BEFORE - AFTER))
+
+
+def scene(db, store, alarm_id, point, trigger, permitted, names, now):
+    """Project the recorded frame onto today's authorized catalog, never live readings."""
+    gateway, received = db.execute("SELECT gateway, received_at FROM received_stream WHERE id=?",
+                                   (store.stream,)).fetchone()
+    result = dict(alarmId=STATION_ALARM_PREFIX + str(alarm_id), point=point, triggerAt=trigger,
+                  source=store.mode, gatewayId=gateway, generatedAt=now, lastReceivedAt=received,
+                  frames=[], points=[], events=[], truncated=False, triggerFrame=None, state="unavailable")
+    bounds = db.execute("""SELECT since, until_at, partial, first_sent FROM alarm_capture
+        JOIN alarm_scene_event USING(alarm_id) WHERE alarm_id=? AND stream=? AND point=? AND trigger_at=?""",
+        (alarm_id, store.stream, point, trigger)).fetchone()
+    if not bounds or now > trigger + RETENTION:
+        return result
+    start, end, partial, first = bounds
+    keys = sorted(k for k in permitted & store.review_scope if k == point or k.split(".")[1] in
+                  ("s", "p", "i", "u", "ia", "uab", "temp", "soc", "tmax", "pdc", "irr"))
+    # Bound the response independently of the gateway's scan rate. Keep
+    # the triggering frame and both endpoints; the point archive stays raw.
+    times = [r[0] for r in db.execute("""SELECT sent FROM alarm_scene_frame
+        WHERE stream=? AND sent BETWEEN ? AND ? ORDER BY sent""", (store.stream, start, end))]
+    if first not in times or point not in keys:
+        return result
+    limit = min(1024, max(90, 40000 // len(keys)))
+    selected = {times[round(i*(len(times)-1)/(limit-1))] for i in range(limit)} if len(times) > limit else set(times)
+    selected.add(first)
+    frames = []
+    last = None
+    gap = False
+    for t, raw in db.execute("""SELECT sent,payload FROM alarm_scene_frame WHERE stream=?
+                                 AND sent BETWEEN ? AND ? ORDER BY sent""", (store.stream, start, end)):
+        gap |= last is not None and t - last >= store.stale_ms
+        last = t
+        if t not in selected:
+            continue
+        values = json.loads(zlib.decompress(raw))
+        row = []
+        for k in keys:
+            pair = values.get(k)
+            if pair is None:
+                row.append(None)
+            elif store.mode == "simulation":
+                row.append([t, pair])
+            else:
+                row.append(pair if start <= pair[0] <= t and t - pair[0] < FRESH_MS else None)
+        frames.append(dict(time=t, readings=row, breakBefore=bool(frames and (gap or not any(row)))))
+        gap = not any(row)
+    alerts = []
+    for key, t, finish, level in db.execute("""SELECT a.point_id,a.start,a.end,a.level FROM received_alarm r
+        JOIN simulation_alarm a ON r.alarm_id=a.id WHERE r.stream=? AND a.start<=?
+        AND (a.end IS NULL OR a.end>=?) ORDER BY a.start DESC LIMIT 512""", (store.stream,end,start)):
+        if key in keys:
+            alerts.append(dict(point=key, start=t, end=finish, level=level))
+    metadata = []
+    for k in keys:
+        dev, measure = k.split(".")
+        label, unit = MEASURES[measure]
+        metadata.append(dict(id=k, name=label, unit=unit, device=names.get(dev, dev)))
+    result.update(points=metadata, frames=frames, triggerFrame=first, events=alerts,
+                  truncated=bool(partial or start > trigger-BEFORE or end < trigger+AFTER or len(times)>limit),
+                  state="recording" if now <= end and end == trigger+AFTER else "closed")
+    return result
 
 
 def read(db, store, alarm_id, point, trigger, unit, now):

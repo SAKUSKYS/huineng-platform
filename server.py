@@ -1438,6 +1438,9 @@ class Handler(health.LocalHandler):
                 raise RequestError(409, "站级通信告警没有触发测点。")
             if point not in self.server.point_ids or not self.server.includes_point(point):
                 raise RequestError(404, "本站未找到该告警。")
+            if path == alarm_capture.SCENE:
+                return alarm_capture.scene(db, store, alarm_id, point, trigger,
+                                           self.server.store.point_ids, self.server.device_names, now_ms())
             unit = MEASURES[point.split(".")[1]][1]
             return alarm_capture.read(db, store, alarm_id, point, trigger, unit, now_ms())
 
