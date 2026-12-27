@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { Activity, ChevronDown, ChevronLeft, ChevronRight, Download, RotateCw } from 'lucide-vue-next'
 import CompareChart from './CompareChart.vue'
 import { downloadReportCsv, type Span } from './energy'
@@ -15,6 +15,8 @@ type Capture = Span & {
 }
 const props = defineProps<{ alarmId: string; point: string; triggerAt: number; initialOpen?: boolean }>()
 const expanded = ref(!!props.initialOpen)
+const AlarmScene = defineAsyncComponent(() => import('./AlarmScene.vue'))
+const showScene = ref(false)
 const capture = shallowRef<Capture>()
 const failure = ref('')
 const loading = ref(false)
@@ -161,6 +163,7 @@ function download() {
         <span>触发前 2 分钟 · 后 5 分钟</span><ChevronDown class="chevron" :size="16" aria-hidden="true" />
       </button>
       <div v-if="expanded" class="actions">
+        <button v-if="rows.length" type="button" class="button outline" @click="showScene = true">同步回放</button>
         <button type="button" class="button outline" aria-label="刷新现场留档" :disabled="loading" @click="load">
           <RotateCw :size="13" aria-hidden="true" />刷新</button>
         <button v-if="rows.length" type="button" class="button outline" @click="download">
@@ -168,6 +171,7 @@ function download() {
       </div>
     </header>
     <template v-if="expanded">
+      <AlarmScene v-if="showScene" :alarm-id="alarmId" :point="point" :trigger-at="triggerAt" @close="showScene = false" />
       <p v-if="failure" class="alarm-analysis-notice warning" role="status">{{ failure }}</p>
       <p v-else-if="!capture || capture.state === 'unavailable'" class="alarm-analysis-notice" role="status">
         {{ loading ? '正在读取现场留档' : '该告警暂无现场留档' }}</p>

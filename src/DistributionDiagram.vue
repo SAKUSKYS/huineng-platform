@@ -9,7 +9,7 @@ import { useSimulationSwitch } from './simulationSwitch'
 
 const control = useSimulationSwitch()
 
-const props = defineProps<{ points: Map<string, Point>; offline: boolean; load: string }>()
+const props = defineProps<{ points: Map<string, Point>; offline: boolean; load: string; replay?: boolean }>()
 const target = computed(() => canOpen('twin') && !platformRouteRestriction('twin') ? 'twin'
   : canOpen('device') && !platformRouteRestriction('device') ? 'device' : undefined)
 const branches = computed(() => cabinets.map((item, index) => {
@@ -27,7 +27,7 @@ const branches = computed(() => cabinets.map((item, index) => {
     : [['p', 'kW'], ['i', 'A'], ['temp', '℃']]
   return {
     ...item, high, incoming, pt, tag: pt ? 'FU12' : 'QF' + String(high ? index + 11 : index - 3).padStart(2, '0'),
-    href: target.value && routeHref(target.value, { device: item.id }),
+    href: !props.replay && target.value ? routeHref(target.value, { device: item.id }) : undefined,
     x: incoming ? 476 : 32 + 222 * (high ? index : index - 5), y: incoming ? 211 : high ? 38 : 284,
     status: pt ? '' : state === 1 ? '合闸' : state === 0 ? '分闸' : '未知',
     rows: values.map(([code, unit]) => {
@@ -71,7 +71,7 @@ const branches = computed(() => cabinets.map((item, index) => {
           <text v-for="(row, j) in c.rows" :key="row.code" :class="{ alarm: row.alarm }"
             :x="c.incoming ? -268 + j * 89 : 19" :y="c.incoming ? 52 : 77 + j * 22">{{ row.text }}</text>
         </a>
-        <rect v-if="!c.pt && control?.has(c.id + '.s')" class="sim-switch-hit" x="-14" y="30" width="123" height="32" rx="3"
+        <rect v-if="!replay && !c.pt && control?.has(c.id + '.s')" class="sim-switch-hit" x="-14" y="30" width="123" height="32" rx="3"
           role="button" tabindex="0" aria-haspopup="dialog" :aria-label="c.code + ' 开关 · ' + c.status" :data-switch-point="c.id + '.s'"
           @click.stop="control.open(c.id + '.s')" @keydown.enter.prevent="control.open(c.id + '.s')" @keydown.space.prevent="control.open(c.id + '.s')">
           <title>{{ c.code }} · {{ c.status }} · 查看开关</title>
