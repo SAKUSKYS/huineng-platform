@@ -791,7 +791,7 @@ async function testAppearanceShapes(browser, url) {
     await alarms.nth(3).waitFor()
     await page.locator('.run-chart .trace').first().waitFor()
     assert.equal(await panel.count(), 1)
-    assert.equal(await page.locator('html').getAttribute('data-shape'), 'square')
+    assert.equal(await page.locator('html').getAttribute('data-shape'), 'electric-v1')
     await show()
     await choose('无框直角')
     await finish()
@@ -1327,8 +1327,8 @@ async function testNavigationAndAppearance(browser, url) {
     const initial = await preRender.newPage()
     await initial.goto(url)
     assert.equal(await initial.locator('html').getAttribute('data-theme'), 'dark')
-    assert.equal(await initial.locator('html').getAttribute('data-shape'), 'square')
-    assert.equal(await initial.locator('meta[name="theme-color"]').getAttribute('content'), '#101216')
+    assert.equal(await initial.locator('html').getAttribute('data-shape'), 'electric-v1')
+    assert.equal(await initial.locator('meta[name="theme-color"]').getAttribute('content'), '#071b35')
     assert.equal(await initial.locator('html').evaluate(root => getComputedStyle(root).colorScheme), 'dark')
   } finally {
     await preRender.close()
@@ -1532,7 +1532,7 @@ async function testNavigationAndAppearance(browser, url) {
     await appearance.getByRole('button', { name: '恢复默认外观', exact: true }).click()
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
     assert.equal(await page.locator('html').getAttribute('data-accent'), 'blue')
-    assert.equal(await page.locator('html').getAttribute('data-shape'), 'square')
+    assert.equal(await page.locator('html').getAttribute('data-shape'), 'electric-v1')
     await page.goBack()
     await heading(page, '曲线对比').waitFor()
     await page.evaluate(() => localStorage.setItem('huineng.appearance.v1', '{bad json'))
@@ -1540,7 +1540,7 @@ async function testNavigationAndAppearance(browser, url) {
     await heading(page, '曲线对比').waitFor()
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
     assert.equal(await page.locator('html').getAttribute('data-accent'), 'blue')
-    assert.equal(await page.locator('html').getAttribute('data-shape'), 'square')
+    assert.equal(await page.locator('html').getAttribute('data-shape'), 'electric-v1')
   } finally {
     await context.close()
   }

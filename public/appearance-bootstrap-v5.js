@@ -1,7 +1,7 @@
 (() => {
   const key = 'huineng.appearance.v1'
   const defaults = {
-    mode: 'dark', accent: 'blue', shape: 'square', motion: 'system',
+    mode: 'dark', accent: 'blue', shape: 'electric-v1', motion: 'system',
     glassFrost: 'balanced', glassOpacity: 'balanced',
     glassV2Frost: 'balanced', glassV2Opacity: 'balanced', glassV2Background: 'wind',
     glassV3Frost: 'balanced', glassV3Opacity: 'balanced', glassV3Background: 'wind', glassV3Corners: 'round',
@@ -41,7 +41,12 @@
 
   function readStored() {
     try {
-      return validate(JSON.parse(localStorage.getItem(key)))
+      const saved = JSON.parse(localStorage.getItem(key))
+      // Before the shape selector, a saved mode and accent described the square theme.
+      if (saved?.shape === undefined && modes.includes(saved?.mode) && accents.includes(saved?.accent)) {
+        return validate({ ...saved, shape: 'square' })
+      }
+      return validate(saved)
     } catch {
       return { ...defaults }
     }

@@ -157,7 +157,7 @@ try {
   assert.deepEqual(placeholder, { color: 'rgb(185, 204, 217)', opacity: '1' })
   await page.goto(url + '#/settings')
   await button(page, '恢复默认外观').click()
-  await html(second).and(second.locator('[data-shape="square"][data-accent="blue"]:not([data-ui])')).waitFor()
+  await html(second).and(second.locator('[data-shape="electric-v1"][data-accent="blue"]:not([data-ui])')).waitFor()
   assert.equal(await page.evaluate(key => localStorage.getItem(key), key), null)
   await context.close()
 

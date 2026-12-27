@@ -130,12 +130,29 @@ async function checkPreviewSave({ page, url }) {
   await layout(page, 390)
   await button(page, '恢复默认外观').click()
   await status(appearance(page), '已恢复默认外观')
-  await page.locator('html[data-theme="dark"][data-accent="blue"][data-shape="square"]:not([data-ui])').waitFor()
-  assert.equal(await input(page, 'appearance-shape', 'square').isChecked(), true)
+  await page.locator('html[data-theme="dark"][data-accent="blue"][data-shape="electric-v1"]:not([data-ui])').waitFor()
+  assert.equal(await input(page, 'appearance-shape', 'electric-v1').isChecked(), true)
   assert.equal(await storedAppearance(page), null)
 }
 
 try {
+  const first = await fixture({ viewport: { width: 390, height: 844 } })
+  await first.page.goto(first.url + '#/settings')
+  await appearance(first.page).waitFor()
+  const electric = first.page.locator('html[data-theme="dark"][data-shape="electric-v1"][data-accent="blue"]')
+  await electric.waitFor()
+  assert.equal(await first.page.locator('meta[name="theme-color"]').getAttribute('content'), '#071b35')
+  assert.equal(await storedAppearance(first.page), null)
+  assert.equal(await input(first.page, 'appearance-shape', 'electric-v1').isChecked(), true)
+  await input(first.page, 'appearance-shape', 'square').check()
+  await first.page.reload()
+  await first.page.locator('html[data-shape="square"] .settings-appearance').waitFor()
+  assert.equal(await input(first.page, 'appearance-shape', 'square').isChecked(), true)
+  await first.page.evaluate(key => localStorage.setItem(key, '{invalid'), appearanceKey)
+  await first.page.reload()
+  await electric.waitFor()
+  await first.context.close()
+
   const desktop = await fixture({ initial: { [appearanceKey]: JSON.stringify({ mode: 'light', accent: 'teal' }),
     [menuKey]: JSON.stringify(['solar-monitoring']) },
     points: [{ id: 'in1.p', name: '进线功率', device: '进线柜', value: 123.45, unit: 'kW', quality: 'good', time: Date.now() }] })

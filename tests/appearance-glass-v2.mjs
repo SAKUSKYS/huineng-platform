@@ -102,7 +102,9 @@ try {
   assert.equal(await style(page, '毛玻璃').isChecked(), true)
   assert.equal(await setting(page, '模糊强度', '高').getAttribute('aria-pressed'), 'true')
   assert.equal(await corner(page, '圆角').count(), 0)
-  assert.equal(await page.getByRole('group', { name: '界面风格', exact: true }).getByRole('radio').count(), 7)
+  const choices = page.getByRole('group', { name: '界面风格', exact: true }).getByRole('radio')
+  assert.deepEqual(await choices.evaluateAll(nodes => nodes.map(node => node.value)),
+    ['electric-v1','square','round','flat','glass','glass-v2','glass-v3','industrial'])
 
   await switchStyle(page, '毛玻璃 V2')
   await page.locator('html[data-shape="glass-v2"][data-glass-v2-background="plain"]:not([data-glass-v3-corners])').waitFor()
@@ -306,7 +308,7 @@ try {
   await status(denied.page, '浏览器无法使用本机图片存储')
   assert.equal(await setting(denied.page, '背景来源', '素色').getAttribute('aria-pressed'), 'true')
   await button(denied.page, '恢复默认外观').click()
-  await denied.page.locator('html[data-shape="square"]:not([data-ui]):not([data-glass-v3-corners])').waitFor()
+  await denied.page.locator('html[data-shape="electric-v1"]:not([data-ui]):not([data-glass-v3-corners])').waitFor()
   assert.equal((await preference(denied.page)).glassV3Corners, 'round')
   await denied.context.close()
   assert.deepEqual(errors, [])

@@ -10,6 +10,7 @@ const industrialPreview = ref(appearance.isIndustrialPreview())
 const feedback = ref('')
 const wallpaperField = ref<HTMLInputElement>()
 const shapes = [
+  { value: 'electric-v1', label: '电气V1' },
   { value: 'square', label: '直角' },
   { value: 'round', label: '圆角' },
   { value: 'flat', label: '无框直角' },
@@ -17,7 +18,6 @@ const shapes = [
   { value: 'glass-v2', label: '毛玻璃 V2' },
   { value: 'glass-v3', label: '毛玻璃 V3' },
   { value: 'industrial', label: '工业风' },
-  { value: 'electric-v1', label: '电气V1' },
 ] as const
 const frostLevels = [
   { value: 'low', label: '低' }, { value: 'balanced', label: '中' }, { value: 'high', label: '高' },
