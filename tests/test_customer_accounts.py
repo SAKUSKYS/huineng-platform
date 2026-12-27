@@ -101,6 +101,108 @@ class CustomerAccountTests(unittest.TestCase):
     def change_password(self, session, old=INITIAL_PASSWORD, new=USER_PASSWORD):
         return self.accept_session(self.signed(session, "POST", "/api/session/password", {"currentPassword": old, "newPassword": new}))
 
+    def test_session_devices_isolation_and_revoke(self):
+        path = "/api/session/devices"
+        self.assertEqual(self.request("GET", path)[0], 401)
+        admin = self.accept_session(self.request("POST", "/api/session/setup", ADMIN,
+                                                  headers={"User-Agent": "Mozilla/5.0 irrelevant browser data"}))
+        other = self.accept_session(self.request("POST", "/api/session/login", ADMIN, headers={
+            "X-Huineng-App": "android/0.12.0", "User-Agent": "Huineng-Android"}))
+        old = self.log_in(ADMIN["username"], ADMIN["password"])
+        status, result, _ = self.signed(admin, "GET", path)
+        self.assertEqual(status, 200)
+        self.assertEqual(set(result), {"sessions", "serverTime"})
+        self.assertEqual(len(result["sessions"]), 3)
+        active, *rest = result["sessions"]
+        self.assertEqual((active["current"], active["client"], active["version"]), (True, "web", None))
+        for row in result["sessions"]:
+            self.assertEqual(set(row), {"id", "client", "version", "createdAt", "lastSeenAt", "expiresAt", "current"})
+            self.assertRegex(row["id"], r"^[0-9a-f]{32}$")
+            self.assertLessEqual(row["createdAt"], row["lastSeenAt"])
+            self.assertLessEqual(row["lastSeenAt"], result["serverTime"])
+            self.assertLess(result["serverTime"], row["expiresAt"])
+        self.assertFalse(any(row["current"] for row in rest))
+        self.assertNotIn("irrelevant", json.dumps(result))
+        mobile = next(row for row in rest if row["client"] == "android")
+        self.assertEqual(mobile["version"], "0.12.0")
+        self.assertEqual(mobile["id"], self.signed(other, "GET", path)[1]["sessions"][0]["id"])
+        self.assertEqual(self.request("POST", path, {"others": True}, cookie=admin[0])[0], 403)
+        for method in ("GET", "POST"):
+            self.assertEqual(self.signed(admin, method, path, headers={"Origin": "https://example.com"})[0], 403)
+            self.assertEqual(self.signed(admin, method, path + "?id=invalid", {})[0], 400)
+        for body in ({"id": active["id"]}, {"id": "invalid"}, {"id": None}, {"others": False},
+                     {"others": 1}, {"id": mobile["id"], "others": True}, {}):
+            self.assertEqual(self.signed(admin, "POST", path, body)[0], 400)
+        user = self.create_account(admin)
+        initial = self.log_in(user["username"], INITIAL_PASSWORD)
+        self.assertEqual(self.signed(initial, "GET", path)[0], 403)
+        member = self.change_password(initial)
+        self.assertEqual(len(self.signed(member, "GET", path)[1]["sessions"]), 1)
+        self.assertEqual(self.signed(member, "POST", path, {"id": mobile["id"]})[0], 404)
+        self.assertEqual(self.signed(other, "GET", "/api/telemetry")[0], 200)
+        result = self.signed(admin, "POST", path, {"id": mobile["id"]})[1]
+        self.assertEqual((result["revoked"], len(result["sessions"])), (1, 2))
+        self.assertEqual(self.signed(other, "GET", "/api/telemetry")[0], 401)
+        self.assertEqual(self.signed(other, "POST", path, {"others": True})[0], 401)
+        self.assertEqual(self.signed(admin, "POST", path, {"id": mobile["id"]})[0], 404)
+        result = self.signed(admin, "POST", path, {"others": True})[1]
+        self.assertEqual((result["revoked"], len(result["sessions"])), (1, 1))
+        self.assertEqual(result["sessions"][0]["id"], active["id"])
+        self.assertEqual(self.signed(admin, "POST", path, {"others": True})[1]["revoked"], 0)
+        self.assertEqual(self.signed(old, "GET", path)[0], 401)
+        self.assertEqual(self.signed(member, "GET", path)[0], 200)
+        with closing(sqlite3.connect(self.database)) as db:
+            events = db.execute("SELECT action,detail FROM customer_audit_event WHERE action LIKE 'session.%' ORDER BY id").fetchall()
+        self.assertEqual([row[0] for row in events], ["session.revoke", "session.revoke-others"])
+        self.assertNotIn(mobile["id"], str(events))
+
+    def test_session_devices_legacy_migration_and_activity(self):
+        admin = self.setup_admin()
+        self.stop_server()
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("ALTER TABLE customer_session RENAME TO previous_session")
+            db.execute("""CREATE TABLE customer_session(token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL,
+                                                         csrf_token TEXT NOT NULL, expires INTEGER NOT NULL)""")
+            db.execute("INSERT INTO customer_session SELECT token_hash,account_id,csrf_token,expires FROM previous_session")
+            db.execute("DROP TABLE previous_session")
+        self.start_server()
+        def current():
+            return self.signed(admin, "GET", "/api/session/devices")[1]["sessions"][0]
+        record = current()
+        self.assertIsNone(record["createdAt"])
+        self.assertEqual(record["client"], "unknown")
+        moment = record["lastSeenAt"] // 1000
+        with patch("customer_accounts.time", return_value=moment+59):
+            self.assertEqual(current(), record)
+        with patch("customer_accounts.time", return_value=moment+61):
+            self.assertEqual(current(), dict(record, lastSeenAt=(moment+61)*1000))
+        with patch("customer_accounts.time", return_value=record["expiresAt"] // 1000):
+            self.assertEqual(self.signed(admin, "GET", "/api/session/devices")[0], 401)
+
+    def test_session_devices_revoked_during_long_poll(self):
+        admin = self.setup_admin()
+        phone = self.log_in(ADMIN["username"], ADMIN["password"])
+        from time import monotonic, sleep
+
+        poll = "/api/field-events?cursor="
+        cursor = self.signed(phone, "GET", poll)[1]["cursor"]
+        changes = self.server.field_changes
+        with ThreadPoolExecutor(1) as pool:
+            reply = pool.submit(self.signed, phone, "GET", poll + cursor)
+            deadline = monotonic() + 3
+            while monotonic() < deadline:
+                with changes.lock:
+                    if admin[2]["id"] in changes.listeners:
+                        break
+                sleep(.01)
+            else:
+                self.fail("No active subscription")
+            changes.wake_account("different")
+            self.assertFalse(reply.done())
+            self.assertEqual(self.signed(admin, "POST", "/api/session/devices", {"others": True})[1]["revoked"], 1)
+            self.assertEqual(reply.result(timeout=2)[0], 401)
+            self.assertFalse(changes.listeners)
+
     def test_mobile_access_admin_qr_revision_scope_and_observation(self):
         path = "/api/mobile-access"
         native = {"X-Huineng-App":"android/0.11.2"}
@@ -628,6 +730,8 @@ class CustomerAccountTests(unittest.TestCase):
             self.assertEqual(self.request("GET", "/api/telemetry")[0], 200)
             self.assertEqual(self.request("POST", "/api/session/setup", ADMIN)[0], 403)
             self.assertEqual(self.request("POST", "/api/scenario", {"scenario": "offline"})[0], 403)
+            self.assertEqual(self.request("GET", "/api/session/devices")[0], 403)
+            self.assertEqual(self.request("POST", "/api/session/devices", {"others": True})[0], 403)
 
     def test_loopback_enrollment_demo_boundary_and_admin_protection(self):
         self.assertEqual(self.request("GET", "/api/session")[1],

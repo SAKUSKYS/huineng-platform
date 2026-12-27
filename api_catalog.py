@@ -35,7 +35,7 @@ NAMES = {
     "inspections/execute": "登记巡检结果", "inspection-records": "巡检记录", "assets": "资产档案",
     "asset-site-positions": "站点位置", "spare-parts": "备品备件", "spare-movements": "备件出入库",
     "map-config": "地图访问配置", "site-weather": "站点天气", "site-solar": "太阳辐射预报",
-    "session": "当前会话", "session/setup": "认领管理员", "session/login": "账号登录",
+    "session/devices": "登录设备", "session": "当前会话", "session/setup": "认领管理员", "session/login": "账号登录",
     "session/exchange": "单点登录交换", "session/logout": "退出登录", "session/password": "修改密码",
     "accounts": "客户账号", "accounts/reset-password": "重置密码", "permission-groups": "权限组",
     "organization": "组织架构", "departments": "部门", "positions": "岗位", "audit": "审计日志",
@@ -176,6 +176,10 @@ def describe(path, method, points, provider=False):
         item["note"] = "站端告警的 stationRule 保留触发版本、回差、读数与结束依据。closedManually 为真表示人工结束。"
     if key == "alarms" and action:
         item["note"] = "events[].end 为结束时刻。closedManually 为真时按人工结束统计，排除在自然恢复时长之外。"
+    if key == "session/devices" and not provider:
+        item.update(access="本站个人账号", note=(
+            "查询本人有效登录。sessions 包括登录类型、App 版本、登录和最近访问时间、到期时间及当前标记。"
+            if method == "GET" else "按会话 id 退出一次登录，或提交 others 为 true 退出其余登录。保留当前会话。"))
     if key == "mobile-access" and not provider:
         if action:
             item.update(note="查询站点码与现场功能。仅管理员和本机运维可查看本次服务启动后的安卓访问记录。")

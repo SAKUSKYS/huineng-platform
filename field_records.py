@@ -166,6 +166,7 @@ class Changes:
         self.lock = Lock()
         self.store = store
         self.read_at = 0
+        self.listeners = {}
         with store.write() as db:
             initialize(db)
             db.execute("CREATE TABLE IF NOT EXISTS ops_change (topic TEXT PRIMARY KEY, revision INTEGER NOT NULL)")
@@ -175,15 +176,26 @@ class Changes:
                     db.execute(f"""CREATE TRIGGER IF NOT EXISTS ops_{topic}_{action} AFTER {action} ON {table}
                         BEGIN UPDATE ops_change SET revision=revision+1 WHERE topic='{topic}'; END""")
 
-    def wait(self, topics, cursor, seconds=20):
-        from time import monotonic, sleep
+    def wake_account(self, account_id):
+        # Release long polls for this account only. The handler rechecks the session on return.
+        with self.lock:
+            for event in self.listeners.get(account_id, ()):
+                event.set()
+
+    def wait(self, topics, cursor, seconds=20, *, account_id=None):
+        from threading import Event
+        from time import monotonic
         if not re.fullmatch(r"(?:[a-f0-9]{32})?", cursor):
             raise OperationsError(400, "事件游标无效。")
         if not topics:
             raise OperationsError(403, "没有可用的提醒通道。")
         if not self.slots.acquire(blocking=False):
             raise OperationsError(429, "订阅已满，请稍后再试。")
+        wake = Event()
         try:
+            if account_id:
+                with self.lock:
+                    self.listeners.setdefault(account_id, set()).add(wake)
             until = monotonic() + seconds
             while True:
                 # Share one small revision query between concurrent subscribers.
@@ -196,6 +208,12 @@ class Changes:
                 current = sha256(value.encode()).hexdigest()[:32]
                 if cursor != current or monotonic() >= until:
                     return {"cursor": current}
-                sleep(.5)
+                if wake.wait(.5):
+                    return {"cursor": current}
         finally:
+            if account_id:
+                with self.lock:
+                    self.listeners[account_id].discard(wake)
+                    if not self.listeners[account_id]:
+                        del self.listeners[account_id]
             self.slots.release()

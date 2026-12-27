@@ -233,6 +233,15 @@ class CustomerAccounts:
                     expires INTEGER NOT NULL
                 )
             """)
+            # Existing logins remain valid. Their original Android version and login time are unknown.
+            columns = {row[1] for row in db.execute("PRAGMA table_info(customer_session)")}
+            for name, definition in (("session_id", "TEXT"), ("client", "TEXT NOT NULL DEFAULT 'unknown'"),
+                                     ("app_version", "TEXT"), ("created_at", "INTEGER"), ("last_seen", "INTEGER")):
+                if name not in columns:
+                    db.execute(f"ALTER TABLE customer_session ADD COLUMN {name} {definition}")
+            for (key,) in db.execute("SELECT token_hash FROM customer_session WHERE session_id IS NULL").fetchall():
+                db.execute("UPDATE customer_session SET session_id=? WHERE token_hash=?", (uuid4().hex, key))
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS customer_session_id ON customer_session(session_id)")
             db.execute("CREATE INDEX IF NOT EXISTS customer_session_account ON customer_session(account_id)")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS customer_auth_attempt (
@@ -288,25 +297,78 @@ class CustomerAccounts:
             return None
         with closing(sqlite3.connect(self.documents.path, timeout=5)) as db:
             db.row_factory = sqlite3.Row
+            digest, now = session_digest(token), int(time())
             row = db.execute("""
-                SELECT account.*, groups.permissions AS group_permissions, session.csrf_token
+                SELECT account.*, groups.permissions AS group_permissions, session.csrf_token, session.last_seen
                   FROM customer_session session
                   JOIN customer_account account ON account.id = session.account_id
                   JOIN customer_permission_group groups ON groups.id = account.group_id
                  WHERE session.token_hash = ? AND account.enabled = 1 AND session.expires > ?
-            """, (session_digest(token), int(time()))).fetchone()
+            """, (digest, now)).fetchone()
+            # Polling a dashboard should not generate a write on every request or extend the session.
+            if row and (row["last_seen"] is None or row["last_seen"] <= now - 60):
+                with db:
+                    db.execute("""UPDATE customer_session SET last_seen=? WHERE token_hash=?
+                                  AND (last_seen IS NULL OR last_seen <= ?)""", (now, digest, now - 60))
             return (public_account(row), row["csrf_token"]) if row else None
 
     @staticmethod
-    def make_session(db, account):
+    def make_session(db, account, client):
         session_token = token_urlsafe(32)
         csrf_token = token_urlsafe(32)
         now = int(time())
         db.execute("DELETE FROM customer_session WHERE expires <= ?", (now,))
         db.execute("""
-            INSERT INTO customer_session(token_hash, account_id, csrf_token, expires) VALUES (?, ?, ?, ?)
-        """, (session_digest(session_token), account["id"], csrf_token, now + SESSION_SECONDS))
+            INSERT INTO customer_session(token_hash, account_id, csrf_token, expires, session_id, client,
+                                         app_version, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (session_digest(session_token), account["id"], csrf_token, now + SESSION_SECONDS,
+              uuid4().hex, *client, now, now))
         return session_token, public_account(account), csrf_token
+
+    def devices(self, token, actor, change=None):
+        """List local sessions or revoke only other logins of this account."""
+        if change is not None and not (
+                (set(change) == {"others"} and change["others"] is True)
+                or (set(change) == {"id"} and isinstance(change["id"], str)
+                    and re.fullmatch(r"[a-f0-9]{32}", change["id"]))):
+            raise AccountError("请选择需要退出的登录。")
+        digest = session_digest(token)
+        who = actor["id"]
+        # Serialize authorization, deletion, and the audit entry with password changes.
+        with (self.documents.write() if change is not None
+              else closing(sqlite3.connect(self.documents.path, timeout=5))) as db:
+            db.row_factory = sqlite3.Row
+            now = int(time())
+            rows = db.execute("""
+                SELECT session_id, client, app_version, created_at, last_seen, expires, token_hash = ? AS current
+                  FROM customer_session WHERE account_id = ? AND expires > ?
+                 ORDER BY current DESC, last_seen DESC, created_at DESC, session_id
+            """, (digest, who, now)).fetchall()
+            if not rows or not rows[0]["current"]:
+                raise AccountError("登录已失效，请重新登录。", 401)
+            result = {"serverTime": now * 1000}
+            if change is not None:
+                target = change.get("id")
+                if target == rows[0]["session_id"]:
+                    raise AccountError("请通过退出登录结束当前会话。")
+                removed = db.execute("""
+                    DELETE FROM customer_session WHERE account_id = ? AND token_hash <> ? AND expires > ?
+                       AND (? IS NULL OR session_id = ?)
+                """, (who, digest, now, target, target)).rowcount
+                if target and not removed:
+                    raise AccountError("该登录已失效，请刷新。", 404)
+                if removed:
+                    self.audit(db, "operation", "session.revoke" if target else "session.revoke-others", actor,
+                               detail=f"已退出其他登录 {removed} 个")
+                rows = [r for r in rows if r["current"] or (target and r["session_id"] != target)]
+                result["revoked"] = removed
+            result["sessions"] = [
+                dict(id=r["session_id"], client=r["client"], version=r["app_version"],
+                     createdAt=r["created_at"] * 1000 if r["created_at"] else None,
+                     lastSeenAt=r["last_seen"] * 1000 if r["last_seen"] else None,
+                     expiresAt=r["expires"] * 1000, current=bool(r["current"])) for r in rows
+            ]
+            return result
 
     def password_hash(self, password, salt):
         if not self.hash_capacity.acquire(blocking=False):
@@ -321,7 +383,7 @@ class CustomerAccounts:
         salt = token_bytes(16)
         return salt, self.password_hash(password, salt)
 
-    def setup(self, body):
+    def setup(self, body, *, client=("unknown", None)):
         login = username(body.get("username"))
         name = label(body.get("name"), "姓名")
         if self.has_administrator():
@@ -337,7 +399,7 @@ class CustomerAccounts:
             """, (identifier, login, name, salt, hashed))
             account = self.query_account(db, "account.id = ?", identifier)
             self.audit(db, "operation", "account.setup", account, target_id=identifier, target_label=login)
-            return self.make_session(db, account)
+            return self.make_session(db, account, client)
 
     def throttle(self, identity, network, purpose):
         now = int(time())
@@ -356,7 +418,7 @@ class CustomerAccounts:
                 ON CONFLICT(key) DO UPDATE SET window = excluded.window, attempts = excluded.attempts
             """, counters)
 
-    def login(self, body, network, previous_token):
+    def login(self, body, network, previous_token, *, client=("unknown", None)):
         login = body.get("username")
         password = body.get("password")
         login_valid = isinstance(login, str) and bool(USER_PATTERN.fullmatch(login))
@@ -379,7 +441,7 @@ class CustomerAccounts:
                 if previous_token and COOKIE_PATTERN.fullmatch(previous_token):
                     db.execute("DELETE FROM customer_session WHERE token_hash = ?", (session_digest(previous_token),))
                 self.audit(db, "login", "login", current)
-                return self.make_session(db, current)
+                return self.make_session(db, current, client)
         except AccountError as error:
             if error.status == 401:
                 with self.documents.write() as db:
@@ -392,7 +454,7 @@ class CustomerAccounts:
             if removed.rowcount:
                 self.audit(db, "login", "logout", actor)
 
-    def change_password(self, account_id_value, token, body, network):
+    def change_password(self, account_id_value, token, body, network, *, client=("unknown", None)):
         old = body.get("currentPassword")
         new = body.get("newPassword")
         validate_password(new)
@@ -420,7 +482,7 @@ class CustomerAccounts:
             db.execute("DELETE FROM customer_auth_attempt WHERE key = ?", (f"password:user:{account_id_value}",))
             self.audit(db, "operation", "account.change-password", current, target_id=account_id_value,
                        target_label=current["username"])
-            return self.make_session(db, self.query_account(db, "account.id = ?", account_id_value))
+            return self.make_session(db, self.query_account(db, "account.id = ?", account_id_value), client)
 
     def accounts(self):
         with closing(sqlite3.connect(self.documents.path, timeout=5)) as db:

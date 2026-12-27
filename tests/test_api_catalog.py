@@ -49,6 +49,14 @@ class ApiCatalogTests(unittest.TestCase):
                 self.assertTrue(row["path"].startswith("/api/"))
                 self.assertFalse(row["path"].startswith(("/api/session", "/api/map-config", "/api/accounts")))
 
+    def test_login_devices_are_not_callable_from_catalog(self):
+        data = catalog("project", "site", "1", {"/api/session/devices": ("GET", "POST")})
+        self.assertEqual(len(data["items"]), 2)
+        for row in data["items"]:
+            self.assertFalse(row["callable"])
+            self.assertEqual(row["name"], "登录设备")
+            self.assertEqual(row["access"], "本站个人账号")
+
     def test_future_endpoints_are_documented_but_not_runnable(self):
         future = catalog("project", "site", "1", {"/api/example-new": ("GET", "POST")})
         self.assertEqual(2, len(future["items"]))

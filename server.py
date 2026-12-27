@@ -137,6 +137,7 @@ API_METHODS = {
     "/api/scenario": ("POST",),
     "/api/notifications/preferences": ("GET", "PUT"),
     "/api/session": ("GET",),
+    "/api/session/devices": ("GET", "POST"),
     "/api/session/setup": ("POST",),
     "/api/session/login": ("POST",),
     "/api/session/exchange": ("POST",),
@@ -877,7 +878,11 @@ class Handler(health.LocalHandler):
             topics = [key for key, module in (("alarms", "alarms"), ("orders", "workorders"), ("plans", "inspections"))
                       if (not account or module + ".view" in account["permissions"])
                       and (not self.server.project_release or module in self.server.project_release["modules"])]
-            result = self.server.field_changes.wait(topics, values["cursor"][0])
+            result = self.server.field_changes.wait(topics, values["cursor"][0],
+                                                    account_id=account["id"] if account else None)
+            # A different client may have revoked this login during the long poll.
+            if account:
+                self.authorize_business(path)
         elif path in field_records.ROUTES:
             self.serve_field(path, query, account)
             return
@@ -1041,13 +1046,14 @@ class Handler(health.LocalHandler):
             if not self.direct_loopback():
                 raise RequestError(403, "只能在服务所在电脑打开本地地址认领管理员。")
             self.require_same_origin(mandatory=True)
-            self.send_authenticated(accounts.setup(self.read_json()))
+            self.send_authenticated(accounts.setup(self.read_json(), client=mobile_access.session_client(self.headers)))
             return
         if path == "/api/session/login":
             self.require_same_origin(mandatory=True)
             if not configured:
                 raise RequestError(409, "请先在本机认领客户管理员。")
-            result = accounts.login(self.read_json(), self.client_address[0], token)
+            result = accounts.login(self.read_json(), self.client_address[0], token,
+                                    client=mobile_access.session_client(self.headers))
             identity.logout(token)
             self.send_authenticated(result)
             return
@@ -1069,10 +1075,32 @@ class Handler(health.LocalHandler):
         if not session:
             raise RequestError(401, "请先登录。")
         account, csrf = session
+        if path == "/api/session/devices":
+            if unified:
+                raise RequestError(403, "统一账号请在控制中心管理。")
+            if account["mustChangePassword"]:
+                raise RequestError(403, "请先修改初始密码。")
+            modifying = self.command == "POST"
+            self.require_same_origin(mandatory=modifying)
+            lengths = self.headers.get_all("Content-Length", [])
+            if (self.path != path or "Transfer-Encoding" in self.headers
+                    or len(self.headers.get_all("Origin", [])) > 1
+                    or (not modifying and lengths not in ([], ["0"]))
+                    or (modifying and (len(lengths) != 1 or not re.fullmatch(r"[1-9][0-9]{0,2}", lengths[0])
+                                       or self.headers.get_content_type() != "application/json"))):
+                raise RequestError(400, "请使用本站的登录管理页面。")
+            if modifying:
+                self.require_csrf(csrf)
+            devices = accounts.devices(token, account, self.read_json() if modifying else None)
+            if devices.get("revoked"):
+                self.server.field_changes.wake_account(account["id"])
+            self.send_json(devices)
+            return
         self.require_csrf(csrf)
         if unified:
             raise RequestError(403, "统一账号请在控制中心管理。")
-        self.send_authenticated(accounts.change_password(account["id"], token, self.read_json(), self.client_address[0]))
+        self.send_authenticated(accounts.change_password(
+            account["id"], token, self.read_json(), self.client_address[0], client=mobile_access.session_client(self.headers)))
 
     def authorize_business(self, path):
         accounts = self.server.accounts
@@ -1958,7 +1986,7 @@ class HuinengServer(health.LocalServer):
             return STATION_MODULES.get(path) in modules
         # Older inventory projects expose only the account service and read-only monitoring.
         if path in ("/api/session", "/api/session/setup", "/api/session/login", "/api/session/logout",
-                    "/api/session/password", "/api/accounts", "/api/accounts/reset-password"):
+                    "/api/session/password", "/api/session/devices", "/api/accounts", "/api/accounts/reset-password"):
             return True
         if path == "/api/permission-groups" and method == "GET":
             return True

@@ -22,6 +22,24 @@ class MobileError(Exception):
         super().__init__(message)
 
 
+def android_version(headers):
+    values = headers.get_all(APP_HEADER, [])
+    if len(values) == 1 and (match := _ANDROID.fullmatch(values[0])):
+        return match[1]
+    return None
+
+
+def session_client(headers):
+    # An untrusted display label only. Never retain the raw UA or device identifiers.
+    version = android_version(headers)
+    agent = headers.get("User-Agent", "")
+    if version or agent == "Huineng-Android":
+        return "android", version
+    if agent.startswith("Mozilla/"):
+        return "web", None
+    return "unknown", None
+
+
 def site_name(value):
     if isinstance(value, str) and value and len(value.encode('utf-16-le')) <= 160:
         if (category(value[0])[0] in "LN" and value == value.strip() and
@@ -81,10 +99,9 @@ class MobileAccess:
     def observe(self, headers):
         # Only after a successful monitoring response. Never grant access on
         # this header, identify an individual, or write on every mobile poll.
-        values = headers.get_all(APP_HEADER, [])
-        if len(values) == 1 and (match := _ANDROID.fullmatch(values[0])):
+        if version := android_version(headers):
             with self.lock:
-                self.observation = (time_ns() // 1_000_000, match[1])
+                self.observation = (time_ns() // 1_000_000, version)
 
     def status(self, configured, visible=True):
         with self.lock:
