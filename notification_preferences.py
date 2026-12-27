@@ -118,6 +118,7 @@ def merge_preferences(current, changes):
 class NotificationPreferences:
     def __init__(self, documents):
         self.documents = documents
+        self.allow_enterprise = None
         with documents.write() as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS notification_preferences (
@@ -157,6 +158,10 @@ class NotificationPreferences:
             # An enrollment concurrent with a batch must take effect before
             # any anonymous write. BEGIN IMMEDIATE serializes both operations.
             if not account and CustomerAccounts.configured(db):
+                return unavailable("protected")
+            # The caller may have lost its delegation while waiting for the
+            # writer. Only the local deployment configuration is consulted.
+            if remote and self.allow_enterprise is not None and not self.allow_enterprise():
                 return unavailable("protected")
             current = self.policy(db)
             if change is None:

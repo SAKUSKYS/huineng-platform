@@ -205,8 +205,10 @@ DEMO_STATIONS = {"power-room": ("room", "HN-ROOM", "distribution"),
 def _local_demo_station(deployment, site, manifest):
     """A cloned project or an independent install must not inherit the local demo channels."""
     project = manifest.get("projectId")
+    access = getattr(deployment, "_enterprise_access", None)
     return (deployment.mode == "local" and manifest.get("mode", "demo") == "demo"
             and site.id not in deployment.grants and deployment.projects.get(site.id) == project
+            and (access is None or site.id not in access.bindings)
             and DEMO_STATIONS.get(project) == (site.id, site.tenant_id, manifest.get("profile"))
             and deployment.projects.get("customer") == "enterprise-demo"
             and any(p.id == "customer" and p.tenant_id == "LOCAL-PARK" for p in deployment.customers))
@@ -268,6 +270,99 @@ def project_directory(deployment, parent, release):
     return directory
 
 
+class _EnterpriseAccess:
+    """One running deployment may lose scopes, never acquire or renew them."""
+
+    def __init__(self, path, spec, grants):
+        self.path = path
+        self.grants = grants
+        self.lock = threading.Lock()
+        self.scopes = {site: set(grant["scopes"]) if grant.get("enabled", True) else set()
+                       for site, grant in grants.items()}
+        self.expiry = {site: grant.get("expiresAt") for site, grant in grants.items()}
+        self.bindings = {site: self._binding(spec, site, grant) for site, grant in grants.items()}
+
+    @staticmethod
+    def _binding(spec, site, grant):
+        # A running process must not reuse keys or a cached result when either
+        # endpoint has been repointed at a different tenant, DB or gateway.
+        fields = ("role", "port", "tenantId", "projectId", "db", "mode", "customerId")
+        peers = {item["id"]: tuple(item.get(k) for k in fields)
+                 for item in spec["services"]
+                 if item["id"] in (site, grant["instance"]) or item.get("customerId") == site}
+        return spec.get("deploymentMode", "local"), grant["instance"], grant["project"], peers
+
+    def allows(self, site, scope):
+        with self.lock:
+            if scope not in self.scopes.get(site, ()):
+                return False
+            try:
+                spec = json.loads(self.path.read_text(encoding="utf-8-sig"))
+                configuration(config=spec)
+                live = {item["id"]: item["enterpriseAccess"] for item in spec["services"]
+                        if "enterpriseAccess" in item}
+                # Observe all reductions together, including scopes other than
+                # the one being queried. A later file restore cannot undo them.
+                for code, remaining in self.scopes.items():
+                    grant = live.get(code)
+                    local = self.grants.get(code)
+                    if (not grant or not local or not grant.get("enabled", True) or not local.get("enabled", True)
+                            or (local["instance"], local["project"]) != (grant["instance"], grant["project"])
+                            or self._binding(spec, code, grant) != self.bindings[code]):
+                        remaining.clear()
+                        continue
+                    remaining.intersection_update(grant["scopes"], local["scopes"])
+                    for deadline in (grant.get("expiresAt"), local.get("expiresAt")):
+                        if deadline is not None:
+                            self.expiry[code] = min(self.expiry[code] or deadline, deadline)
+                    if self.expiry[code] is not None and time.time_ns() >= self.expiry[code] * 1_000_000_000:
+                        remaining.clear()
+            except (OSError, ValueError, TypeError, KeyError, RecursionError):
+                # An unavailable or malformed deployment must never authorize
+                # stale data. Require a validated restart to restore access.
+                for remaining in self.scopes.values():
+                    remaining.clear()
+            return scope in self.scopes[site]
+
+
+def _station_allowed(deployment, site, channel):
+    access = getattr(deployment, "_enterprise_access", None)
+    if access is not None and site.id in access.bindings:
+        return access.allows(site.id, channel)
+    grant = deployment.grants.get(site.id)
+    if grant is None:
+        # The launcher's preset pairing is the only implicit channel.
+        preset = DEMO_STATIONS.get(deployment.projects.get(site.id))
+        return bool(preset and deployment.mode == "local" and preset[:2] == (site.id, site.tenant_id))
+    if access is not None:
+        return False  # A new binding requires a validated restart.
+    until = grant.get("expiresAt")
+    return (grant.get("enabled", True) and channel in grant["scopes"]
+            and (until is None or time.time_ns() < until * 1_000_000_000))
+
+
+def _guard_station(service, deployment, site):
+    """Recheck signed requests in the child, including immutable older releases."""
+    original = getattr(service, "station_request", None)
+    if not callable(original):
+        return False
+
+    def guarded(path, request):
+        channel = {"/internal/station-summary": "summary",
+                   "/internal/station-notifications": "notifications"}.get(path)
+        if not channel or not _station_allowed(deployment, site, channel):
+            return {"status": "protected"}
+        result = original(path, request)
+        # A history scan may have waited behind a cache fill or a DB lock.
+        return result if _station_allowed(deployment, site, channel) else {"status": "protected"}
+
+    service.station_request = guarded
+    preferences = getattr(service, "notification_preferences", None)
+    if hasattr(preferences, "allow_enterprise"):
+        preferences.allow_enterprise = lambda: _station_allowed(deployment, site, "notifications")
+    return True
+
+
 def station_channels(deployment, parent, release, channel):
     """Intersect the enterprise directory with the station's explicit delegation."""
     stations = []
@@ -277,7 +372,8 @@ def station_channels(deployment, parent, release, channel):
         grant = deployment.grants.get(site.id)
         if grant:
             if (parent.id != grant["instance"] or parent.tenant_id != site.tenant_id
-                    or release.manifest["projectId"] != grant["project"] or channel not in grant["scopes"]):
+                    or release.manifest["projectId"] != grant["project"] or channel not in grant["scopes"]
+                    or not _station_allowed(deployment, site, channel)):
                 continue
         elif parent.tenant_id == site.tenant_id:
             # Only linked_projects' verified local demo exception grants implicit access.
@@ -296,11 +392,14 @@ def enterprise_notifications(deployment, parent, release):
     from notification_preferences import PreferenceError, expected_revision, station_settings, unavailable
 
     stations = station_channels(deployment, parent, release, "notifications")
-    identifiers = {site.id for site, *_ in stations}
+    def allowed(site):
+        return _station_allowed(deployment, site, "notifications")
 
     def exchange(station, targets, settings):
         site, entry, gateway, key = station
         row = dict(id=site.id, name=site.name, profile=entry["profile"])
+        if not allowed(site):
+            return dict(row, **unavailable("protected"))
         if not key:
             return dict(row, **unavailable("protected" if gateway else "unknown"))
         request = dict(entry, timestamp=time.time_ns() // 1_000_000, nonce=uuid4().hex,
@@ -328,11 +427,19 @@ def enterprise_notifications(deployment, parent, release):
             return dict(row, **unavailable("unknown"))
 
     def dispatch(targets, settings):
-        if targets is not None and not identifiers.issuperset(targets):
+        selected = [station for station in stations if (targets is None or station[0].id in targets)
+                    and allowed(station[0])]
+        if targets is not None and len(selected) != len(targets):
             raise PreferenceError("所选站点未绑定到当前综合站。")
-        selected = [station for station in stations if targets is None or station[0].id in targets]
         with ThreadPoolExecutor(max_workers=3) as pool:
-            return list(pool.map(lambda station: exchange(station, targets, settings), selected))
+            rows = list(pool.map(lambda station: exchange(station, targets, settings), selected))
+        visible = []
+        for (site, entry, *_), row in zip(selected, rows):
+            if allowed(site):
+                visible.append(row)
+            elif targets is not None:
+                visible.append(dict(id=site.id, name=site.name, profile=entry["profile"], **unavailable("protected")))
+        return visible
 
     return dispatch
 
@@ -345,6 +452,8 @@ def enterprise_operations(deployment, parent, release):
 
     def snapshot(station, at):
         site, entry, gateway, key = station
+        if not _station_allowed(deployment, site, "summary"):
+            return None
         empty = dict(energyKwh=None, chargeKwh=None, dischargeKwh=None, coverage=None)
         row = dict(id=site.id, name=site.name, port=site.port, profile=entry["profile"], status="unknown",
                    source=None, updatedAt=None, powerKw=None, soc=None, totalDevices=None, onlineDevices=None,
@@ -373,7 +482,9 @@ def enterprise_operations(deployment, parent, release):
     def read():
         at = time.time_ns() // 1_000_000
         with ThreadPoolExecutor(max_workers=3) as pool:
-            return dict(timestamp=at, sites=list(pool.map(lambda station: snapshot(station, at), stations)))
+            rows = list(pool.map(lambda station: snapshot(station, at), stations))
+        return dict(timestamp=at, sites=[row for (site, *_), row in zip(stations, rows)
+                                        if row and _station_allowed(deployment, site, "summary")])
 
     return read
 
@@ -405,6 +516,7 @@ class Deployment:
         # Legacy routes and station summaries identify the group by its first channel.
         self.gateways = {owner: group[0] for owner, group in self.gateway_groups.items()}
         self.grants = {s["id"]: s["enterpriseAccess"] for s in spec["services"] if "enterpriseAccess" in s}
+        self._enterprise_access = _EnterpriseAccess(self.config, spec, self.grants)
         # Bring up receivers before their publishers, then start the independent probes.
         priority = {"control": 0, "provider": 1, "customer": 2, "gateway": 3, "website": 4, "monitor": 5}
         self.targets.sort(key=lambda item: priority[item.role])
@@ -836,6 +948,10 @@ class Deployment:
             scopes = self.grants.get(target.id, {}).get("scopes", ())
             if _local_demo_station(self, target, release.manifest):
                 scopes = ("summary", "notifications")
+            elif scopes:
+                scopes = [scope for scope in scopes if _station_allowed(self, target, scope)]
+                if scopes and not _guard_station(service, self, target):
+                    scopes = ()
             if release.manifest.get("mode", "demo") == "demo" and gateway and gateway.mode == "simulation":
                 if "summary" in scopes and hasattr(service, "summary_key"):
                     service.summary_key = channel_key(self.station_key_path("summary", target)).encode()
