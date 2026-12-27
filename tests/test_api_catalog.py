@@ -11,7 +11,7 @@ from unittest.mock import patch
 from api_catalog import CATALOG, NAMES, catalog
 from provider.server import ProviderServer, ROUTES
 from operation_security import SECURITY
-from server import API_METHODS, HOST, Handler, HuinengServer, STATION_NOTIFICATIONS, ENTERPRISE_NOTIFICATIONS, REPORT_ARCHIVE, STATION_RULES, DEMO_TOOLS, HISTORY_STATISTICS
+from server import API_METHODS, HOST, Handler, HuinengServer, STATION_NOTIFICATIONS, ENTERPRISE_NOTIFICATIONS, REPORT_ARCHIVE, STATION_RULES, DEMO_TOOLS, HISTORY_STATISTICS, HISTORY_QUALITY
 
 
 class ApiCatalogTests(unittest.TestCase):
@@ -134,7 +134,7 @@ class ApiCatalogTests(unittest.TestCase):
         data = self.get(app, **role)
         self.verify(data, {path: methods for path, methods in API_METHODS.items()
                            if path not in (STATION_NOTIFICATIONS, ENTERPRISE_NOTIFICATIONS, STATION_RULES, SECURITY,
-                                           HISTORY_STATISTICS, *DEMO_TOOLS)})
+                                           HISTORY_STATISTICS, HISTORY_QUALITY, *DEMO_TOOLS)})
         self.assertNotIn(str(self.root), json.dumps(data))
         with patch.object(app.identity, "resolve", return_value=(None, (dict(
                 administrator=False, siteScope="all", mustChangePassword=False), "csrf"))):
@@ -158,6 +158,11 @@ class ApiCatalogTests(unittest.TestCase):
         self.assertEqual(param["default"], "pv1.p")
         self.assertTrue(all(point.startswith("pv1.") for point in param["options"]))
         self.assertEqual(set(param["options"]), server.store.point_ids)
+        quality = paths[HISTORY_QUALITY]
+        self.assertTrue(quality["callable"])
+        self.assertEqual(quality["group"], "采集数据")
+        self.assertEqual(quality["params"][0]["key"], "date")
+        self.assertIn("observedFrom", quality["note"])
         statistics = paths[HISTORY_STATISTICS]
         self.assertTrue(statistics["callable"])
         self.assertEqual(statistics["group"], "采集数据")
@@ -174,6 +179,7 @@ class ApiCatalogTests(unittest.TestCase):
             self.assertTrue(all(p["value"] is None and p["quality"] == "stale" for p in snapshot["points"]))
             self.get(app, "/api/history?point=in1.p", status=409)
             self.get(app, HISTORY_STATISTICS + "?point=in1.p", status=409)
+            self.get(app, HISTORY_QUALITY, status=409)
             self.get(app, "/api/alarms", status=409)
             site, = self.get(app, "/api/service-inventory")["sites"]
             self.assertTrue(site["devices"])

@@ -21,6 +21,7 @@ from service_health import LocalServer
 
 
 URL = "/api/history-statistics"
+QUALITY = "/api/history-quality"
 
 
 class HistoryStatisticsApiTests(unittest.TestCase):
@@ -83,6 +84,32 @@ class HistoryStatisticsApiTests(unittest.TestCase):
         self.assertEqual([(b["time"], b["avg"]) for b in result["buckets"] if b["count"]],
                          [(at - 60_000, 40), (self.clock - 60_000, 0)])
 
+    def test_quality_query_and_retry_from_signed_frames(self):
+        app = self.start()
+        empty = self.request(QUALITY)
+        item = next(row for row in app.api_catalog()["items"] if row["path"] == QUALITY)
+        self.assertEqual(set(item["fields"]), set(empty))
+        self.assertEqual(empty["end"], self.clock)
+        self.assertIsNone(empty["channels"][0]["observedFrom"])
+        base = dict(customerId="park", gatewayId="meter", mode="ingest", sentAt=self.clock)
+        self.request(PUSH_PATH, data=dict(base, scenario=None, samples={"in1.p": [self.clock-1, 0]}))
+        earlier = self.clock - 150000
+        replay = dict(base, frames=[dict(base, scenario=None, sentAt=earlier, samples={"in1.p": [earlier, 42]})])
+        for attempt in range(2):
+            self.request(BACKFILL_PATH, data=replay)
+        result = self.request(QUALITY + "?date=" + self.today.isoformat())
+        channel, = result["channels"]
+        self.assertEqual(channel["source"], "ingest")
+        self.assertEqual(channel["lastReceivedAt"], self.clock)
+        self.assertEqual(channel["observedFrom"], self.clock-180000)
+        point = next(p for p in channel["points"] if p["point"] == "in1.p")
+        self.assertEqual(point, dict(point="in1.p", minutes="201", count=2, backfillCount=1, stale=False))
+        for bad in ("point=in1.p", "date=", "date=a&date=b", "date=2026-02-29", "date=invalid",
+                    "date=" + (self.today-timedelta(days=31)).isoformat(),
+                    "date=" + (self.today+timedelta(days=1)).isoformat()):
+            self.request(QUALITY + "?" + bad, 400)
+        self.request(QUALITY, 405, data={"date": self.today.isoformat()})
+
     def test_invalid_or_ambiguous_request(self):
         self.start()
         for query in ("", "point=", "point=unknown", "point=in1.p&point=in1.p", "point=in1.p&days=",
@@ -101,19 +128,26 @@ class HistoryStatisticsApiTests(unittest.TestCase):
         app = self.start(release=spec)
         url = URL + "?point=in1.p"
         self.request(url, 401)
+        self.request(QUALITY, 401)
         account = dict(administrator=False, siteScope="all", mustChangePassword=False, permissions=["monitor.view"])
         with patch.object(app.identity, "resolve", return_value=(None, (account, "csrf"))) as resolve:
             self.request(url, 403)
+            self.request(QUALITY, 403)
             account.update(permissions=["analysis.view"], siteScope=[])
             self.request(url, 403)
+            self.request(QUALITY, 403)
             account["siteScope"] = "all"
             self.request(url)
+            points = self.request(QUALITY)["channels"][0]["points"]
+            self.assertEqual({p["point"] for p in points}, {p for p in app.point_ids if app.includes_point(p)})
             for point in ("in1.i", "out1.p"):
                 self.request(URL + "?point=" + point, 400)
             policy = Policy("park", "tenant", 1, True, True, None, ["monitor"])
             resolve.return_value = policy, (account, "csrf")
             self.assertEqual(self.request(url, 403)["code"], "module_denied")
+            self.assertEqual(self.request(QUALITY, 403)["code"], "module_denied")
             spec["modules"] = ["points"]
+            self.request(QUALITY, 404)
             self.request(url, 404)
             self.assertNotIn(URL, [row["path"] for row in app.api_catalog()["items"]])
 
@@ -141,3 +175,15 @@ class HistoryStatisticsApiTests(unittest.TestCase):
             self.assertEqual(result["gatewayId"], channel["id"])
             self.assertEqual(result["summary"]["avg"], 20 + i)
             self.assertEqual(result["stepMs"], 24 * HOUR)
+        for i, channel in enumerate(channels):
+            at = self.clock - 60000 * (i+1)
+            values = {p: [at, 0] for p in point_ids(channel["devices"])}
+            base = dict(customerId="park", gatewayId=channel["id"], mode="simulation")
+            batch = dict(base, sentAt=self.clock, frames=[dict(base, scenario="normal", sentAt=at, samples=values)])
+            self.request(BACKFILL_PATH, data=batch, channel=channel)
+        east, west = self.request(QUALITY)["channels"]
+        self.assertEqual((east["gatewayId"], west["gatewayId"]), ("east", "west"))
+        self.assertEqual({p["minutes"] for p in east["points"]}, {"2"})
+        self.assertEqual({p["minutes"] for p in west["points"]}, {"20"})
+        self.assertTrue(all(p["point"].startswith("pv1.") for p in east["points"]))
+        self.assertTrue(all(p["point"].startswith("pv2.") and p["point"] != "pv2.temp" for p in west["points"]))

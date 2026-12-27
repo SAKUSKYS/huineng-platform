@@ -49,6 +49,7 @@ from monitoring import DailyReports, DEMAND_HISTORY_STEP, HISTORY_STEPS, HOUR, S
 from multi_gateway import MultiGatewayReceiver
 from notification_preferences import NotificationPreferences, PreferenceError, expected_revision, station_settings
 import field_records
+import history_statistics
 import mobile_access
 from operations import OPERATOR, OperationsError, OperationsStore
 from qweather import SiteForecasts
@@ -82,7 +83,8 @@ STATION_RULES = "/api/station-rules"
 STATION_CONTROL = "/api/station-control"
 POINT_TABLE = "/api/point-table"
 HISTORY_STATISTICS = "/api/history-statistics"
-HISTORY_ROUTES = ("/api/history", "/api/point-window", "/api/energy-history", HISTORY_STATISTICS)
+HISTORY_QUALITY = "/api/history-quality"
+HISTORY_ROUTES = ("/api/history", "/api/point-window", "/api/energy-history", HISTORY_STATISTICS, HISTORY_QUALITY)
 DEMO_TOOLS = (STATION_CONTROL, POINT_TABLE)
 RELEASE_FIELDS = {
     "projectId": r"[a-z][a-z0-9-]{0,47}",
@@ -231,7 +233,7 @@ STATION_MODULES = {
     field_records.HANDOVERS: "workorders", field_records.VISIT_PHOTOS: "inspection-records",
     "/api/inspection-records": "inspection-records",
     "/api/live": "live", "/api/example": "example", "/api/history": "history", "/api/point-window": "history",
-    HISTORY_STATISTICS: "history",
+    HISTORY_STATISTICS: "history", HISTORY_QUALITY: "history",
 }
 RENEWABLE_DEVICES = {"solar": "pv1", "storage": "ess1"}
 ENERGY_POINTS = {"solarKw": "pv1.p", "batteryKw": "ess1.p", "soc": "ess1.soc"}
@@ -827,6 +829,8 @@ class Handler(health.LocalHandler):
                       else dict(start=end - 300_000, end=end, stepMs=10_000, points={}))
         elif path == HISTORY_STATISTICS:
             result = self.history_statistics(query)
+        elif path == HISTORY_QUALITY:
+            result = self.history_quality(query)
         elif path == "/api/history":
             params = parse_qs(query)
             point_values = params.get("point", [])
@@ -1254,6 +1258,25 @@ class Handler(health.LocalHandler):
         # Routing is asynchronous. A read must never drain the queue or hold a write lock.
         server.station_dispatch.attach(result["events"])
         self.send_json(dict(result, canManage=writable))
+
+    def history_quality(self, query):
+        if not self.server.receiver:
+            raise RequestError(409, "网关推送未启用，暂无采集质量记录。")
+        if "Transfer-Encoding" in self.headers or self.headers.get_all("Content-Length", []) not in ([], ["0"]):
+            raise RequestError(400, "采集质量查询不接受请求体。")
+        try:
+            params = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
+        except ValueError:
+            raise RequestError(400, "请提供一个有效的查询日期。") from None
+        if params.keys() - {"date"}:
+            raise RequestError(400, "仅支持日期参数。")
+        source = self.server.monitoring
+        stores = list(source.stores.values()) if self.server.multi_gateway else [source]
+        scope = frozenset(p for p in self.server.point_ids if self.server.includes_point(p))
+        try:
+            return history_statistics.quality(stores, scope, params.get("date", [None])[0], now_ms())
+        except ValueError as error:
+            raise RequestError(400, str(error)) from None
 
     def history_statistics(self, query):
         if not self.server.receiver:
@@ -1944,7 +1967,7 @@ class HuinengServer(health.LocalServer):
     def api_catalog(self):
         routes = {}
         for path, methods in API_METHODS.items():
-            if path in (SECURITY, HISTORY_STATISTICS) and not self.receiver:
+            if path in (SECURITY, HISTORY_STATISTICS, HISTORY_QUALITY) and not self.receiver:
                 continue
             if path in DEMO_TOOLS and not self.demo_tool_available(path):
                 continue
@@ -2016,7 +2039,7 @@ class HuinengServer(health.LocalServer):
             return True
         if path == "/api/alarms":
             return "alarms" in modules
-        return path in ("/api/history", HISTORY_STATISTICS) and "history" in modules
+        return path in ("/api/history", HISTORY_STATISTICS, HISTORY_QUALITY) and "history" in modules
 
     def management_manifest(self):
         # Only the running process knows which release was loaded. Never look up

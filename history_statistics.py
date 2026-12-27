@@ -173,3 +173,86 @@ def query(store, point, unit, days, until, now):
     return dict(point=point, unit=unit, source=store.mode, gatewayId=gateway, days=days, stepMs=step,
                 start=start, end=end, generatedAt=now, lastReceivedAt=received, stale=not fresh,
                 summary=_summary(rows), buckets=buckets)
+
+
+def _minute_counts(db, store, points, start, end):
+    """Read a bounded day. Each per-hour query sorts at most 60 rows per point."""
+    # Earliest evidence is limited to the allowed points. A gateway that has
+    # never sent an in-scope sample has no defensible observation window.
+    previous = db.execute(f"""
+        SELECT 1 FROM history_bucket WHERE stream=? AND step=? AND bucket<?
+        AND point IN ({','.join('?' for _ in points)}) LIMIT 1
+    """, (store.stream, HOUR, start, *points)).fetchone()
+    observed = start if previous else None
+    slots = []
+    for hour in range(start, end, HOUR):
+        # One unique row per point/minute. Sixty bits fit in a signed SQLite
+        # integer. Read the entire station once, without transferring all raw
+        # values to Python or opening a connection per monitored point.
+        rows = db.execute("""
+            SELECT point, SUM(n), SUM(replayed),
+                   SUM(1 << ((bucket / 60000) % 60)),
+                   SUM((replayed > 0) << ((bucket / 60000) % 60))
+            FROM history_bucket
+            WHERE stream=? AND step=? AND bucket>=? AND bucket<?
+            GROUP BY point
+        """, (store.stream, MINUTE, hour, min(end, hour + HOUR)))
+        for point, count, replayed, mask, replay_mask in rows:
+            if point not in points:
+                continue
+            if observed is None or observed >= hour:
+                earliest = hour + ((mask & -mask).bit_length() - 1) * MINUTE
+                observed = min(observed, earliest) if observed is not None else earliest
+            slots.append((point, hour, count, replayed, mask, replay_mask))
+    return observed, slots
+
+
+def _quality_rows(points, observed, end, slots, fresh):
+    size = (end - observed) // MINUTE if observed is not None else 0
+    rows = {p: dict(point=p, count=0, backfillCount=0, stale=p not in fresh, minutes=bytearray(b"0" * size))
+            for p in sorted(points)}
+    for point, hour, count, replayed, mask, replay_mask in slots:
+        row = rows[point]
+        row["count"] += count
+        row["backfillCount"] += replayed
+        # Minute zero is the lowest bit. Only expose minutes within the
+        # observation window, excluding the minute currently in progress.
+        offset = (hour - observed) // MINUTE
+        markers = bytearray(f"{mask:060b}"[::-1], "ascii")
+        while replay_mask:
+            bit = replay_mask & -replay_mask
+            markers[bit.bit_length() - 1] = ord("2")
+            replay_mask -= bit
+        row["minutes"][max(0, offset):offset + 60] = markers[max(0, -offset):size - offset]
+    for row in rows.values():
+        row["minutes"] = row["minutes"].decode("ascii")
+    return list(rows.values())
+
+
+def quality(stores, scope, day, now):
+    """Station-wide minute coverage from a single read snapshot of the project database."""
+    start, until, _ = _range(1, day, now)
+    end = min(until, now - now % MINUTE)
+    pending = []
+    with stores[0].read() as db:
+        db.execute("BEGIN")
+        for store in stores:
+            points = store.catalog & scope
+            if store.point_scope is not None:
+                points = points & store.point_scope
+            if not points:
+                continue
+            gateway, received = db.execute("SELECT gateway,received_at FROM received_stream WHERE id=?",
+                                           (store.stream,)).fetchone()
+            frame = store.latest_frame(db)
+            connected = bool(frame and 0 <= now - frame["sentAt"] < store.stale_ms)
+            fresh = {p for p, pair in frame["samples"].items()
+                     if 0 <= now - pair[0] < FRESH_MS} if connected else set()
+            observed, slots = _minute_counts(db, store, points, start, end)
+            info = dict(gatewayId=gateway, source=store.mode, lastReceivedAt=received,
+                        connected=connected, observedFrom=observed)
+            pending.append((info, points, slots, fresh))
+    # Materialize the wire representation after releasing the SQLite read lock.
+    channels = [dict(info, points=_quality_rows(points, info["observedFrom"], end, slots, fresh))
+                for info, points, slots, fresh in pending]
+    return dict(start=start, end=end, generatedAt=now, channels=channels)

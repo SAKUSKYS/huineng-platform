@@ -21,7 +21,7 @@ NAMES = {
     "edge-collection": "现场采集", "internal/edge-link": "网关上报链路",
     "internal/telemetry-backfill": "离线补传签收", "internal/telemetry-probe": "网关连接校验",
     "point-window": "近五分钟测点统计", "telemetry": "实时测点", "history": "测点历史", "energy-history": "微网能量历史",
-    "history-statistics": "测点历史统计",
+    "history-statistics": "测点历史统计", "history-quality": "分钟采集质量",
     "station-rules": "站端值守规则与事件",
     "station-control": "出线分合闸", "operation-security": "操作验证与模板同步",
     "notification-templates": "通知模板库", "notification-templates/published": "已发布通知模板",
@@ -64,6 +64,7 @@ READS = {
     "edge-collection": "gatewayId mode canSimulate intervalMs serverTime connected outbox backfill",
     "project-runtime": "project startedAt checkedAt serverTime intervalMs storageOk components timeline events",
     "point-window": "start end stepMs points", "telemetry": "timestamp source scenario points", "history": "point unit source samples",
+    "history-quality": "start end generatedAt channels",
     "history-statistics": "point unit source gatewayId days stepMs start end generatedAt lastReceivedAt stale summary buckets",
     "energy-history": "samples", "alarms": "source events", "alarm": "id device pointId message level start end acknowledgedAt workOrderId records",
     "report-archive": "stationName source today minDate maxDate canManage items points schedule", "project-directory": "sites",
@@ -88,7 +89,7 @@ DETAIL_FIELDS = {
     "inspection-records": "id planId planName device checklist dueAt executedAt result note actor workOrderId",
 }
 DATA_ROUTES = {"internal/simulation-switch", "internal/point-table", "point-window", "internal/telemetry-probe", "edge-collection", "internal/edge-link", "internal/telemetry-backfill",
-               "internal/demo-history", "ingest", "telemetry", "history", "history-statistics", "energy-history", "alarms", "alarm", "scenario", "internal/telemetry",
+               "internal/demo-history", "ingest", "telemetry", "history", "history-statistics", "history-quality", "energy-history", "alarms", "alarm", "scenario", "internal/telemetry",
                "site-weather", "site-solar", "report-archive", "enterprise-operations", "internal/station-summary"}
 SERVICE_ROUTES = {"health", "service-health", "service-inventory", "management/v1/manifest", "project-runtime",
                   "api-catalog", "service-status", "service-status/check", "architecture", "topology", "map-config",
@@ -103,6 +104,8 @@ def param(key, label, default="", options=None, required=False):
 
 
 def params_for(key, points):
+    if key == "history-quality":
+        return [param("date", "查询日期 YYYY-MM-DD（北京时间）")]
     if key in ("history", "history-statistics"):
         first = next((key for key in ("in1.p", "pv1.p", "ess1.p") if key in points), points[0] if points else "")
         point = param("point", "测点编码", first, points, True)
@@ -222,6 +225,11 @@ def describe(path, method, points, provider=False):
                         "多网关站的 site.bindings 为设备绑定，delivery.channels 按网关列出时效，points[].gatewayId 标识来源。")
     if key == "point-window" and action:
         item["note"] = "按测点返回最近五分钟实测最小值、最大值、均值、有效样本数、开关变位和十秒趋势。空档不补值。"
+    if key == "history-quality" and action:
+        item["note"] = ("近 31 天内的单个北京时间自然日，默认今天。start 为零点，end 为已结束分钟的右边界（不含），单位毫秒。"
+                        "channels 按网关返回来源、当前连接状态及最近收帧时间。observedFrom 为该日观察起点，"
+                        "无可用记录时为空。points[].minutes 从观察起点起每分钟一位，0 无样本、1 有样本、2 含补传。"
+                        "count 为有效样本数，backfillCount 为其中的补传数，stale 表示当前测点失效。")
     if key == "history-statistics" and action:
         item["note"] = ("北京时间，含结束日期，默认截至今天。1 天按分钟返回（近 31 天），7 或 30 天按小时、"
                         "90 或 365 天按日返回（近 400 天）。start 含、end 不含，时间戳单位为毫秒。"

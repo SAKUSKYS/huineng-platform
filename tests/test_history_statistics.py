@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from gateway.model import POINT_IDS
+from history_statistics import accumulate, quality
 from monitoring import BEIJING, DAY, HOUR, MINUTE
 from received_samples import RETENTION, ReceivedSamples
 from server import DocumentStore, ROOT
@@ -167,3 +168,75 @@ class StatisticsTest(unittest.TestCase):
         self.assertEqual(self.read(T+1)["summary"]["count"], 0)
         self.store.accept(frame(T+2000, 30))
         self.assertEqual(self.read(T+3000)["summary"]["avg"], 30)
+
+    def quality(self, now, day=None):
+        return quality([self.store], frozenset({POINT, "in1.i"}), day, now)
+
+    def test_no_evidence_does_not_imply_a_lost_day(self):
+        def channel():
+            return self.quality(T + 4 * MINUTE)["channels"][0]
+
+        self.assertIsNone(channel()["observedFrom"])
+        self.assertTrue(all(r["minutes"] == "" for r in channel()["points"]))
+        for t in (T-100, T+10):
+            self.store.accept(dict(sentAt=t, samples={"out2.p": [t, 0]}, scenario="normal"))
+        self.store.accept(frame(T+4*MINUTE, 3))
+        # Do not leak the age of an out-of-scope device or count the open minute.
+        self.assertIsNone(channel()["observedFrom"])
+        self.assertEqual({row["point"] for row in channel()["points"]}, {POINT, "in1.i"})
+        self.assertNotIn("out2.p", str(channel()))
+        self.assertFalse(next(row for row in channel()["points"] if row["point"] == POINT)["stale"])
+
+    def test_minute_coverage_cross_hour_and_backfill_repair(self):
+        start = T + HOUR - MINUTE
+        for offset, value in ((5, 0), (10, 2), (3*MINUTE+5, 4), (4*MINUTE+20, 6)):
+            self.assertTrue(self.store.accept(frame(start+offset, value)))
+
+        def report():
+            result = self.quality(start+4*MINUTE+200)
+            self.assertEqual(result["start"], T)
+            self.assertEqual(result["end"], start+4*MINUTE)
+            channel, = result["channels"]
+            self.assertEqual(channel["observedFrom"], start)
+            self.assertEqual(channel["gatewayId"], "meter")
+            self.assertTrue(channel["connected"])
+            missing, row = channel["points"]
+            self.assertEqual(missing["minutes"], "0000")
+            self.assertTrue(missing["stale"])
+            return row
+
+        self.assertEqual(report()["minutes"], "1001")
+        batch = [frame(start+100, 0), frame(start+MINUTE, 5), frame(start+MINUTE+100, 0)]
+        for attempt in range(2):
+            self.assertTrue(self.store.accept_backfill(batch, start+4*MINUTE+90))
+            self.assertEqual(report(), dict(point=POINT, count=6, backfillCount=3, minutes="2201", stale=False))
+        stale = self.quality(start+5*MINUTE)["channels"][0]
+        self.assertFalse(stale["connected"])
+        self.assertTrue(stale["points"][1]["stale"])
+        self.assertEqual(stale["points"][1]["minutes"], "22011")
+
+    def test_day_boundary_and_whole_day_without_samples(self):
+        self.store.accept(frame(T-1, 0))
+        self.store.accept(frame(T+DAY, 0))
+        report = self.quality(T+DAY+1, "2026-08-01")
+        self.assertEqual(report["end"], T+DAY)
+        self.assertTrue(all(p["minutes"] == "0"*1440 for p in report["channels"][0]["points"]))
+        self.assertEqual(self.quality(T+DAY+1)["channels"][0]["points"][1]["minutes"], "")
+        self.assertEqual(self.quality(T+DAY, "2026-07-31")["channels"][0]["points"][1]["minutes"], "1")
+
+    def test_minute_map_matches_direct_samples_for_arbitrary_cutoffs(self):
+        positions = {i: "2" if i % 3 else "1" for i in range(19, 1440) if i % 7 != 0}
+        with self.docs.write() as db:
+            for marker in ("1", "2"):
+                accumulate(db, self.store.stream,
+                           ((POINT, T + i*MINUTE + 1, 3) for i, code in positions.items() if code == marker),
+                           replay=marker == "2")
+        for end in (1, 19, 20, 59, 60, 61, 81, 97, 123, 1304, 1439, 1440):
+            report = self.quality(T + end*MINUTE, "2026-08-01")
+            channel = report["channels"][0]
+            row = channel["points"][1]
+            expected = "".join(positions.get(i, "0") for i in range(19, end))
+            self.assertEqual(row["minutes"], expected)
+            self.assertEqual(row["count"], len(expected) - expected.count("0"))
+            self.assertEqual(row["backfillCount"], expected.count("2"))
+            self.assertEqual(channel["observedFrom"], T+19*MINUTE if expected else None)
