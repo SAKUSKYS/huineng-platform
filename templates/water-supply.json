@@ -2,7 +2,7 @@
   "id": "water-supply",
   "name": "给排水监测",
   "sourceProject": "enterprise-demo",
-  "sourceRelease": "0.21.32",
+  "sourceRelease": "0.21.33",
   "home": "overview",
   "modules": [
     "twin",
