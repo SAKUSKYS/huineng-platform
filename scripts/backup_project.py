@@ -46,6 +46,8 @@ def checksum(path):
 def identity(plan, target):
     manifest = plan.release_for(target).manifest
     channels = sorted((g.id, g.mode) for g in plan.gateway_groups.get(target.id, ()))
+    if external := getattr(plan, "field_channels", {}).get(target.id):
+        channels = sorted((row["id"], "ingest") for row in external)
     return dict(projectId=manifest["projectId"], instanceId=target.id, tenantId=target.tenant_id,
                 release=manifest["release"], digest=manifest["digest"], schemaVersion=manifest["schemaVersion"],
                 channels=[dict(id=name, mode=mode) for name, mode in channels],

@@ -379,6 +379,8 @@ class Deployment:
         self.control = next((s for s in self.targets if s.role == "control"), None)
         self.website = next((s for s in self.targets if s.role == "website"), None)
         self.gateway_groups = {}
+        self.field_channels = {item["id"]: item["fieldChannels"] for item in spec["services"]
+                               if "fieldChannels" in item}
         for service in self.targets:
             if service.role == "gateway":
                 self.gateway_groups.setdefault(service.customer_id, []).append(service)
@@ -471,6 +473,8 @@ class Deployment:
             spec_key.append(self.projects)
         if self.grants:
             spec_key.append(self.grants)
+        if self.field_channels:
+            spec_key.append(self.field_channels)
         self.signature = sha256(json.dumps(spec_key, sort_keys=True, default=str).encode()).hexdigest()
 
     def preflight_release(self, package):
@@ -504,6 +508,17 @@ class Deployment:
         manifest = release.manifest if release else {}
         inv = manifest.get("inventory", {})
         profile = manifest.get("profile")
+        if external := self.field_channels.get(owner.id):
+            if (not release or profile not in ("solar", "storage") or manifest.get("mode") != "customer"
+                    or not inv.get("bindings") or not (release.runtime / "multi_gateway.py").is_file()
+                    or b"supports_field_bindings = True" not in (release.runtime / "multi_gateway.py").read_bytes()):
+                raise ValueError("现场分通道采集需要含完整设备绑定的光伏或储能客户版发布包。")
+            from gateway.catalog import field_bindings, instance_bindings, validate_inventory
+            validate_inventory(inv, profile)
+            bound = instance_bindings(inv, [c["id"] for c in external])
+            for code, items in bound.items():
+                field_bindings(items, code)
+            return bound
         if (len(group) <= 1 and "bindings" not in inv and
                 (profile not in ("solar", "storage") or inv.get("devices") in (["pv1"], ["ess1"]))):
             return {}
@@ -721,6 +736,18 @@ class Deployment:
         options["secret"] = channel_key(self.key_path(channel, owner), existing_only=existing_only)
         return options
 
+    def field_options(self, owner, bindings, *, existing_only=False):
+        # These are remote senders, not local workers. Port numbers are local
+        # to the field PCs and must never be used for callbacks or health probes.
+        entries = []
+        for row in self.field_channels[owner.id]:
+            code = row["id"]
+            items = bindings[code]
+            secret = channel_key(self.key_path("field." + code, owner), existing_only=existing_only)
+            entries.append(dict(id=code, port=row["port"], push=True, mode="ingest", intervalMs=2000,
+                                devices=[b["deviceId"] for b in items], bindings=items, secret=secret))
+        return dict(entries[0], channels=entries)
+
     def service(self, target, *, dedicated=False):
         if target.role == "control":
             from control.server import ControlServer
@@ -768,11 +795,15 @@ class Deployment:
         if self.control:
             links["control"] = dict(port=self.control.port, tenantId=target.tenant_id,
                                     secret=channel_key(self.key_path("control", target)))
+        if target.id in self.field_channels:
+            links["gateway"] = self.field_options(target, bindings)
         if gateway := self.gateways.get(target.id):
             channels = [self.gateway_options(target, g, bindings.get(g.id)) for g in self.gateway_groups[target.id]]
             links["gateway"] = channels[0] if not bindings else dict(channels[0], channels=channels)
         service = HuinengServer(target.port, self.databases[target.id],
                                 dist=self.frontends[target.id], instance_id=target.id, **links)
+        if target.id in self.field_channels:
+            service.field_binding = True
         if self.provider and hasattr(service, "operation_security"):
             service.operation_security.provider_port = self.provider.port
         if release:
@@ -883,6 +914,11 @@ class Deployment:
             owner, gateway = next(c for c in self.customers if c.id == target.customer_id), target
         else:
             return [target]
+        if owner.id in self.field_channels:
+            digest = self.binding_digest(self.channel_bindings(owner))
+            if owner.port in active and active[owner.port].get("bindingDigest") != digest:
+                raise ValueError(f"{owner.id} 的现场绑定已改变，请先核对各通道补传与配对。")
+            return [target]
         if not gateway or gateway.id not in self.field_settings:
             return [target]
         if self.channel_bindings(owner):
@@ -930,6 +966,8 @@ class Deployment:
                     extra = dict(deploymentSignature=self.signature, release=release.manifest["release"])
                 if target.id in self.field_settings:
                     extra["deploymentSignature"] = self.signature
+                elif target.role == "customer" and target.id in self.field_channels:
+                    extra["bindingDigest"] = self.binding_digest(self.channel_bindings(target))
                 elif target.role == "customer" and target.id in self.gateways:
                     extra["simulatorTools"] = self.simulator_tools(target)
                     if bindings := self.channel_bindings(target):

@@ -1,0 +1,122 @@
+"""Export a clean single-site server and pair independent outbound field gateways."""
+from dataclasses import replace
+import json
+import shutil
+import socket
+import subprocess
+import sys
+from threading import Event, Thread
+import unittest
+from zipfile import ZipFile
+
+from gateway.catalog import point_ids
+from gateway.field import load_config
+from gateway.protocol import now_ms
+from project_release import activate_release, build_release, write
+from scripts.export_server import ROOT, export_server
+from supervision.config import configuration
+from tests import test_export_server
+from tests.test_field_collection import eventually, running
+from tests.test_multi_gateway import configuration as dual_gateway
+
+
+class FieldDeploymentTests(unittest.TestCase):
+    def setUp(self):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            self.port = sock.getsockname()[1]
+        self.channels = [dict(id=k, port=18885) for k in ("east", "west")]
+        self.site = dict(role="customer", name="厂区", tenantId="park", tenantName="厂区", id="plant",
+                         port=self.port, projectId="power-room", fieldChannels=self.channels)
+        self.spec = dict(deploymentMode="standalone", services=[self.site])
+
+    def test_invalid_channel_lists(self):
+        configuration(config=self.spec)
+        for channels in ([], self.channels * 2, [dict(id="east", port=0)],
+                         [dict(id="unknown", port=123, secret="not-allowed")]):
+            with self.assertRaises(ValueError):
+                configuration(config=dict(self.spec, services=[dict(self.site, fieldChannels=channels)]))
+        with self.assertRaises(ValueError):
+            configuration(config=dict(self.spec, deploymentMode="local"))
+        local = dict(role="gateway", customerId="plant", id="local", port=18881, name="站内")
+        with self.assertRaises(ValueError):
+            configuration(config=dict(self.spec, services=[self.site, local]))
+
+    def install(self):
+        fx = test_export_server.ExportTests()
+        self.addCleanup(fx.doCleanups)
+        fx.setUp()
+        for script in ("scripts/field_pair.py", "scripts/export_server.py"):
+            (fx.root / script).parent.mkdir(exist_ok=True)
+            shutil.copyfile(ROOT / script, fx.root / script)
+        write(fx.config, self.spec)
+        folder = fx.root / "projects/power-room"
+        (folder / "web/index.html").write_text(
+            '<script id="project-modules" type="application/json">{}</script>', encoding="utf-8")
+        bindings = [row["bindings"][0] for row in dual_gateway()["channels"]]
+        write(folder / "project.json", dict(
+            projectId="power-room", frontendVersion="1.1.0", backendVersion="1.1.0", mode="customer",
+            setupStatus="ready", managementApi="v1", schemaVersion="1", profile="solar",
+            modules=["points"], home="points",
+            inventory=dict(siteId="lab", name="园区", devices=["pv1", "pv2"], bindings=bindings, excludePoints=[])))
+        build_release("power-room", "1.1.0", root=fx.root)
+        activate_release("power-room", "1.1.0", root=fx.root)
+        self.server = fx.root.parent / "installed"
+        with ZipFile(export_server(fx.archive, root=fx.root)) as archive:
+            self.assertFalse(any(name.endswith(".local.json") or name.startswith("deploy/.runtime/")
+                                 for name in archive.namelist()))
+            archive.extractall(self.server)
+        self.out = fx.root.parent / "paired"
+
+    def command(self, *args, success=True, cwd=None):
+        result = subprocess.run([sys.executable, "-B", "-X", "utf8", *args], cwd=cwd or self.server,
+                                capture_output=True, encoding="utf-8", timeout=45)
+        self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+        return result.stdout
+
+    def test_export_pair_and_start(self):
+        self.install()
+        pair = ("scripts/field_pair.py", "--deployment", "deploy/local.json", "--output", self.out, "--url",
+                f"http://127.0.0.1:{self.port}")
+        self.command(*pair)
+        self.command(*pair, success=False)
+        self.command("platform_stack.py", "start")
+        self.addCleanup(self.command, "platform_stack.py", "stop")
+        configs, gateways = [], []
+        for i, name in enumerate(("east", "west"), 1):
+            field = self.out / f"{i:02d}-{name}" / "现场端"
+            config = load_config(field / "field.local.json")
+            configs.append(config)
+            self.assertEqual([b["deviceId"] for b in config.bindings], [f"pv{i}"])
+            self.command("-m", "gateway.field", "--config", "field.local.json", "--check", cwd=field)
+            gateway = self.enterContext(running(replace(config, port=0).server()))
+            gateways.append(gateway)
+            gateway.ingest(dict(customerId="plant", timestamp=now_ms(), values={f"pv{i}.p": 17*i}))
+            eventually(lambda: gateway.publisher.last_delivered)
+        self.assertNotEqual(configs[0].secret, configs[1].secret)
+        self.assertNotEqual(configs[0].ingest_token, configs[1].ingest_token)
+        self.command("scripts/backup_project.py", "create", "power-room")
+        snapshot, = self.server.rglob("snapshot.json")
+        owner = json.loads(snapshot.read_text(encoding="utf-8"))["station"]
+        self.assertEqual(owner["channels"], [dict(id=k, mode="ingest") for k in ("east", "west")])
+        self.command("scripts/backup_project.py", "verify", "power-room", snapshot.parent)
+        self.command("platform_stack.py", "restart", "--only", "plant")
+        for cfg in configs:
+            cfg.check()
+        stopped = Event()
+
+        def source():
+            while not stopped.wait(.25):
+                for i, gateway in enumerate(gateways, 1):
+                    values = {key: 16*i if key.endswith(".p") else 0 for key in point_ids([f"pv{i}"])}
+                    gateway.ingest(dict(customerId="plant", timestamp=now_ms(), values=values))
+
+        feeder = Thread(target=source)
+        feeder.start()
+        try:
+            report = self.command("scripts/upgrade_project.py", "power-room", "1.1.0", "--verify-only")
+            for name in ("east", "west"):
+                self.assertIn(name, report)
+        finally:
+            stopped.set()
+            feeder.join()

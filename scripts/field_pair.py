@@ -28,7 +28,7 @@ def write_new(path, data):
         file.write("\n")
 
 
-def prepare(path, customer, gateway, url, port=18885, interval=2000):
+def prepare(path, customer, gateway, url, port=18885, interval=2000, *, channel=None):
     validate_instance_id(customer)
     validate_instance_id(gateway)
     url, host, remote_port, _ = parse_origin(url)
@@ -45,14 +45,42 @@ def prepare(path, customer, gateway, url, port=18885, interval=2000):
         shutil.copyfile(ROOT / name, field / name)
     binding = dict(customerId=customer, gatewayId=gateway, mode="ingest",
                    secret=token_urlsafe(32), port=port, intervalMs=interval)
-    write_new(path / "receiver.local.json", binding)
+    if channel is None:
+        write_new(path / "receiver.local.json", binding)
+    else:
+        binding.update(bindings=channel["bindings"], secret=channel["secret"])
     write_new(field / "field.local.json", dict(binding, ingestToken=token_urlsafe(32), receiverUrl=url))
     for label, option in (("启动现场转发", "--open"), ("测试服务器连接", "--check")):
         (field / (label + ".bat")).write_text(
             '@echo off\ncd /d "%~dp0"\npython -B -X utf8 -m gateway.field --config field.local.json '
             + option + '\npause\n', encoding="ascii", newline="\r\n")
     load_config(field / "field.local.json")
-    print(f"已配对 {customer} / {gateway}   {url}\n现场目录  {field}\n服务器配对文件  {path / 'receiver.local.json'}")
+    print(f"已配对 {customer} / {gateway}   {url}\n现场目录  {field}")
+    if channel is None:
+        print(f"服务器配对文件  {path / 'receiver.local.json'}")
+
+
+def prepare_project(config, output, url):
+    """Read the active, verified customer inventory. Never bundle another gateway's key."""
+    from platform_stack import Deployment
+    plan = Deployment(config)
+    if plan.mode != "standalone" or not plan.field_channels:
+        raise ValueError("需要含 fieldChannels 的独立客户部署清单")
+    customer = plan.customers[0]
+    plan.validate_resources([customer])
+    plan.validate_database(customer)
+    bindings = plan.channel_bindings(customer)
+    parsed, host, port, _ = parse_origin(url)
+    if host in ("127.0.0.1", "localhost") and port != customer.port:
+        raise ValueError("本机接收地址应指向所选项目")
+    output = output.resolve()
+    if any(output.is_relative_to(ROOT / p) for p in ("public", "projects", "dist", "releases", "provider", "website")):
+        raise ValueError("配对目录不能位于发布资源中")
+    output.mkdir(parents=True, exist_ok=False, mode=0o700)
+    for i, channel in enumerate(plan.field_options(customer, bindings)["channels"], 1):
+        folder = output / f"{i:02d}-{channel['id']}"
+        prepare(folder, customer.id, channel["id"], parsed, channel["port"], channel=channel)
+        load_config(folder / "现场端" / "field.local.json")
 
 
 def sample_meter(cfg):
@@ -139,6 +167,7 @@ if __name__ == "__main__":
     p.add_argument("--local", action="store_true", help="隔离的本机接收站与现场网关")
     p.add_argument("--simulate-meter", action="store_true", help="只在本机联调中开启模拟仪表")
     p.add_argument("--output", type=Path)
+    p.add_argument("--deployment", type=Path, help="按已发布独立项目的 fieldChannels 分通道配对")
     p.add_argument("--customer")
     p.add_argument("--gateway")
     p.add_argument("--url")
@@ -147,11 +176,15 @@ if __name__ == "__main__":
     args = p.parse_args()
     try:
         if args.local:
-            if any((args.output, args.customer, args.gateway, args.url)):
+            if any((args.output, args.customer, args.gateway, args.url, args.deployment)):
                 p.error("联调模式固定使用本机地址")
             local_session(args.simulate_meter)
         elif args.simulate_meter:
             p.error("模拟仪表仅可用于 --local")
+        elif args.deployment:
+            if not (args.output and args.url) or args.customer or args.gateway or args.port != 18885 or args.interval != 2000:
+                p.error("项目配对仅使用 --deployment、--output、--url")
+            prepare_project(args.deployment, args.output, args.url)
         elif all((args.output, args.customer, args.gateway, args.url)):
             prepare(args.output, args.customer, args.gateway, args.url, args.port, args.interval)
         else:

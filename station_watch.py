@@ -188,19 +188,26 @@ class FieldObservations:
             records = self.points if is_fire else self.feeds
             if focus and focus not in records:
                 raise ReceiverError(404, "本站未收到该监测对象。")
-            last = max((row["time"] for row in records.values()), default=None)
-            connected = bool(last and 0 <= timestamp - last < STALE_MS)
+            # A multi-channel field source signs ids as "<gateway>.<local id>".
+            # Gateway ids cannot contain a dot. A fresh frame from east cannot
+            # make a stopped camera or detector on west appear connected.
+            multi = isinstance(gateway_id, tuple)
+            latest = dict.fromkeys(gateway_id if multi else (gateway_id,))
             rows = []
             for row in records.values():
                 current = row if 0 <= timestamp - row["time"] < STALE_MS else stale_copy(row)
                 if view == "video":
                     current = dict(current, classes=[])
-                rows.append(dict(current, gatewayId=gateway_id))
+                owner = row["id"].partition(".")[0] if multi else gateway_id
+                latest[owner] = max(latest[owner] or 0, row["time"])
+                rows.append(dict(current, gatewayId=owner))
             if is_fire:
                 events = self.camera_events(timestamp)
             else:
                 events = [f["event"] for f in self.frames.values() if view == "vision" and "event" in f]
-            result = summarize(rows, view, [channel_info(gateway_id, last, connected)], events, timestamp, "ingest")
+            channels = [channel_info(key, last, bool(last and 0 <= timestamp - last < STALE_MS))
+                        for key, last in latest.items()]
+            result = summarize(rows, view, channels, events, timestamp, "ingest")
             if is_fire:
                 samples = [v for v in self.history.get(focus, ()) if v[0] >= timestamp - minutes * 60_000]
                 result["trend"] = dict(id=focus, minutes=minutes, samples=samples) if focus else None
@@ -232,7 +239,7 @@ class StationWatch:
 
     @property
     def accepts_field(self):
-        return bool(self.site.receiver and not self.site.multi_gateway and self.site.receiver.ingest
+        return bool(self.site.receiver and self.site.receiver.ingest
                     and any(self.enabled(path) for path in ROUTES))
 
     def devices(self):
@@ -242,10 +249,15 @@ class StationWatch:
     def receive(self, handler):
         if not self.accepts_field:
             raise ReceiverError(404, "当前站点未开放现场监测。")
-        client = self.site.receiver.gateway
-        raw = GatewayReceiver.signed_request(handler, client.key, limit=MAX_MESSAGE)
+        channel = self.site.receiver
+        if self.site.multi_gateway:
+            channel, raw = GatewayReceiver.authenticate(handler, channel.keys, limit=MAX_MESSAGE)
+        else:
+            raw = GatewayReceiver.signed_request(handler, channel.gateway.key, limit=MAX_MESSAGE)
+        client = channel.gateway
+        devices = self.devices()
         try:
-            packet = decode(raw)
+            packet = channel.check_binding(decode(raw))
             if (set(packet) != {"customerId", "gatewayId", "mode", "kind", "sentAt", "capturedAt", "payload"}
                     or packet["customerId"] != client.customer_id or packet["gatewayId"] != client.gateway_id
                     or packet["mode"] != "ingest"):
@@ -258,7 +270,17 @@ class StationWatch:
             if ((kind == "fire" and not self.enabled(FIRE))
                     or (kind == "frame" and not (self.enabled(VIDEO) or self.enabled(VISION)))):
                 raise ReceiverError(403, "当前项目未开通此监测模块。")
-            self.field.accept(kind, packet["payload"], captured, self.devices())
+            if self.site.multi_gateway:
+                devices &= set(channel.devices)
+                prefix = client.gateway_id + "."
+                records = packet["payload"] if kind == "fire" else [packet["payload"]]
+                if (not isinstance(records, list) or any(
+                        not isinstance(row, dict) or not isinstance(row.get("id"), str)
+                        or not row["id"].startswith(prefix) or not row["id"][len(prefix):]
+                        or (row.get("camera") and (not isinstance(row["camera"], str)
+                            or not row["camera"].startswith(prefix))) for row in records)):
+                    raise ValueError
+            self.field.accept(kind, packet["payload"], captured, devices)
         except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
             raise ReceiverError(400, "现场监测数据、时标或归属无效。") from None
         reply = encode(dict(ok=True, sentAt=sent, capturedAt=captured))
@@ -271,7 +293,8 @@ class StationWatch:
         focus, minutes, at = parse_request(view, query)
         receiver = self.site.receiver
         if receiver.ingest:
-            return self.field.read(receiver.gateway.gateway_id, view, focus, minutes, at)
+            owners = tuple(receiver.channels) if self.site.multi_gateway else receiver.gateway.gateway_id
+            return self.field.read(owners, view, focus, minutes, at)
         profile = self.site.profile or "enterprise"
         clients = ([channel.gateway for channel in receiver.channels.values()]
                    if self.site.multi_gateway else [receiver.gateway])

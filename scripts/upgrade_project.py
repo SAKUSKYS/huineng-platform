@@ -1,5 +1,6 @@
 """Upgrade one running, locally managed customer. Never restore a live database."""
 import argparse
+from contextlib import closing
 from http.client import HTTPException
 import hashlib
 import json
@@ -44,9 +45,114 @@ def confirm_running(plan, target, *, wait=0):
     return worker
 
 
+def _field_receipt(row, owner, name, route, devices, excluded, now, started, previous):
+    # The receiver verifies the request before committing. The database stores
+    # the scoped frame and a digest of the unfiltered delivery, not the wire MAC.
+    from gateway.protocol import FRESH_MS, decode, valid_reading
+
+    if not row or row[:2] != (owner, route):
+        raise ValueError("站点或库内设备绑定不符")
+    _, _, raw, received, deadline, sent, digest = row
+    if raw is None or sent is None:
+        raise ValueError("尚未收到实时帧")
+    try:
+        frame = decode(raw.encode("utf-8"))
+    except (AttributeError, ValueError, RecursionError):
+        raise ValueError("实时帧格式无效") from None
+    if (set(frame) != {"customerId", "gatewayId", "mode", "scenario", "bindingDigest", "sentAt", "samples"}
+            or (frame["customerId"], frame["gatewayId"], frame["mode"], frame["scenario"]) !=
+               (owner, name, "ingest", None) or frame["bindingDigest"] != route):
+        raise ValueError("实时帧与当前站点、网关或设备绑定不符")
+    if (type(frame["sentAt"]) is not int or frame["sentAt"] != sent
+            or type(received) is not int or type(deadline) is not int
+            or not 0 < sent <= received <= now < deadline <= sent + 8000):
+        raise ValueError("未取得有效期内的实时帧")
+    if started is not None and sent <= started:
+        raise ValueError("等待核验开始后的新实时帧")
+    if previous and (sent < previous["sentAt"] or received < previous["receivedAt"]
+                     or started is not None and sent == previous["sentAt"]):
+        raise ValueError("实时帧未更新或接收时间回退")
+    samples = frame["samples"]
+    if not isinstance(samples, dict) or not samples:
+        raise ValueError("没有实时测点")
+    for key, pair in samples.items():
+        if (key in excluded or not isinstance(pair, list) or len(pair) != 2
+                or type(pair[0]) is not int or not 0 < pair[0] <= sent or sent - pair[0] >= FRESH_MS
+                or not valid_reading(key, pair[1], devices=devices)):
+            raise ValueError("实时测点与当前通道不符")
+    if max(pair[0] for pair in samples.values()) <= now - FRESH_MS:
+        raise ValueError("实时测点已过期")
+    # With exclusions, some authenticated points were intentionally removed
+    # before storage. The original digest cannot be reconstructed in that case.
+    # Standalone managers do not import private modules of a customer release.
+    canonical = json.dumps(frame, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    if (not isinstance(digest, bytes) or len(digest) != 32 or
+            (not any(p.partition(".")[0] in devices for p in excluded) and digest != hashlib.sha256(canonical).digest())):
+        raise ValueError("实时帧缺少对应的接收记录或摘要不符")
+    return dict(binding=route, sentAt=sent, receivedAt=received)
+
+
+def _confirm_field_channels(plan, target, *, wait, before, fresh):
+    """Only inspect the station's committed live receipts. Remote ports are not local health endpoints."""
+    from gateway.catalog import queue_route
+
+    owner = target.id
+    bindings = plan.channel_bindings(target)
+    routes = {name: queue_route(items) for name, items in bindings.items()}
+    if not routes or set(routes) != {item["id"] for item in plan.field_channels[owner]}:
+        raise ValueError(f"{owner} 现场采集通道与设备清单不一致")
+    if before is not None and (routes.keys() != before.keys()
+                               or any(before[name].get("binding") != route for name, route in routes.items())):
+        raise ValueError(f"{owner} 切换期间现场通道或绑定发生变化")
+    try:
+        configured = plan.field_options(target, bindings, existing_only=True)["channels"]
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{owner} 无法读取本站已配对的现场通道") from exc
+    if len({item["secret"] for item in configured}) != len(routes):
+        raise ValueError(f"{owner} 现场通道需分别配对")
+    excluded = set(plan.release_for(target).manifest["inventory"]["excludePoints"])
+    uri = plan.databases[owner].as_uri() + "?mode=ro"
+    started = time.time_ns() // 1_000_000 if fresh else None
+    limit = time.monotonic() + wait
+    while True:
+        # Release the snapshot before sleeping so concurrent uploads become visible.
+        try:
+            with closing(sqlite3.connect(uri, uri=True, timeout=.25)) as db:
+                db.execute("BEGIN")
+                rows = {name: db.execute("""
+                    SELECT c.customer, c.route, s.frame, s.received_at, s.deadline, f.sent, d.digest
+                    FROM received_stream s
+                    JOIN received_channel c ON c.stream=s.id
+                    LEFT JOIN received_frame f ON f.stream=s.id AND f.sent=(
+                        SELECT max(sent) FROM received_frame WHERE stream=s.id)
+                    LEFT JOIN received_delivery d ON d.stream=s.id AND d.sent=f.sent
+                        AND d.batch IS NULL AND d.offline=0
+                    WHERE s.gateway=? AND s.mode='ingest'""", (name,)).fetchone() for name in routes}
+        except sqlite3.Error as exc:
+            raise ValueError(f"{owner} 无法读取现场实时帧，请核对本站业务库") from exc
+        now = time.time_ns() // 1_000_000
+        reports, issues = {}, []
+        for name, route in routes.items():
+            devices = tuple(item["deviceId"] for item in bindings[name])
+            try:
+                reports[name] = _field_receipt(rows[name], owner, name, route, devices, excluded,
+                                               now, started, before and before[name])
+            except ValueError as exc:
+                issues.append(f"{name} {exc}")
+        if not issues:
+            return reports
+        if time.monotonic() >= limit:
+            raise ValueError("，".join(issues))
+        time.sleep(.35)
+
+
 def confirm_gateways(plan, target, *, wait=15, before=None, fresh=True):
     """Check every managed channel. Never generate keys or change link/queue state."""
     members = plan.gateway_groups.get(target.id, ())
+    if target.id in getattr(plan, "field_channels", {}):
+        if members:
+            raise ValueError(f"{target.id} 现场通道不能与本机网关混用")
+        return _confirm_field_channels(plan, target, wait=wait, before=before, fresh=fresh)
     if not members:
         return {}
     workers = manager.records(plan.config)
@@ -206,6 +312,8 @@ def confirm_delivery(plan, target, *, before=None):
         if "replayed" in current:
             delta = f"，切换期间补传 {current['replayed'] - before[name]['replayed']} 帧" if before else ""
             print(f"{name} 新实时帧已签收，待补传 0 帧{delta}")
+        elif "receivedAt" in current:
+            print(f"{name} 已核验现场新实时帧，现场队列需单独核验")
         else:
             print(f"{name} 接收服务正常，外部现场队列需单独核验")
     if not reports:
@@ -303,7 +411,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="备份并切换一个已运行的本机客户项目，保留网关和其他实例。")
     parser.add_argument("project")
     parser.add_argument("version")
-    parser.add_argument("--verify-only", action="store_true", help="只复核运行版本、本机网关回执、巡检通道和待补传队列，不切换版本")
+    parser.add_argument("--verify-only", action="store_true", help="只复核运行版本、现场实时帧或本机网关回执、巡检通道与本机队列，不切换版本")
     parser.add_argument("--config", type=Path, default=manager.DEFAULT_CONFIG)
     args = parser.parse_args()
     try:

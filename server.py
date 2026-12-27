@@ -1907,7 +1907,8 @@ class HuinengServer(health.LocalServer):
         if self.station_dispatch:
             self.station_dispatch.site_name = (release or {}).get("name") or self.instance_id
         if self.multi_gateway:
-            if self.profile != self.receiver.profile or release.get("mode", "demo") != "demo":
+            expected_mode = "customer" if self.receiver.ingest else "demo"
+            if self.profile != self.receiver.profile or release.get("mode", "demo") != expected_mode:
                 raise ValueError("多网关站与发布包不匹配。")
             spec = self.project_inventory
             validate_inventory(spec, self.profile)

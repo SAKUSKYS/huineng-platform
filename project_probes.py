@@ -459,7 +459,7 @@ def _routes(server):
         "enterprise": (["企业项目", "站点摘要", "企业汇总"], "本机 HTTP · 签名", "企业查询子站"),
     }
     if getattr(server, "field_binding", False) and gateway:
-        label = f"现场网关 {gateway.gateway_id}"
+        label = field if server.multi_gateway else f"现场网关 {gateway.gateway_id}"
         links["gateway"] = ([label, app, "签收回执"], "HTTP · 双向签名", "独立现场端推送")
         links["telemetry"] = ([label, "实时批次", "本站测点"], "JSON · 时间与质量检查", "入站采样")
     if not server.receiver:
@@ -883,7 +883,7 @@ def _local_details(server, now, rows, details):
         return
     # Keep metadata, report and point queries in one short snapshot. No HTTP here.
     receiver = server.receiver
-    local_receipts = receiver and receiver.ingest and receiver.field_status is None
+    local_receipts = receiver and not server.multi_gateway and receiver.ingest and receiver.field_status is None
     with closing(sqlite3.connect(server.store.path.as_uri() + "?mode=ro", uri=True, timeout=.1)) as db:
         db.execute("BEGIN")
         _inspect(info, _database_details, server, info, db)

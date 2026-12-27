@@ -111,7 +111,7 @@ def checked_config(root, config):
     db_paths = [spec["monitorDb"]] if "monitorDb" in spec else []
     for entry in spec["services"]:
         if entry.keys() - {"role", "id", "name", "host", "port", "tenantId", "tenantName",
-                           "projectId", "customerId", "mode", "db", "enterpriseAccess"}:
+                           "projectId", "customerId", "mode", "db", "enterpriseAccess", "fieldChannels"}:
             raise ValueError("服务中存在未允许导出的字段")
         if entry["role"] == "customer":
             validate_project_id(entry.get("projectId"))
@@ -140,6 +140,9 @@ def stage_server(root, stage, spec):
             copy("provider/site/" + name)
     if "gateway" in roles:
         for path in GATEWAY:
+            copy(path)
+    elif any("fieldChannels" in entry for entry in spec["services"]):
+        for path in [*FIELD_GATEWAY, "scripts/export_server.py", "scripts/field_pair.py"]:
             copy(path)
     if "control" in roles:
         for path in CONTROL:

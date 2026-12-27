@@ -11,10 +11,10 @@ from received_samples import RETENTION, power_summary
 class ChannelSamples:
     """Route each point to one stream. Never collapse different clocks into a live sample."""
 
-    mode = "simulation"
     stale_ms = STALE_MS
 
     def __init__(self, channels, profile):
+        self.mode = next(iter(channels.values())).gateway.mode
         self.storage = profile == "storage"
         self.stores = {key: channel.monitoring for key, channel in channels.items()}
         self.read = next(iter(self.stores.values())).read
@@ -106,14 +106,18 @@ class ChannelSamples:
 
 
 class MultiGatewayReceiver:
-    """A configured set of per-device simulators. Each has its own watchdog and ACK key."""
+    """One station, one source mode. Each channel has its own clock, key and watchdog."""
 
-    ingest = False
+    supports_field_bindings = True
 
     def __init__(self, documents, customer_id, config):
         configs = config["channels"]
         if not isinstance(configs, list) or not configs or not all(isinstance(row, dict) for row in configs):
             raise ValueError("未指定有效的采集通道。")
+        self.ingest = config.get("mode") == "ingest"
+        mode = "ingest" if self.ingest else "simulation"
+        if len(configs) > 64 or any(row.get("mode", "simulation") != mode for row in configs):
+            raise ValueError("各网关须使用相同的采集模式，最多 64 路。")
         self.path = documents.path
         self.channels = {}
         self.keys = {}
@@ -123,8 +127,11 @@ class MultiGatewayReceiver:
         for row in configs:
             client = GatewayClient(customer_id, row)
             devices, bindings = row.get("devices"), row.get("bindings")
-            if (client.mode != "simulation" or row.get("push", True) is not True
-                    or client.gateway_id in self.channels or client.key in self.keys or client.port in ports):
+            if self.ingest:
+                from gateway.catalog import field_bindings
+                field_bindings(bindings, client.gateway_id)
+            if (row.get("push", True) is not True or client.gateway_id in self.channels
+                    or client.key in self.keys or (not self.ingest and client.port in ports)):
                 raise ValueError("数据推送通道必须使用独立的网关编号、端口和密钥。")
             if self.profile is None and isinstance(devices, list) and devices:
                 self.profile = next((p for p, model in PROFILES.items() if template_id(devices[0]) == model), None)
@@ -159,7 +166,11 @@ class MultiGatewayReceiver:
             channel.close()
 
     def receive(self, handler):
-        channel, raw = GatewayReceiver.authenticate(handler, self.keys)
+        if self.ingest:
+            from gateway.catalog import MAX_FIELD_BYTES
+            channel, raw = GatewayReceiver.authenticate(handler, self.keys, limit=MAX_FIELD_BYTES)
+        else:
+            channel, raw = GatewayReceiver.authenticate(handler, self.keys)
         return channel._receive(raw)
 
     def receive_backfill(self, handler):

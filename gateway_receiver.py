@@ -68,6 +68,7 @@ class GatewayReceiver:
         self.gateway = client
         self.interval_ms = interval_ms
         self.ingest = client.mode == "ingest"
+        self.binding_digest = route if self.ingest else None
         self.path = documents.path
         self.device_names = DEVICE_NAMES if device_names is None else device_names
         self.devices = tuple(device_names or ())
@@ -108,7 +109,17 @@ class GatewayReceiver:
                 except Exception:
                     logging.exception("暂时无法核对开关操作结果，将在下一周期重试")
 
+    def check_binding(self, frame):
+        if self.binding_digest is not None:
+            if not isinstance(frame, dict) or frame.get("bindingDigest") != self.binding_digest:
+                raise ValueError
+            # Only process a decoded, authenticated copy, never the signed bytes.
+            frame = dict(frame)
+            del frame["bindingDigest"]
+        return frame
+
     def validate(self, frame, *, backfill_at=None):
+        frame = self.check_binding(frame)
         if (not isinstance(frame, dict)
                 or set(frame) - {"energy", "pointTableVersion"} != {
                     "gatewayId", "customerId", "mode", "scenario", "sentAt", "samples"}
@@ -116,7 +127,8 @@ class GatewayReceiver:
                 or frame["mode"] != self.gateway.mode):
             raise ValueError
         scenario, sent, samples = frame["scenario"], frame["sentAt"], frame["samples"]
-        if self.devices and (scenario not in ("normal", "offline") or "energy" in frame or "pointTableVersion" in frame):
+        if self.devices and ("energy" in frame or "pointTableVersion" in frame or
+                             (not self.ingest and scenario not in ("normal", "offline"))):
             raise ValueError
         if "pointTableVersion" in frame:
             version = frame["pointTableVersion"]
@@ -187,7 +199,7 @@ class GatewayReceiver:
 
     def _probe(self, raw):
         try:
-            data = decode(raw)
+            data = self.check_binding(decode(raw))
             if (data.keys() != {"customerId", "gatewayId", "mode", "sentAt", "nonce"}
                     or data["customerId"] != self.gateway.customer_id
                     or data["gatewayId"] != self.gateway.gateway_id or data["mode"] != self.gateway.mode
