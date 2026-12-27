@@ -233,7 +233,10 @@ def describe(path, method, points, provider=False):
         item["note"] = ("近 31 天内的单个北京时间自然日，默认今天。start 为零点，end 为已结束分钟的右边界（不含），单位毫秒。"
                         "channels 按网关返回来源、当前连接状态及最近收帧时间。observedFrom 为该日观察起点，"
                         "无可用记录时为空。points[].minutes 从观察起点起每分钟一位，0 无样本、1 有样本、2 含补传。"
-                        "count 为有效样本数，backfillCount 为其中的补传数，stale 表示当前测点失效。")
+                        "count 为有效样本数，backfillCount 为其中的补传数，stale 表示当前测点失效。"
+                        "近 7 个自然日可查 intervals，按后一次采样所在日归属，早于此范围为 null。"
+                        "byPoint 按点号列出相邻实测间隔达到 thresholdMs 的次数 count、最长一组 longest 及最近 8 组 latest，"
+                        "每组为前后两个采样时间戳。补传按原时间去重。incomplete 列出的点缺少完整明细，间隔未统计。")
     if key == "history-statistics" and action:
         item["note"] = ("北京时间，含结束日期，默认截至今天。1 天按分钟返回（近 31 天），7 或 30 天按小时、"
                         "90 或 365 天按日返回（近 400 天）。可指定 days=1 和 hour 单独汇总该小时。start 含、end 不含，时间戳单位为毫秒。"

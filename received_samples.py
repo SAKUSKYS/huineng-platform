@@ -17,7 +17,7 @@ import station_rules
 import history_statistics as statistics_store
 
 
-RETENTION = 168 * HOUR
+RETENTION = statistics_store.RECEIPT_RETENTION
 BUCKET = min(HISTORY_STEPS.values())
 ENERGY_BUCKET = HOUR // 4
 RECENT_LOAD_MS = 5 * 60_000
@@ -147,6 +147,8 @@ class ReceivedSamples:
         self.documents = documents
         self.gateway = gateway
         self.mode = mode
+        if mode == "ingest":
+            self.device_clock = statistics_store.device_clock(self)
         self.stale_ms = stale_ms
         self.devices = devices
         self.catalog = frozenset(point_ids)

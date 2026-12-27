@@ -1,6 +1,8 @@
 """Transactional point statistics over accepted samples, independent of plot decimation."""
 
 from datetime import date
+from functools import lru_cache
+from itertools import groupby, pairwise
 from math import fsum
 from struct import Struct
 
@@ -8,6 +10,7 @@ from gateway.protocol import FRESH_MS
 from monitoring import MINUTE, HOUR, DAY
 
 
+RECEIPT_RETENTION = 168 * HOUR
 MINUTE_DAYS = 31
 HOUR_DAYS = 400
 STEPS = {1: MINUTE, 7: HOUR, 30: HOUR, 90: DAY, 365: DAY}
@@ -17,6 +20,7 @@ STEPS = {1: MINUTE, 7: HOUR, 30: HOUR, 90: DAY, 365: DAY}
 # subsequent sample replaces it in the ten-second chart. Offsets are in ms:
 # 0..59999 within this minute and 0..29999 before its original live heartbeat.
 _RECEIPT = Struct("<HHd")
+_OFFSET = Struct("<H")
 
 
 def ensure_schema(db):
@@ -214,6 +218,160 @@ def _minute_counts(db, store, points, start, end):
     return observed, slots
 
 
+def _device_minutes(db, stream, points, start, end):
+    # Only the timestamp bytes are needed. Many points share a sample clock.
+    # Cache their interval pattern for this query, never readings or identities.
+    @lru_cache(maxsize=128)
+    def pattern(offsets):
+        return _pattern([x for (x,) in _OFFSET.iter_unpack(offsets)])
+
+    live = iter(db.execute("""
+        SELECT minute,point,entries FROM history_device_receipt
+        WHERE stream=? AND minute>=? AND minute<? ORDER BY minute,point
+    """, (stream, start, end)))
+    replay = iter(db.execute("""
+        SELECT time,point FROM received_ingest_replay
+        WHERE stream=? AND time>=? AND time<? ORDER BY time
+    """, (stream, start, end)))
+    row, recovered = next(live, None), next(replay, None)
+    for minute in range(start, end, MINUTE):
+        # Merge a reclassified live receipt and its replay only once. Work
+        # minute by minute to bound memory even after a whole day of replays.
+        late = {}
+        while recovered and recovered[0] < minute + MINUTE:
+            at, point = recovered
+            if point in points:
+                late.setdefault(point, []).append(at - minute)
+            recovered = next(replay, None)
+        while row and row[0] == minute:
+            _, point, entries = row
+            if point in points:
+                offsets = memoryview(entries).cast('H')[::_RECEIPT.size // 2].tobytes()
+                if point in late:
+                    times = {x for (x,) in _OFFSET.iter_unpack(offsets)}
+                    times.update(late.pop(point))
+                    yield point, minute, _pattern(sorted(times))
+                else:
+                    yield point, minute, pattern(offsets)
+            row = next(live, None)
+        for point, times in late.items():
+            yield point, minute, _pattern(times)
+
+
+def _pattern(times):
+    return len(times), times[0], times[-1], [(a, b) for a, b in pairwise(times) if b - a >= FRESH_MS]
+
+
+def _interval(result, before, after):
+    if before is None or after - before < FRESH_MS:
+        return
+    result["count"] += 1
+    pair = [before, after]
+    latest = result["latest"]
+    latest.insert(0, pair)
+    del latest[8:]
+    longest = result["longest"]
+    if not longest or after - before >= longest[1] - longest[0]:
+        result["longest"] = pair
+
+
+def _empty_intervals():
+    return dict(count=0, latest=[], longest=None)
+
+
+def device_clock(store):
+    # Within the receipt horizon new readings are append-only. The complete
+    # scoped hour slots (including counts) are the cache key. A late sample
+    # invalidates its hour. Never share a cache across streams or installations.
+    @lru_cache(maxsize=24)
+    def read_hour(slots, end):
+        start = slots[0][1]
+        points = {r[0] for r in slots}
+        first, last, counts = {}, {}, dict.fromkeys(points, 0)
+        gaps = {p: _empty_intervals() for p in points}
+        with store.read() as db:
+            db.execute("BEGIN")
+            for p, minute, (n, a, b, pairs) in _device_minutes(db, store.stream, points, start, end):
+                counts[p] += n
+                first.setdefault(p, minute + a)
+                _interval(gaps[p], last.get(p), minute + a)
+                for left, right in pairs:
+                    _interval(gaps[p], minute + left, minute + right)
+                last[p] = minute + b
+        return first, last, counts, gaps
+    return read_hour
+
+
+def _combine(row, part):
+    if not part["count"]:
+        return
+    row["count"] += part["count"]
+    row["latest"] = (part["latest"] + row["latest"])[:8]
+    a, b = part["longest"]
+    longest = row["longest"]
+    if not longest or b - a >= longest[1] - longest[0]:
+        row["longest"] = [a, b]
+
+
+def _previous_times(db, store, start, now):
+    cutoff = now - RECEIPT_RETENTION
+    if start < midnight(now) + DAY - RECEIPT_RETENTION:
+        return None
+    return dict(db.execute("""
+        SELECT point, MAX(last_at) FROM history_bucket
+        WHERE stream=? AND step=? AND bucket>=? AND bucket<? AND last_at>=?
+        GROUP BY point
+    """, (store.stream, HOUR, cutoff - cutoff % HOUR, start, cutoff)))
+
+
+def _sample_intervals(store, slots, start, end, previous):
+    """Completed intervals by the day of the next reading, after replay repair."""
+    if previous is None:
+        return None
+    totals = {}
+    for point, _, count, *_ in slots:
+        totals[point] = totals.get(point, 0) + count
+    result = dict(thresholdMs=FRESH_MS, byPoint={}, incomplete=[])
+    if not totals:
+        return result
+    incomplete = set()
+    gaps = {p: _empty_intervals() for p in totals}
+    if store.mode == "simulation":
+        # Simulation frames with data have one validated clock for the entire
+        # catalog. Exclude explicit empty frames. Replays retain the same clock.
+        with store.read() as db:
+            times = [r[0] for r in db.execute("""
+                SELECT sent FROM received_delivery WHERE stream=? AND sent>=? AND sent<? AND offline=0
+                ORDER BY sent
+            """, (store.stream, start, end))]
+        incomplete = {p for p, count in totals.items() if count != len(times)}
+        if times:
+            _, first, _, intervals = _pattern(times)
+            shared = _empty_intervals()
+            for a, b in intervals:
+                _interval(shared, a, b)
+            for p, row in gaps.items():
+                _interval(row, previous.get(p), first)
+                _combine(row, shared)
+    else:
+        # Keep the writer unblocked between hours. Match each detail read
+        # against the authoritative minute snapshot. Concurrent backfill or
+        # incomplete older records must never produce an inferred interval.
+        for hour, selections in groupby(slots, key=lambda s: s[1]):
+            scoped = tuple(selections)
+            first, last, counts, found = store.device_clock(scoped, min(hour + HOUR, end))
+            for p, _, count, *_ in scoped:
+                if counts[p] != count:
+                    incomplete.add(p)
+                    continue
+                _interval(gaps[p], previous.get(p), first[p])
+                _combine(gaps[p], found[p])
+                previous[p] = last[p]
+    result["incomplete"] = sorted(incomplete)
+    result["byPoint"] = {p: row for p, row in gaps.items() if row["count"] and p not in incomplete}
+    return result
+
+
 def _quality_rows(points, observed, end, slots, fresh):
     size = (end - observed) // MINUTE if observed is not None else 0
     rows = {p: dict(point=p, count=0, backfillCount=0, stale=p not in fresh, minutes=bytearray(b"0" * size))
@@ -258,8 +416,9 @@ def quality(stores, scope, day, now):
             observed, slots = _minute_counts(db, store, points, start, end)
             info = dict(gatewayId=gateway, source=store.mode, lastReceivedAt=received,
                         connected=connected, observedFrom=observed)
-            pending.append((info, points, slots, fresh))
-    # Materialize the wire representation after releasing the SQLite read lock.
-    channels = [dict(info, points=_quality_rows(points, info["observedFrom"], end, slots, fresh))
-                for info, points, slots, fresh in pending]
+            pending.append((store, info, points, slots, fresh, _previous_times(db, store, start, now)))
+    # Release the snapshot before inspecting device receipt clocks.
+    channels = [dict(info, points=_quality_rows(points, info["observedFrom"], end, slots, fresh),
+                     intervals=_sample_intervals(store, slots, start, end, previous))
+                for store, info, points, slots, fresh, previous in pending]
     return dict(start=start, end=end, generatedAt=now, channels=channels)

@@ -114,6 +114,7 @@ class HistoryStatisticsApiTests(unittest.TestCase):
         self.assertEqual(channel["observedFrom"], self.clock-180000)
         point = next(p for p in channel["points"] if p["point"] == "in1.p")
         self.assertEqual(point, dict(point="in1.p", minutes="201", count=2, backfillCount=1, stale=False))
+        self.assertEqual(channel["intervals"]["byPoint"]["in1.p"]["latest"], [[earlier, self.clock-1]])
         for bad in ("point=in1.p", "date=", "date=a&date=b", "date=2026-02-29", "date=invalid",
                     "date=" + (self.today-timedelta(days=31)).isoformat(),
                     "date=" + (self.today+timedelta(days=1)).isoformat()):
@@ -200,3 +201,13 @@ class HistoryStatisticsApiTests(unittest.TestCase):
         self.assertEqual({p["minutes"] for p in west["points"]}, {"20"})
         self.assertTrue(all(p["point"].startswith("pv1.") for p in east["points"]))
         self.assertTrue(all(p["point"].startswith("pv2.") and p["point"] != "pv2.temp" for p in west["points"]))
+        at = self.clock - 30000
+        channel = channels[1]
+        values = {p: [at, 0] for p in point_ids(channel["devices"])}
+        batch = dict(base, sentAt=self.clock, frames=[dict(base, scenario="normal", sentAt=at, samples=values)])
+        self.request(BACKFILL_PATH, data=batch, channel=channel)
+        east, west = self.request(QUALITY)["channels"]
+        self.assertEqual(east["intervals"]["byPoint"], {})
+        self.assertEqual(set(west["intervals"]["byPoint"]), {r["point"] for r in west["points"]})
+        self.assertEqual(west["intervals"]["byPoint"]["pv2.p"]["latest"], [[self.clock-120000, at]])
+        self.assertNotIn("pv2.temp", str(west))

@@ -172,6 +172,118 @@ class StatisticsTest(unittest.TestCase):
     def quality(self, now, day=None):
         return quality([self.store], frozenset({POINT, "in1.i"}), day, now)
 
+    def intervals(self, now=T+MINUTE, day=None):
+        return self.quality(now, day)["channels"][0]["intervals"]
+
+    def test_subminute_clock_ignores_heartbeat_and_counts_true_zero(self):
+        for sent, at in ((1000, 100), (2000, 100), (4000, 200), (7000, 200),
+                         (34500, 32729), (50000, 32729), (62800, 62728)):
+            self.assertTrue(self.store.accept(frame(T+sent, 0, at=T+at)))
+        self.assertFalse(self.intervals(T+59000)["byPoint"])
+        actual = self.intervals(T+120000)
+        pair = [T+200, T+32729]
+        self.assertEqual(actual, dict(thresholdMs=30000, incomplete=[],
+                                      byPoint={POINT: dict(count=1, latest=[pair], longest=pair)}))
+        self.assertEqual(self.quality(T+120000)["channels"][0]["points"][1]["minutes"], "11")
+        # A duplicate or a full replay must repair the interval once, with
+        # no dependence on the current state of the gateway or a browser.
+        for _ in range(2):
+            self.assertTrue(self.store.accept_backfill([frame(T+20000, 0, at=T+15000)], T+64000))
+            self.assertEqual(self.intervals(T+120000)["byPoint"], {})
+            self.assertEqual(self.intervals(T+120000)["incomplete"], [])
+
+    def test_replay_times_before_first_live_and_reclassification_are_unique(self):
+        self.assertTrue(self.store.accept(frame(T+49000, 1, at=T+48000)))
+        batch = [frame(T+500, 1), frame(T+48300, 1, at=T+48000)]
+        self.assertTrue(self.store.accept_backfill(batch, T+62000))
+        self.store = ReceivedSamples(self.docs, "meter", "ingest")
+        self.assertEqual(self.intervals()["byPoint"][POINT]["latest"], [[T+500, T+48000]])
+        self.assertTrue(self.store.accept_backfill([frame(T+23000, 0)], T+63000))
+        self.assertEqual(self.intervals()["byPoint"], {})
+        self.assertEqual(self.intervals()["incomplete"], [])
+
+    def test_replay_only_minutes_and_overlapping_channel_point_names(self):
+        self.store.accept(frame(T+2*MINUTE, None))
+        at = [T+100, T+40000, T+61000, T+93000]
+        self.assertTrue(self.store.accept_backfill([frame(t, 0) for t in at], T+2*MINUTE+1))
+        self.assertEqual(self.intervals(T+2*MINUTE)["byPoint"][POINT]["latest"], [at[2:], at[:2]])
+        other = ReceivedSamples(self.docs, "other", "ingest")
+        other.accept(frame(T+9000, 0))
+        allowed = quality([other], {POINT}, None, T+2*MINUTE)["channels"][0]
+        self.assertEqual(allowed["intervals"]["byPoint"], {})
+        self.assertNotIn(POINT, str(quality([self.store], {"in1.i"}, None, T+2*MINUTE)))
+
+    def test_receipt_arriving_between_snapshot_and_hour_is_deferred_then_repaired(self):
+        self.store.accept(frame(T+1000, 3))
+        self.store.accept(frame(T+51000, 4))
+        read = self.store.device_clock
+
+        def insert_late(*args):
+            self.store.device_clock = read
+            self.assertTrue(self.store.accept_backfill([frame(T+24000, 2)], T+55000))
+            return read(*args)
+
+        self.store.device_clock = insert_late
+        self.assertEqual(self.intervals(), dict(thresholdMs=30000, byPoint={}, incomplete=[POINT]))
+        self.assertEqual(self.intervals(), dict(thresholdMs=30000, byPoint={}, incomplete=[]))
+
+    def test_cache_reuses_unaffected_hours_and_respects_scope(self):
+        for t in (T+100, T+47000, T+HOUR+50, T+HOUR+45000):
+            self.store.accept(dict(sentAt=t, samples={POINT: [t, 0], "in1.i": [t, 1]}, scenario="normal"))
+        end = T + 2*HOUR
+        pair = [T+47000, T+HOUR+50]
+        self.assertEqual(self.intervals(end)["byPoint"][POINT]["longest"], pair)
+        self.assertEqual(self.intervals(end)["byPoint"][POINT]["count"], 3)
+        self.assertEqual(self.store.device_clock.cache_info().hits, 2)
+        self.store.accept_backfill([frame(T+24000, 4)], end+100)
+        changed = self.intervals(end)
+        self.assertEqual(self.store.device_clock.cache_info().hits, 3)
+        self.assertEqual(changed["byPoint"][POINT]["count"], 2)
+        self.assertEqual(changed["byPoint"]["in1.i"]["count"], 3)
+        scoped = quality([self.store], {POINT}, None, end)
+        self.assertNotIn("in1.i", str(scoped))
+        self.assertEqual(self.store.device_clock.cache_info().hits, 3)
+
+    def test_intervals_midnight_boundaries_and_retention(self):
+        self.store.accept(frame(T-30000, 3))
+        self.store.accept(frame(T, 4))
+        self.store.accept(frame(T+30000, 5))
+        self.store.accept(frame(T+60000, 6))
+        previous = self.intervals(T+MINUTE, "2026-07-31")
+        self.assertFalse(previous["byPoint"])
+        result = self.intervals()["byPoint"][POINT]
+        self.assertEqual(result["latest"], [[T, T+30000], [T-30000, T]])
+        self.assertEqual(result["longest"], result["latest"][0])
+        self.assertEqual(self.intervals(T+2*MINUTE)["byPoint"][POINT]["count"], 3)
+        self.assertEqual(self.intervals(T+RETENTION-1, "2026-08-01")["byPoint"][POINT]["count"], 2)
+        self.assertIsNone(self.intervals(T+RETENTION, "2026-08-01"))
+
+    def test_limit_recent_pairs_without_losing_peak_or_total(self):
+        self.store.accept(frame(T, 0))
+        for i in range(13):
+            self.store.accept(frame(T+100000+30000*i, i))
+        row = self.intervals(T+10*MINUTE)["byPoint"][POINT]
+        self.assertEqual((row["count"], len(row["latest"])), (13, 8))
+        self.assertEqual(row["longest"], [T, T+100000])
+        self.assertEqual(row["latest"][0], [T+430000, T+460000])
+        self.assertNotIn(row["longest"], row["latest"])
+
+    def test_partial_records_do_not_create_intervals_from_decimated_chart(self):
+        for t in [T+1, T+50000]:
+            self.store.accept(frame(t, 1))
+        with self.docs.write() as db:
+            db.execute("DELETE FROM history_device_receipt")
+        self.assertEqual(self.intervals(), dict(thresholdMs=30000, byPoint={}, incomplete=[POINT]))
+
+    def test_frame_clock_excludes_empty_frames_and_replay_repairs_an_interval(self):
+        self.store = ReceivedSamples(self.docs, "upstream", "simulation")
+        self.store.point_scope = frozenset([POINT])
+        for offset, value in [(500, 0), (20000, None), (47000, 10)]:
+            self.assertTrue(self.store.accept(frame(T+offset, value)))
+        self.assertEqual(self.intervals()["byPoint"][POINT]["latest"], [[T+500, T+47000]])
+        self.assertTrue(self.store.accept_backfill([frame(T+21000, 4)], T+70000))
+        self.assertEqual(self.intervals(), dict(thresholdMs=30000, byPoint={}, incomplete=[]))
+
     def test_no_evidence_does_not_imply_a_lost_day(self):
         def channel():
             return self.quality(T + 4 * MINUTE)["channels"][0]
