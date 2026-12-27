@@ -17,6 +17,8 @@ import { allows } from './permissions'
 import { apiFetch, session } from './session'
 import { currentInventory, parkSite } from './siteInventory'
 import { hasCurrentStationAccess } from './siteScope'
+import { currentStation } from './projectProfile'
+import { useAnalysisSetting } from './useAnalysisSetting'
 import { inventoryBridgeUrl, useInventoryBridge } from './useInventoryBridge'
 import type { Point } from './model'
 
@@ -39,7 +41,15 @@ const sites = computed(() => inventory.value.sites.filter(item => item.projectId
 const site = computed(() => sites.value.find(item => item.id === (query.value.get('site') ?? sites.value[0]?.id)))
 const storageKey = computed(() => demo.value && site.value && allows('analysis.view') ? 'huineng.benchmark.demo.v1.' + encodeURIComponent(site.value.id) : '')
 const storageError = ref('')
-const book = shallowRef<BenchmarkBook>()
+const localBook = shallowRef<BenchmarkBook>()
+const remoteBook = useAnalysisSetting<BenchmarkBook>('benchmark', computed(() => !demo.value && site.value?.id === currentStation ? {} : undefined), raw => {
+  const book = decodeBenchmarkBook(raw)
+  if (!book || book.production.some(r => r.source !== 'manual')) throw new Error('能效档案格式无效')
+  return book
+})
+const book = computed<BenchmarkBook|undefined>(() => demo.value ? localBook.value : remoteBook.value.value ??
+  (['ready', 'saving'].includes(remoteBook.state.value) ? { version: 1, processes: [], products: [], production: [] } : undefined))
+const editable = computed(() => demo.value ? !!storageKey.value : remoteBook.writable.value)
 const selectedId = ref('')
 const selected = computed(() => book.value?.products.find(item => item.id === selectedId.value) ?? book.value?.products[0])
 const activeProcess = computed(() => book.value?.processes.find(item => item.id === selected.value?.processId))
@@ -51,7 +61,7 @@ const dayLabels = computed(() => days.value.map(day => day.start + 12 * HOUR))
 const inputs = shallowRef(new Map<string, CustomFeed>())
 const pending = ref(false)
 const refreshIndex = ref(0)
-const requestedPoints = computed(() => demo.value && site.value?.id === parkSite ? (book.value?.processes ?? [])
+const requestedPoints = computed(() => site.value?.id === (demo.value ? parkSite : currentStation) ? (book.value?.processes ?? [])
   .flatMap(process => pointsById.value.has(process.point) ? [process.point] : []).sort().join(',') : '')
 let loadedKey = ''
 
@@ -117,16 +127,32 @@ function load(owner: string, id: string) {
 
 function syncBook(scopeChange: boolean) {
   storageError.value = ''
-  if (scopeChange) { book.value = undefined; modal.value = undefined; selectedId.value = ''; saved.value = '' }
+  if (scopeChange) { localBook.value = undefined; modal.value = undefined; selectedId.value = ''; saved.value = '' }
   const key = storageKey.value
   if (!key || !site.value) return
-  try { book.value = load(key, site.value.id) }
+  try { localBook.value = load(key, site.value.id) }
   catch { storageError.value = '无法读取本站能效档案。' }
 }
 
 function storageChanged(event: StorageEvent) { if (event.key === storageKey.value || event.key === null) syncBook(false) }
 
 async function write(change: (latest: BenchmarkBook) => BenchmarkBook | undefined, message: string) {
+  if (!editable.value || !book.value || busy.value) return
+  if (!demo.value) {
+    const next = change(book.value)
+    if (!next) return
+    const owner = session.value?.user?.id
+    busy.value = true
+    try {
+      const ok = await remoteBook.save(next, remoteBook.revision.value)
+      if (owner !== session.value?.user?.id) return
+      if (!ok) { formError.value = remoteBook.warning.value || '保存失败'; return }
+      saved.value = message
+      modal.value = undefined
+      formError.value = ''
+    } finally { busy.value = false }
+    return
+  }
   const key = storageKey.value
   const id = site.value?.id
   if (!key || !id || busy.value) return
@@ -135,7 +161,7 @@ async function write(change: (latest: BenchmarkBook) => BenchmarkBook | undefine
     const next = change(load(key, id))
     if (!next) return
     localStorage.setItem(key, JSON.stringify(next))
-    book.value = next
+    localBook.value = next
     formError.value = ''
     saved.value = message
     modal.value = undefined
@@ -225,7 +251,7 @@ function exportBenchmark() {
     '当前单耗目标', '单耗差值', '万元产值电耗', '当前万元目标', '万元差值', '核算状态'], ...exportRows], `能效对标-${site.value.id}-${date.value}.csv`)
 }
 
-watch(storageKey, () => syncBook(true), { immediate: true })
+watch([storageKey, () => session.value?.user?.id, () => site.value?.id], () => syncBook(true), { immediate: true })
 watch([tab, requestedPoints, () => site.value?.id, date, spanDays, refreshIndex], async ([view, ids, id], _, cleanup) => {
   if (view !== 'analysis') return
   const window = range.value
@@ -272,9 +298,17 @@ onBeforeUnmount(() => window.removeEventListener('storage', storageChanged))
     <EnergyTabs />
 
     <p v-if="!site" class="business-surface benchmark-message" role="status">当前范围没有该站点。</p>
-    <p v-else-if="!demo" class="business-surface benchmark-message" role="status">本站尚未接入实际产量与产值台账。</p>
+    <div v-else-if="!demo && !book" class="business-surface benchmark-bar benchmark-message" role="status">
+      {{ remoteBook.warning.value || '正在读取能效档案…' }}
+      <button v-if="remoteBook.warning.value" type="button" class="button outline" @click="remoteBook.reload">重新读取</button>
+    </div>
     <p v-else-if="storageError" class="business-surface benchmark-message benchmark-warn" role="alert">{{ storageError }}</p>
     <template v-else-if="book">
+      <div v-if="!demo" class="business-surface benchmark-bar benchmark-filter">
+        <span>个人能效档案 · 修订 {{ remoteBook.revision.value }}{{ remoteBook.readOnly.value ? ' · 只读' : '' }}</span>
+        <span v-if="remoteBook.warning.value" class="benchmark-warn" role="alert">{{ remoteBook.warning.value }}</span>
+        <button class="button outline" type="button" :disabled="busy || remoteBook.state.value==='reading'" @click="saved='';remoteBook.reload()">重新读取</button>
+      </div>
       <section class="business-surface benchmark-bar benchmark-filter" aria-label="能效对标条件">
         <nav class="business-segments" aria-label="能效对标子视图">
           <button v-for="item in tabs" :key="item.id" type="button" :aria-pressed="tab === item.id" @click="updateRouteQuery({ benchmark: item.id }, { replace: false })">{{ item.label }}</button>
@@ -321,32 +355,32 @@ onBeforeUnmount(() => window.removeEventListener('storage', storageChanged))
 
       <section v-else-if="tab === 'production'" class="business-surface benchmark-surface" aria-labelledby="benchmark-production-title">
         <header class="benchmark-bar benchmark-panel-head"><h2 id="benchmark-production-title">日产量与产值</h2>
-          <button type="button" class="button primary" :disabled="!products.length" @click="startOutput()"><Plus :size="15" aria-hidden="true" />录入产量产值</button></header>
+          <button v-if="editable" type="button" class="button primary" :disabled="!products.length" @click="startOutput()"><Plus :size="15" aria-hidden="true" />录入产量产值</button></header>
         <div v-if="production.length" class="benchmark-scroll" role="region" aria-label="产量产值记录表" tabindex="0"><table class="benchmark-table">
           <thead><tr><th scope="col">日期</th><th scope="col">产品</th><th scope="col">产量</th><th scope="col">产值（元）</th><th scope="col">来源</th><th scope="col">操作</th></tr></thead>
           <tbody><tr v-for="row in production" :key="row.day + row.productId"><th scope="row">{{ row.day }}</th><td>{{ byId(row.productId)?.name }}</td>
             <td>{{ fixedText(row.quantity, 3) }} {{ byId(row.productId)?.unit }}</td><td>{{ fixedText(row.cents, 2) }}</td><td>{{ row.source === 'sample' ? '预设产量' : '手工录入' }}</td>
-            <td><button type="button" class="detail-link" :aria-label="`编辑 ${row.day} ${byId(row.productId)?.name}`" @click="startOutput(row)">编辑</button></td></tr></tbody>
+            <td><button v-if="editable" type="button" class="detail-link" :aria-label="`编辑 ${row.day} ${byId(row.productId)?.name}`" @click="startOutput(row)">编辑</button><span v-else>—</span></td></tr></tbody>
         </table></div>
         <p v-else class="benchmark-message">暂无产量产值记录。</p>
       </section>
 
       <div v-else class="benchmark-config-grid">
         <section class="business-surface benchmark-surface" aria-labelledby="benchmark-process-head">
-          <header class="benchmark-bar benchmark-panel-head"><h2 id="benchmark-process-head">工序与计量</h2><button type="button" class="button primary" :disabled="processes.length >= 12"
+          <header class="benchmark-bar benchmark-panel-head"><h2 id="benchmark-process-head">工序与计量</h2><button v-if="editable" type="button" class="button primary" :disabled="processes.length >= 12"
             @click="startProcess()"><Plus :size="15" aria-hidden="true" />新增工序</button></header>
           <div class="benchmark-scroll"><table class="benchmark-table"><thead><tr><th scope="col">工序</th><th scope="col">用电回路</th><th scope="col">操作</th></tr></thead>
             <tbody><tr v-for="process in processes" :key="process.id"><th scope="row">{{ process.name }}</th><td>{{ pointsById.get(process.point) || '回路未接入' }} · {{ process.point }}</td>
-              <td><button type="button" class="detail-link" :aria-label="`编辑工序 ${process.name}`" @click="startProcess(process)">编辑</button></td></tr></tbody>
+              <td><button v-if="editable" type="button" class="detail-link" :aria-label="`编辑工序 ${process.name}`" @click="startProcess(process)">编辑</button><span v-else>—</span></td></tr></tbody>
           </table></div>
         </section>
         <section class="business-surface benchmark-surface" aria-labelledby="benchmark-products-head">
-          <header class="benchmark-bar benchmark-panel-head"><h2 id="benchmark-products-head">产品与目标</h2><button type="button" class="button primary" :disabled="!processes.length || products.length >= 12"
+          <header class="benchmark-bar benchmark-panel-head"><h2 id="benchmark-products-head">产品与目标</h2><button v-if="editable" type="button" class="button primary" :disabled="!processes.length || products.length >= 12"
             @click="startProduct()"><Plus :size="15" aria-hidden="true" />新增产品</button></header>
           <div class="benchmark-scroll"><table class="benchmark-table"><thead><tr><th scope="col">产品</th><th scope="col">工序</th><th scope="col">单耗目标</th><th scope="col">万元目标</th><th scope="col">操作</th></tr></thead>
             <tbody><tr v-for="product in products" :key="product.id"><th scope="row">{{ product.name }}</th><td>{{ processes.find(item => item.id === product.processId)?.name }}</td>
               <td>{{ fixedText(product.unitTarget, 3) }} kWh/{{ product.unit }}</td><td>{{ fixedText(product.valueTarget, 3) }} kWh/万元</td>
-              <td><button type="button" class="detail-link" :aria-label="`编辑产品 ${product.name}`" @click="startProduct(product)">编辑</button></td></tr></tbody>
+              <td><button v-if="editable" type="button" class="detail-link" :aria-label="`编辑产品 ${product.name}`" @click="startProduct(product)">编辑</button><span v-else>—</span></td></tr></tbody>
           </table></div>
         </section>
       </div>
@@ -375,7 +409,7 @@ onBeforeUnmount(() => window.removeEventListener('storage', storageChanged))
         </template>
         <p v-if="formError" class="ops-error ops-full" role="alert">{{ formError }}</p>
         <div class="ops-form-actions ops-full"><button type="button" class="ops-button" @click="modal = undefined">取消</button>
-          <button type="submit" class="ops-button ops-primary" :disabled="busy">保存</button></div>
+          <button type="submit" class="ops-button ops-primary" :disabled="busy || !editable">保存</button></div>
       </form>
     </OpsDialog>
   </main>

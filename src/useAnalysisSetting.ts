@@ -3,7 +3,7 @@ import { AnalysisRecordError, request } from './analysisRecords'
 import { allows } from './permissions'
 import { session } from './session'
 
-type Setting = 'tariffs' | 'solar-options' | 'storage-options'
+type Setting = 'tariffs' | 'solar-options' | 'storage-options' | 'benchmark' | 'efficiency'
 type State = 'idle' | 'reading' | 'ready' | 'saving' | 'stale'
 
 // Only authenticated accounts use the project store. Local migration is always

@@ -2,12 +2,11 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createServer } from 'vite'
-import vue from '@vitejs/plugin-vue'
 import { chromium } from 'playwright-core'
 import { chooseField } from './select-fields.mjs'
 
-const vite = await createServer({ configFile: false, plugins: [vue()], cacheDir: 'node_modules/.vite-energy-benchmark',
-  server: { host: '127.0.0.1', port: 18770, hmr: false } })
+const vite = await createServer({ cacheDir: 'node_modules/.vite-energy-benchmark',
+  server: { host: '127.0.0.1', port: 0, hmr: false, fs: { allow: [process.cwd()] } } })
 await vite.listen()
 const origin = new URL(vite.resolvedUrls.local[0]).origin
 const browser = await chromium.launch({ channel: 'msedge' })
@@ -32,10 +31,22 @@ async function visit({ width = 1366, theme = 'dark', session = { mode: 'demo' } 
   await page.clock.setFixedTime(now)
   await page.addInitScript(mode => localStorage.setItem('huineng.appearance.v1', JSON.stringify({ mode, shape: 'flat', accent: 'blue' })), theme)
   const queries = []
+  const record = { siteId: '@current-station', revision: 0, value: null }
   await page.route('**/api/**', route => {
     const url = new URL(route.request().url())
     if (url.pathname === '/api/session') return route.fulfill({ json: session })
     if (url.pathname === '/api/telemetry') return route.fulfill({ json: { timestamp: now, scenario: 'normal', points } })
+    if (url.pathname === '/api/analysis/benchmark') {
+      assert.equal(route.request().headers()['x-analysis-account'], session.user?.id)
+      if (route.request().method() === 'POST') {
+        const edit = route.request().postDataJSON()
+        assert.equal(edit.siteId, record.siteId)
+        if (edit.revision !== record.revision) return route.fulfill({ status: 409, json: { error: '版本过期' } })
+        record.revision++
+        record.value = edit.value
+      }
+      return route.fulfill({ json: record })
+    }
     if (url.pathname !== '/api/history') return route.fulfill({ json: {} })
     const point = url.searchParams.get('point')
     const end = Number(url.searchParams.get('end') || now)
@@ -49,7 +60,7 @@ async function visit({ width = 1366, theme = 'dark', session = { mode: 'demo' } 
     return route.fulfill({ json: { source: 'simulation', point, unit: 'kW', samples } })
   })
   await page.goto(`${origin}/#/energy?view=benchmark`)
-  return { page, queries }
+  return { page, queries, record }
 }
 
 async function capture(page, file) { if (screenshots) await page.screenshot({ path: join(screenshots, file) }) }
@@ -120,14 +131,59 @@ try {
   assert.equal(await main(mobile).evaluate(element => element.scrollWidth), await main(mobile).evaluate(element => element.clientWidth))
   await capture(mobile, 'energy-benchmark-390.png')
 
-  const { page: official, queries: officialCalls } = await visit({ session: formal })
-  await main(official).getByText('本站尚未接入实际产量与产值台账。', exact('本站尚未接入实际产量与产值台账。')).waitFor()
+  const { page: official, queries: officialCalls, record } = await visit({ session: formal })
+  await main(official).getByText('先在产品与工序中登记产品和计量回路。').waitFor()
   assert.deepEqual(officialCalls, [])
+  await button(official, '产品与工序').click()
+  await button(official, '新增工序').click()
+  const step = dialog(official, '新增工序')
+  await step.getByLabel('工序名称').fill('冲压')
+  await chooseField(step, '关联用电回路', 'out1.p')
+  await button(step, '保存').click()
+  await main(official).getByText('工序已保存。').waitFor()
+  await button(official, '新增产品').click()
+  const target = dialog(official, '新增产品')
+  await target.getByLabel('产品名称').fill('工装件')
+  await chooseField(target, '关联工序', { label: '冲压' })
+  await target.getByLabel('单耗目标（kWh/件）').fill('1.25')
+  await target.getByLabel('万元目标（kWh/万元）').fill('250')
+  await button(target, '保存').click()
+  await main(official).getByText('产品与目标已保存。').waitFor()
+  await button(official, '产量产值').click()
+  await button(official, '录入产量产值').click()
+  const entry = dialog(official, '录入产量产值')
+  await entry.getByLabel('产量（件）').fill('400')
+  await entry.getByLabel('产值（元）').fill('30000')
+  await button(entry, '保存').click()
+  await main(official).getByText('产量产值已保存。').waitFor()
+  assert.equal(record.revision, 3)
+  assert.deepEqual(record.value.production.map(row => [row.quantity, row.cents, row.source]), [[400000, 3000000, 'manual']])
+  await official.reload()
+  await button(official, '指标对标').click()
+  await main(official).getByText('电耗 · 网关历史', { exact: true }).first().waitFor()
+  const line = official.getByRole('region', exact('同日产品对标表')).locator('tbody tr').first()
+  assert.match(await line.innerText(), /工装件.*600.*1\.5.*kWh\/件/s)
+  assert.deepEqual(officialCalls.map(row => row.point), ['out1.p'])
+  await button(official, '产量产值').click()
+  await button(official, '编辑 2026-12-16 工装件').click()
+  record.revision++
+  record.value.production[0].quantity = 500000
+  await button(entry, '保存').click()
+  await entry.getByText('其他终端已更新，请重新读取').waitFor()
+  await button(entry, '取消').click()
+  await button(official, '重新读取').click()
+  await main(official).getByText('个人能效档案 · 修订 4').waitFor()
+  await button(official, '编辑 2026-12-16 工装件').click()
+  assert.equal(await entry.getByLabel('产量（件）').inputValue(), '500')
+  const { page: readonly } = await visit({ session: { ...formal, user: { ...formal.user, sso: true } } })
+  await main(readonly).getByText('个人能效档案 · 修订 0 · 只读').waitFor()
+  await button(readonly, '产品与工序').click()
+  assert.equal(await button(readonly, '新增工序').count(), 0)
   const { page: foreign, queries: foreignCalls } = await visit({ session: { ...formal, user: { ...formal.user, siteScope: ['other-site'] } } })
   await foreign.getByRole('heading', exact('当前账号没有可访问的站点')).waitFor()
   assert.deepEqual(foreignCalls, [])
   assert.deepEqual(errors, [])
-  console.log('Energy benchmark: bound circuits, production value, honest intensity, unit/coverage handling, isolation, CSV and 390px passed.')
+  console.log('Energy benchmark: units, records, intensity, coverage, isolation, account reload, conflict, SSO, CSV and 390px passed.')
 } finally {
   await browser.close()
   await vite.close()
