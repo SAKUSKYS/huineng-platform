@@ -30,6 +30,7 @@ NAMES = {
     "station-control": "出线分合闸", "operation-security": "操作验证与模板同步",
     "notification-templates": "通知模板库", "notification-templates/published": "已发布通知模板",
     "notification-templates/draft": "保存通知模板草稿", "notification-templates/publish": "发布通知模板",
+    "notification-templates/history": "通知模板发布历史", "notification-templates/restore": "恢复通知模板草稿",
     "point-table": "采集模型与点表版本",
     "alarms": "告警事件", "alarm": "告警详情", "alarms/acknowledge": "确认告警",
     "alarms/notes": "告警备注", "scenario": "切换网关工况", "report-archive": "运行日报",
@@ -223,7 +224,9 @@ def describe(path, method, points, provider=False):
         else:
             item.update(access="客户管理员 / 本机运维", note="提交站点名称 name、HTTPS 地址 origin 和当前 revision。清空地址将撤下绑定码。")
     if key == "operation-security" and not provider:
-        item.update(access="本站开关操作员 / 管理员", note="操作密码、手机绑定与单次验证码仅在本站校验。模板同步仅限本站管理员。")
+        item.update(access="本站开关操作员 / 管理员", note="操作密码、手机绑定与单次验证码仅在本站校验。"
+                    "模板同步仅限本站管理员。先提交 syncPreview 核对发布内容，再提交 sync、confirmation 和 confirmControl。"
+                    "操作验证码模板有变更时须单独确认，版本冲突后重新预览。")
     if key == "station-control" and not provider:
         item.update(access="查看设备" if action else "查看设备及出线分合闸")
         if action:

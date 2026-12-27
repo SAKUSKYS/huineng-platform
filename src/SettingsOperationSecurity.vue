@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { Check, KeyRound, Mail, MessageSquare, RefreshCw, ShieldCheck, Smartphone } from 'lucide-vue-next'
-import { securityMessage, securityRequest, type SecurityAction, type SecurityProfile } from './operationSecurity'
+import { securityMessage, securityRequest, type SecurityAction, type SecurityProfile, type TemplateCandidate } from './operationSecurity'
 import { session, accountDisplayName } from './session'
 
 type Editor = 'password' | 'phone' | 'method'
@@ -20,6 +20,23 @@ const templates = [
 const chosen = ref<typeof templates[number]['key']>('controlSms')
 const profile = shallowRef<SecurityProfile>()
 const preview = computed(() => profile.value?.templates[chosen.value])
+const candidate = shallowRef<TemplateCandidate>()
+const controlAccepted = ref(false)
+const syncStatus = ref('')
+const fields = [
+  { key:'signature', label:'短信签名' }, { key:'templateId', label:'模板编号' },
+  { key:'subject', label:'邮件主题' }, { key:'body', label:'正文' },
+] as const
+const changes = computed(() => {
+  const installed = profile.value?.templates
+  const published = candidate.value?.templates
+  if (!installed || !published) return []
+  return templates.map(item => ({
+    ...item, rows:fields.filter(({ key }) => installed[item.key][key] !== published[item.key][key]).map(field => ({
+      ...field, current:installed[item.key][field.key], incoming:published[item.key][field.key],
+    })),
+  })).filter(item => item.rows.length)
+})
 const editor = ref<Editor>()
 const current = ref('')
 const next = ref('')
@@ -74,7 +91,9 @@ let timer: number | undefined
 let disposed = false
 function reset(to?: Editor) {
   current.value = next.value = confirm.value = phone.value = smsCode.value = challenge.value = ''
-  failure.value = result.value = ''
+  candidate.value = undefined
+  controlAccepted.value = false
+  failure.value = result.value = syncStatus.value = ''
   pendingPhone.value = false
   expires.value = 0
   editor.value = to
@@ -84,15 +103,14 @@ function choose(key: Editor) {
 }
 async function perform(input?: SecurityAction) {
   if (busy.value) return
-  failure.value = result.value = ''
+  failure.value = result.value = syncStatus.value = ''
   busy.value = true
-  const before = profile.value?.templateRevision
   if (input?.action !== 'currentSend') current.value = next.value = confirm.value = ''
   smsCode.value = ''
   try {
     const data = await securityRequest(input)
     if (disposed) return
-    const { challengeId, expiresIn, ...safe } = data
+    const { challengeId, expiresIn, candidate:publication, ...safe } = data
     profile.value = safe
     if (input?.action === 'bindSend' || input?.action === 'currentSend') {
       challenge.value = challengeId!
@@ -102,13 +120,29 @@ async function perform(input?: SecurityAction) {
       return
     }
     reset()
+    if (input?.action === 'syncPreview') {
+      if (publication!.revision === safe.templateRevision) syncStatus.value = '本站已是最新版本。'
+      else candidate.value = publication
+      return
+    }
+    if (input?.action === 'sync') {
+      syncStatus.value = '本站已同步至 V' + safe.templateRevision + '。'
+      return
+    }
     if (input) result.value = {
-      sync: before === safe.templateRevision ? '当前已是最新版本。' : '通知模板已同步。',
       password: '操作密码已保存。', method: '验证方式已切换。', bind: '验证手机已绑定。', controlSend: '',
     }[input.action]
   } catch (error) {
-    if (!disposed) failure.value = securityMessage(error)
+    if (!disposed) {
+      if (input?.action === 'sync' || input?.action === 'syncPreview') reset()
+      failure.value = securityMessage(error)
+    }
   } finally { busy.value = false }
+}
+function synchronize() {
+  const update = candidate.value
+  if (!update || !profile.value?.canManage || (update.controlChanged && !controlAccepted.value)) return
+  void perform({ action:'sync', confirmation:update.confirmation, confirmControl:controlAccepted.value })
 }
 function save() {
   if (!ready.value) return
@@ -146,7 +180,7 @@ onBeforeUnmount(() => { disposed = true; window.clearInterval(timer); reset() })
               <small v-if="item.key === 'phone'" :class="{ success:profile.smsReady }">{{ smsStatus }}</small>
               <small v-if="item.key === 'method' && !profile.phone">绑定手机后可使用短信</small>
             </span>
-            <button type="button" :disabled="busy || (item.key === 'method' && (!profile.phone || !profile.smsReady || !profile.passwordSet))"
+            <button type="button" :disabled="busy || !!candidate || (item.key === 'method' && (!profile.phone || !profile.smsReady || !profile.passwordSet))"
               :aria-expanded="editor === item.key" @click="choose(item.key)">{{ editor === item.key ? '收起' : buttons[item.key] }}</button>
           </div>
           <form v-if="item.key === editor" class="edit" autocomplete="off" @submit.prevent="save">
@@ -196,11 +230,37 @@ onBeforeUnmount(() => { disposed = true; window.clearInterval(timer); reset() })
         <h2 id="op-templates-title">通知模板</h2>
         <span class="muted">{{ profile.templateRevision ? '本站版本 V' + profile.templateRevision : '本站默认' }}</span>
         <span v-if="!profile.templateSource" class="muted">未关联服务平台</span>
-        <button v-if="profile.canManage" class="trailing" type="button" :disabled="busy || !!editor || !profile.templateSource"
-          @click="perform({action:'sync'})"><RefreshCw :size="14" />同步模板</button>
+        <button v-if="profile.canManage && !candidate" class="trailing" type="button" :disabled="busy || !!editor || !profile.templateSource"
+          @click="perform({action:'syncPreview'})"><RefreshCw :size="14" />{{ !editor && failure ? '重新核对' : '同步模板' }}</button>
       </header>
       <p v-if="!editor && failure" class="error notice" role="alert">{{ failure }}</p>
-      <div class="previews">
+      <p v-if="syncStatus" class="success notice" role="status"><Check :size="16"/>{{ syncStatus }}</p>
+      <div v-if="candidate && profile.canManage" class="sync-review">
+        <div class="line">
+          <h3><ShieldCheck :size="16" />同步核对</h3>
+          <strong>服务平台 V{{ candidate.revision }}</strong>
+          <span class="muted">{{ changes.length ? changes.length + ' 项模板变更' : '内容一致，仅更新版本号' }}</span>
+        </div>
+        <section v-for="item in changes" :key="item.key" class="sync-item">
+          <h3><component :is="item.icon" :size="15" />{{ item.label }}</h3>
+          <div v-for="row in item.rows" :key="row.key" class="sync-field">
+            <span class="muted">{{ row.label }}</span>
+            <div><small>本站当前</small><p>{{ row.current || '未设置' }}</p></div>
+            <div><small>更新后</small><p>{{ row.incoming || '未设置' }}</p></div>
+          </div>
+        </section>
+        <div class="sync-footer">
+          <label v-if="candidate.controlChanged">
+            <input v-model="controlAccepted" type="checkbox" :disabled="busy" />我已核对并同意替换操作验证码模板
+          </label>
+          <div class="actions">
+            <button type="button" :disabled="busy" @click="reset()">取消</button>
+            <button type="button" class="primary" :disabled="busy || (candidate.controlChanged && !controlAccepted)"
+              @click="synchronize">{{ busy ? '正在同步…' : '确认同步 V' + candidate.revision }}</button>
+          </div>
+        </div>
+      </div>
+      <div v-else class="previews">
         <nav aria-label="通知模板">
           <button v-for="item in templates" :key="item.key" type="button" class="select"
             :aria-pressed="chosen === item.key" @click="chosen = item.key"><component :is="item.icon" :size="15" />{{ item.label }}</button>
@@ -254,6 +314,19 @@ button.select[aria-pressed="true"] { color:var(--theme-link); background:var(--t
 .meta { row-gap:6px; margin-bottom:14px; }
 .meta strong { margin-right:12px; }
 .preview p { line-height:1.8; background:var(--theme-row); color:var(--theme-text); padding:14px; white-space:pre-wrap; border-radius:var(--business-control-radius); }
+.sync-review { padding:0 16px; }
+.sync-review > .line { padding:14px 0; gap:12px; }
+.sync-review strong,.sync-field>div:last-child small { color:var(--theme-link); }
+.sync-item { border-top:1px solid var(--business-rule); padding:12px 0; }
+.sync-field { display:grid; grid-template-columns:90px repeat(2,minmax(0,1fr)); gap:8px; margin-top:8px; }
+.sync-field>span { padding-top:8px; }
+.sync-field>div { background:var(--theme-row); padding:8px 12px; border-radius:var(--business-control-radius); }
+.sync-field>div:last-child { background:var(--theme-accent-soft); }
+.sync-field p { margin-top:4px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; }
+.sync-footer { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 0; border-top:1px solid var(--business-rule); }
+.sync-footer label { display:flex; align-items:center; gap:8px; cursor:pointer; }
+.sync-footer input[type=checkbox] { width:16px; height:16px; flex:none; min-height:0; padding:0; margin:0; accent-color:var(--theme-accent); }
+.sync-footer .actions { margin-left:auto; }
 @media(max-width:780px) {
   .config { margin:0 12px; }
   .config-row { grid-template-columns:minmax(0,1fr) auto; gap:6px 10px; padding:14px 0; }
@@ -269,5 +342,8 @@ button.select[aria-pressed="true"] { color:var(--theme-link); background:var(--t
   button.select { flex:none; width:auto; }
   button.select[aria-pressed="true"] { box-shadow:inset 0 -2px var(--theme-link); }
   .preview { padding:12px; }
+  .sync-review { padding:0 12px; }
+  .sync-field { grid-template-columns:minmax(0,1fr); gap:4px; }
+  .sync-field>span { padding-top:0; }
 }
 </style>

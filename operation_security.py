@@ -1,6 +1,6 @@
 """Project-local switch verification and provider publication cache."""
 from contextlib import closing
-from hmac import compare_digest
+from hmac import compare_digest, digest
 import http.client
 import json
 import os
@@ -132,6 +132,7 @@ class OperationSecurity:
         self.provider_port = None
         self.relay = SmsRelay()
         self.lock = threading.RLock()
+        self._preview_key = token_bytes(32)
         self.challenges = {}
         self.sent = {}
         with server.store.write() as db:
@@ -171,7 +172,7 @@ class OperationSecurity:
                         {"devices.view","devices.control"}.issubset(account["permissions"])),
                     templateRevision=rev,templateSource=bool(self.provider_port),templates=templates)
 
-    def _sync(self, actor):
+    def _publication(self):
         if not self.provider_port:
             raise AccountError("本站尚未关联服务平台。",409)
         try:
@@ -184,15 +185,60 @@ class OperationSecurity:
             raise AccountError("服务平台不可用或模板校验未通过，保留当前版本。",503) from None
         if not revision:
             raise AccountError("服务平台尚未发布模板。",409)
+        return revision, templates
+
+    def _review(self, db, account, session, current, old, revision, templates):
+        # Recheck enrollment and local admin access after the provider round-trip.
+        if account is None:
+            allowed = not CustomerAccounts.configured(db)
+        else:
+            allowed = db.execute("""
+                SELECT 1 FROM customer_account a JOIN customer_session s ON s.account_id=a.id
+                WHERE a.id=? AND s.csrf_token=? AND s.expires>? AND a.enabled=1
+                    AND a.administrator=1 AND a.must_change=0
+            """, (account["id"], session, int(time.time()))).fetchone()
+        if not allowed:
+            raise AccountError("请使用本站管理员账号重新登录。",403)
+        if revision < current or revision == current and templates != old:
+            raise AccountError("模板版本冲突，保留本站版本。",409)
+        # Bind the confirmation to both complete snapshots, this station and the
+        # local session. A restart or any content change requires a new review.
+        context = [self.server.instance_id, self.provider_port, actor_for(account)["id"], session,
+                   current, old, revision, templates]
+        raw = json.dumps(context, sort_keys=True, separators=(",", ":")).encode()
+        confirmation = digest(self._preview_key,raw,"sha256").hex()
+        return dict(revision=revision,templates=templates,confirmation=confirmation,
+                    controlChanged=old["controlSms"] != templates["controlSms"])
+
+    def _sync(self, account, session, body):
+        preview = body["action"] == "syncPreview"
+        if preview:
+            fields(body,"action")
+        else:
+            fields(body,"action","confirmation","confirmControl")
+            if (type(body["confirmControl"]) is not bool or not isinstance(body["confirmation"],str)
+                    or not re.fullmatch(r"[a-f0-9]{64}",body["confirmation"])):
+                raise AccountError("请先核对通知模板变更。")
+        revision, templates = self._publication()
+        if preview:
+            result = self.describe(account)
+            with closing(sqlite3.connect(self.server.store.path,timeout=3)) as db:
+                result["candidate"] = self._review(db,account,session,result["templateRevision"],
+                                                   result["templates"],revision,templates)
+            return result
         with self.server.store.write() as db:
             current, old = published(db)
-            if revision < current or revision == current and templates != old:
-                raise AccountError("模板版本冲突，保留本站版本。",409)
-            if revision == current:
-                return
-            db.execute("INSERT OR REPLACE INTO messaging_publication VALUES(1,?,?)",
-                       (revision,json.dumps(templates,ensure_ascii=False)))
-            CustomerAccounts.audit(db,"operation","security.templates",actor,detail=f"通知模板 V{revision}")
+            review = self._review(db,account,session,current,old,revision,templates)
+            if not compare_digest(body["confirmation"],review["confirmation"]):
+                raise AccountError("本站或服务平台模板已变化，请重新核对。",409)
+            if body["confirmControl"] != review["controlChanged"]:
+                raise AccountError("请单独核对操作验证码模板变更。",409)
+            if revision != current:
+                db.execute("INSERT OR REPLACE INTO messaging_publication VALUES(1,?,?)",
+                           (revision,json.dumps(templates,ensure_ascii=False)))
+                detail = f"通知模板 V{current} → V{revision}" + ("，含操作验证码" if review["controlChanged"] else "")
+                CustomerAccounts.audit(db,"operation","security.templates",actor_for(account),detail=detail)
+        return self.describe(account)
 
     def _password(self, actor, cred, supplied):
         if not cred:
@@ -297,12 +343,10 @@ class OperationSecurity:
         actor = actor_for(account)
         action = body.get("action")
         access = self.describe(account)
-        if action=="sync":
-            fields(body,"action")
+        if action in ("syncPreview","sync"):
             if not access["canManage"]:
                 raise AccountError("仅本站管理员可同步模板。",403)
-            self._sync(actor)
-            return self.describe(account)
+            return self._sync(account,session,body)
         if not access["canConfigure"]:
             raise AccountError("需要本站开关操作权限。",403)
         with self.lock:
