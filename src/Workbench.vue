@@ -624,7 +624,7 @@ onBeforeUnmount(() => {
   .session-tools a { max-width: 80px; }
 }
 @media (max-width: 560px) {
-  .site-context:has(.session-tools) .topbar-site { display: none; }
+  .site-context:has(.session-tools, .login-entry) .topbar-site { display: none; }
   .diagram-switches span { display:none }
   .session-tools a { max-width: clamp(56px, 100vw - 280px, 72px); display: block; line-height: 36px; }
   .session-tools button { min-height: 36px; }
