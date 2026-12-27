@@ -197,8 +197,19 @@ def standalone_handler(handler):
     return StandaloneHandler
 
 
-DEMO_STATIONS = {"power-room": ("HN-ROOM", "distribution"), "solar-station": ("HN-PV", "solar"),
-                 "storage-station": ("HN-ESS", "storage")}
+DEMO_STATIONS = {"power-room": ("room", "HN-ROOM", "distribution"),
+                 "solar-station": ("solar", "HN-PV", "solar"),
+                 "storage-station": ("storage", "HN-ESS", "storage")}
+
+
+def _local_demo_station(deployment, site, manifest):
+    """A cloned project or an independent install must not inherit the local demo channels."""
+    project = manifest.get("projectId")
+    return (deployment.mode == "local" and manifest.get("mode", "demo") == "demo"
+            and site.id not in deployment.grants and deployment.projects.get(site.id) == project
+            and DEMO_STATIONS.get(project) == (site.id, site.tenant_id, manifest.get("profile"))
+            and deployment.projects.get("customer") == "enterprise-demo"
+            and any(p.id == "customer" and p.tenant_id == "LOCAL-PARK" for p in deployment.customers))
 
 
 def linked_projects(deployment, parent, release):
@@ -208,12 +219,20 @@ def linked_projects(deployment, parent, release):
         site = next((s for s in deployment.customers if s.id == entry["instance"]), None)
         if not site or site.id == parent.id or deployment.projects.get(site.id) != entry["project"]:
             continue
-        # Demo workspaces are explicitly paired. A customer can only attach its own projects.
-        if parent.tenant_id != site.tenant_id and not (
-            parent.tenant_id == "LOCAL-PARK" and release.manifest.get("mode", "demo") == "demo"
-            and DEMO_STATIONS.get(entry["project"]) == (site.tenant_id, entry["profile"])
-        ):
-            continue
+        if parent.tenant_id != site.tenant_id:
+            # Only the preset local parent may see even the directory metadata
+            # across tenants. Check the selected child before contacting its port.
+            if (deployment.mode != "local" or parent.id != "customer" or parent.tenant_id != "LOCAL-PARK"
+                    or release.manifest.get("projectId") != "enterprise-demo"
+                    or release.manifest.get("mode", "demo") != "demo"
+                    or DEMO_STATIONS.get(entry["project"]) != (site.id, site.tenant_id, entry["profile"])):
+                continue
+            try:
+                child = deployment.release_for(site)
+            except (OSError, ValueError, RuntimeError):
+                continue  # A missing/unverifiable child must not prevent the parent from starting.
+            if not child or not _local_demo_station(deployment, site, child.manifest):
+                continue
         linked.append((site, entry))
     return linked
 
@@ -252,17 +271,16 @@ def project_directory(deployment, parent, release):
 def station_channels(deployment, parent, release, channel):
     """Intersect the enterprise directory with the station's explicit delegation."""
     stations = []
-    if release.manifest.get("mode", "demo") != "demo":
+    if channel not in ("summary", "notifications") or release.manifest.get("mode", "demo") != "demo":
         return stations
     for site, entry in linked_projects(deployment, parent, release):
         grant = deployment.grants.get(site.id)
-        legacy = (release.manifest["projectId"] == "enterprise-demo" and parent.tenant_id == "LOCAL-PARK"
-                  and DEMO_STATIONS.get(entry["project"]) == (site.tenant_id, entry["profile"]))
         if grant:
             if (parent.id != grant["instance"] or parent.tenant_id != site.tenant_id
                     or release.manifest["projectId"] != grant["project"] or channel not in grant["scopes"]):
                 continue
-        elif not legacy:
+        elif parent.tenant_id == site.tenant_id:
+            # Only linked_projects' verified local demo exception grants implicit access.
             continue
         gateway = deployment.gateways.get(site.id)
         key = None
@@ -816,8 +834,7 @@ class Deployment:
                 if hasattr(service, "enterprise_notifications"):
                     service.enterprise_notifications = enterprise_notifications(self, target, release)
             scopes = self.grants.get(target.id, {}).get("scopes", ())
-            if (target.id not in self.grants and DEMO_STATIONS.get(release.manifest["projectId"]) ==
-                    (target.tenant_id, release.manifest.get("profile"))):
+            if _local_demo_station(self, target, release.manifest):
                 scopes = ("summary", "notifications")
             if release.manifest.get("mode", "demo") == "demo" and gateway and gateway.mode == "simulation":
                 if "summary" in scopes and hasattr(service, "summary_key"):
