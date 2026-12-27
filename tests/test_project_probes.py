@@ -381,6 +381,52 @@ class ProjectProbes(unittest.TestCase):
             self.assertNotIn(secret, raw)
         return {item["id"]: item for item in data}
 
+    def test_runtime_reads_local_backup_index_but_not_the_database_copy(self):
+        self.start(site=True)
+        self.assertIn("暂无登记", str(self.details()["database"]))
+        folder = self.root / ".backup-only-here-cd1_ab00"
+        folder.mkdir()
+        db = folder / "business.sqlite3"
+        db.write_bytes(b"not opened by monitoring")
+        receipt = folder / "snapshot.json"
+        receipt.write_text("{}", encoding="utf8")
+        checked = "2026-12-27T08:01:02+00:00"
+        row = dict(folder=folder.name, release="1.0.2", createdAt="2026-12-27T08:00:00+00:00",
+                   bytes=db.stat().st_size, modifiedNs=db.stat().st_mtime_ns,
+                   receiptNs=receipt.stat().st_mtime_ns, verifiedAt=None)
+        owner = dict(instanceId="local", tenantId="private-tenant")
+        (self.root / ".huineng-instance.json").write_text(json.dumps(owner), encoding="utf8")
+        path = self.root / ".huineng-backups.json"
+
+        def status(entry, **identity):
+            index = dict(owner=dict({**owner, "projectId": "only-here"}, **identity), copies=[entry])
+            path.write_text(json.dumps(index), encoding="utf8")
+            result = str(self.details()["database"])
+            self.assertNotIn(folder.name, result)
+            self.assertNotIn("business.sqlite3", result)
+            self.assertNotIn("private-tenant", result)
+            return result
+
+        self.assertIn("创建快检", status(row))
+        row["verifiedAt"] = checked
+        self.assertIn("已完整校验", status(row))
+        self.assertIn("2026-12-27 16:01:02", status(row))
+        for wrong in ("projectId", "instanceId", "tenantId"):
+            self.assertIn("登记异常", status(row, **{wrong: "other"}))
+        for change in (dict(folder="../private"), dict(folder=".backup-other-cd1_ab00"),
+                       dict(verifiedAt="invalid"), dict(bytes=-1), dict(release=self.secret)):
+            self.assertIn("登记异常", status(dict(row, **change)))
+        self.assertIn("清单已变化", status(dict(row, receiptNs=1)))
+        self.assertIn("文件已变化", status(dict(row, modifiedNs=1)))
+        db.write_bytes(b"x")
+        self.assertIn("文件已变化", status(row))
+        receipt.unlink()
+        self.assertIn("清单缺失", status(row))
+        db.unlink()
+        self.assertIn("文件缺失", status(row))
+        path.write_bytes(b"x" * 32769)
+        self.assertIn("登记异常", str(self.details()["database"]))
+
     def test_details_are_scoped_read_only_and_report_actual_activity(self):
         app = self.start(gateway="push", site=True)
         at = now_ms() - 600

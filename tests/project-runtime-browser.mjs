@@ -130,7 +130,70 @@ async function inspect(origin, full) {
     await choose('记录组件', 'api', '项目接口')
     await choose('记录组件', 'sqlite', 'SQLite 业务库')
     await snap('records')
+    const db = snapshot.components.find(item => item.id === 'database')
+    const inventory = details.getByRole('region', { name:'本机备份', exact:true })
+    const backupInfo = db.inspection?.tables.find(t => t.title === '本机备份')
+    if (db.inspection?.facts.some(f => f.label === '本机备份')) {
+      await button(panel, '本机备份').and(panel.locator('.metrics button')).click()
+      assert.equal(page.url(), origin + direct + '&component=database')
+      assert.equal(await current.innerText(), db.name)
+      if (backupInfo) {
+        await inventory.waitFor()
+        assert.deepEqual(await inventory.locator('th').allTextContents(), backupInfo.columns)
+        assert.equal(await inventory.locator('tr td:first-child').count(), backupInfo.rows.length)
+        await snap('backup-live')
+      } else {
+        await details.getByText('本机备份', { exact:true }).waitFor()
+      }
+      await page.reload()
+      await current.filter({ hasText:db.name }).waitFor()
+      assert.equal(await current.innerText(), db.name)
+      await button(panel, '采集网关详情').click()
+      assert.equal(await current.innerText(), '采集网关')
+      assert.equal(page.url(), origin + direct)
+    }
     if (full) {
+      // Only the browser receives these fixtures. Leave the underlying database untouched.
+      const sample = structuredClone(snapshot)
+      const info = sample.components.find(item => item.id === 'database').inspection
+      const columns = ['生成时间','来源','版本','大小','文件状态','最近完整校验']
+      const rows = [
+        ['2026-12-27 12:45:23','手动','1.12.3','1,212.30 MiB','已完整校验','2026-12-27 13:25:13'],
+        ['2026-12-26 12:45:23','升级前','1.12.2','940.31 MiB','创建快检','—'],
+        ['2026-12-25 12:45:23','手动','1.12.2','928.11 MiB','清单已变化','2026-12-25 12:45:25'],
+        ['2026-12-24 12:45:23','手动','1.12.2','896.51 MiB','文件缺失','—'],
+      ]
+      info.facts = info.facts.filter(f => !['本机备份','最近备份状态'].includes(f.label))
+      info.facts.push({label:'本机备份',value:rows[0][0]}, {label:'最近备份状态',value:rows[0][4]})
+      info.tables = info.tables.filter(t => t.title !== '本机备份')
+      info.tables.push({ title:'本机备份', columns, rows })
+      const showCopies = route => route.fulfill({ json:sample })
+      await page.route(origin + endpoint, showCopies)
+      await page.setViewportSize({ width:1440, height:1040 })
+      await page.goto(origin + direct + '&component=database')
+      await page.reload()
+      await inventory.waitFor()
+      assert.deepEqual(await inventory.locator('tbody [data-state]').evaluateAll(els => els.map(e => e.dataset.state)),
+        ['ok','unknown','warning','warning'])
+      await button(details, '详细参数').click()
+      assert.ok(await inventory.isHidden())
+      await panel.locator('.metrics button').click()
+      await inventory.waitFor()
+      for (const width of [1440,1340,1110,1070,768,390,320]) {
+        await page.setViewportSize({ width, height:width > 800 ? 1040 : 820 })
+        await inventory.scrollIntoViewIfNeeded()
+        await snap('backup-' + width)
+        assert.ok(await inventory.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+      }
+      info.tables.pop()
+      info.facts.pop()
+      info.facts.at(-1).value = '登记异常'
+      await button(panel,'刷新').click()
+      await details.getByText('登记异常', { exact:true }).waitFor()
+      assert.equal(await inventory.count(), 0)
+      assert.equal(await panel.locator('.metrics button').getAttribute('data-state'), 'warning')
+      await page.unroute(origin + endpoint, showCopies)
+      await page.goto(origin + direct)
       await page.setViewportSize({ width:1366, height:768 })
       await page.evaluate(() => window.huinengAppearance.write({ mode:'light', shape:'square' }))
       // Fault and access transitions are injected only into this browser context.

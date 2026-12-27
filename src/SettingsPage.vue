@@ -98,7 +98,7 @@ function tabHref(tab: Section) {
     <SettingsDirectory :links="links" :active="active" />
     <div class="settings-body" :key="userKey">
       <template v-if="canConfigure(active)">
-        <SettingsRuntime v-if="active === 'runtime'" />
+        <SettingsRuntime v-if="active === 'runtime'" :component="query.get('component')" />
         <SettingsMobile v-else-if="active === 'mobile'" />
         <SettingsOperationSecurity v-else-if="active === 'operation-security'" />
         <SettingsEdge v-else-if="active === 'edge'" />

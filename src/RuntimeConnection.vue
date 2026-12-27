@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { ArrowRight, History } from 'lucide-vue-next'
 import { routeHref } from './navigation'
 import { fault, latency, stamp, statusLabels, type Check, type Snapshot } from './projectRuntime'
@@ -19,8 +19,10 @@ const facts = computed(() => {
   if (id === 'api') values.set('启动时间', stamp(props.data.startedAt))
   if (lastSeenAt && !values.has('最近签收')) values.set('最近观测', stamp(lastSeenAt))
   values.set('当前状态起始', stamp(since))
-  if (id === 'gateway') {
-    const priority = ['网关编号','采集来源','推送周期','现场链路','最近签收','发送至接收']
+  if (id === 'gateway' || (id === 'database' && values.has('本机备份'))) {
+    const priority = id === 'gateway'
+      ? ['网关编号','采集来源','推送周期','现场链路','最近签收','发送至接收']
+      : ['逻辑容量','已用空间','日志模式','主查询耗时','本机备份','最近备份状态']
     return [...priority.filter(k => values.has(k)).map(k => [k,values.get(k)!]), ...[...values].filter(([k]) => !priority.includes(k))]
   }
   return [...values]
@@ -34,14 +36,28 @@ const groups = computed(() => {
     { title:'缓存与补传', entries:cache },
   ].filter(group => group.entries.length)
 })
-const chosen = ref('')
+const chosen = ref(props.item.id === 'database' ? '本机备份' : '')
+const panel = ref<HTMLElement>()
+function backupState(value: string) {
+  if (value === '已完整校验') return 'ok'
+  if (value === '创建快检') return 'unknown'
+  return 'warning'
+}
+async function showBackups() {
+  chosen.value = '本机备份'
+  await nextTick()
+  const target = panel.value?.querySelector<HTMLElement>('.backup-table .scroll') ?? panel.value
+  target?.focus({ preventScroll:true })
+  target?.scrollIntoView({ block:'nearest' })
+}
+defineExpose({ showBackups })
 const sections = computed(() => [...groups.value, ...(info.value?.tables ?? [])].map(g => g.title))
 const section = computed(() => sections.value.includes(chosen.value) ? chosen.value : sections.value[0])
 const lastIssue = computed(() => props.data.events.find(c => c.component === props.item.id && fault(c.status)))
 </script>
 
 <template>
-  <section id="runtime-detail" aria-labelledby="runtime-component" class="detail">
+  <section ref="panel" tabindex="-1" id="runtime-detail" aria-labelledby="runtime-component" class="detail">
     <header>
       <h3 id="runtime-component">{{ item.name }}</h3>
       <strong :data-state="item.status">{{ statusLabels[item.status] }}</strong>
@@ -61,7 +77,8 @@ const lastIssue = computed(() => props.data.events.find(c => c.component === pro
     </div>
     <dl class="facts">
       <div v-for="[label,value] of facts.slice(0,limit)" :key="label" :class="{ wide:String(value).length > 28 }">
-        <dt>{{ label }}</dt><dd>{{ value }}</dd>
+        <dt>{{ label }}</dt>
+        <dd :data-state="label === '最近备份状态' ? backupState(value) : value === '登记异常' ? 'warning' : undefined">{{ value }}</dd>
       </div>
     </dl>
     <p v-if="lastIssue" class="incident">
@@ -77,13 +94,16 @@ const lastIssue = computed(() => props.data.events.find(c => c.component === pro
         <dt>{{ label }}</dt><dd>{{ value }}</dd>
       </div>
     </dl>
-    <section class="inventory" v-for="table in info?.tables" :key="table.title" v-show="section === table.title">
+    <section class="inventory" :class="{ 'backup-table': table.title === '本机备份' }" v-for="table in info?.tables" :key="table.title" v-show="section === table.title">
       <h4 v-if="sections.length === 1">{{ table.title }}</h4>
       <div class="scroll" tabindex="0" role="region" :aria-label="table.title">
         <table>
           <thead><tr><th v-for="(col,i) in table.columns" scope="col" :key="i">{{ col }}</th></tr></thead>
           <tbody><tr v-for="(row,i) in table.rows" :key="i">
-            <td v-for="(cell,j) in row" :key="j" :data-label="table.columns[j]">{{ cell }}</td>
+            <td v-for="(cell,j) in row" :key="j" :data-label="table.columns[j]">
+              <strong v-if="table.title === '本机备份' && table.columns[j] === '文件状态'" :data-state="backupState(cell)">{{ cell }}</strong>
+              <template v-else>{{ cell }}</template>
+            </td>
           </tr></tbody>
         </table>
       </div>
@@ -123,6 +143,11 @@ table { width:100%; border-spacing:0; text-align:left; white-space:nowrap; font-
 th,td { padding:6px 8px; border-bottom:1px solid var(--business-rule) }
 th { position:sticky; top:0; color:var(--theme-text-muted); background:var(--theme-surface-muted); font-weight:500 }
 tr:hover td { background:var(--stripe) }
+.backup-table strong { font-weight:550 }
+@container detail (min-width:601px) and (max-width:735px) {
+  .backup-table td:first-child,.backup-table td:last-child { white-space:normal; min-width:84px; overflow-wrap:normal }
+  .backup-table :is(th,td) { padding-inline:5px }
+}
 @container detail (max-width:510px) {
   .facts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
   .route ol { width:100%; margin:0 }

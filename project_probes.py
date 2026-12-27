@@ -5,6 +5,7 @@ are queried. Identity resolution, live sampling and external requests are exclud
 """
 
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from html.parser import HTMLParser
 from http.client import HTTPException
@@ -579,6 +580,86 @@ def _database_details(server, info, db):
     _table(info, "主要业务表结构", "业务表 字段数 主键字段数 索引数", schema)
 
 
+def _backup_time(value):
+    if not isinstance(value, str):
+        raise ValueError
+    instant = datetime.fromisoformat(value)
+    if instant.tzinfo is None:
+        raise ValueError
+    return instant.astimezone(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _backup_meta(path):
+    if not path.is_file() or path.resolve() != path or path.stat().st_nlink != 1:
+        raise ValueError
+    with path.open("rb") as source:
+        data = source.read(32769)
+    if len(data) > 32768:
+        raise ValueError
+    item = json.loads(data)
+    if not isinstance(item, dict):
+        raise ValueError
+    return item
+
+
+def _backup_row(parent, project, entry):
+    if not isinstance(entry, dict):
+        raise ValueError
+    folder = entry["folder"]
+    match = re.fullmatch(r"\.(backup|upgrade)-" + re.escape(project) + r"-[a-z0-9_]{8}", folder)
+    version = entry["release"]
+    size = entry["bytes"]
+    if (not match or len(version) > 32 or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+            or type(size) is not int or not 0 < size < 2**63 or type(entry["modifiedNs"]) is not int):
+        raise ValueError
+    created = _backup_time(entry["createdAt"])
+    checked = _backup_time(entry["verifiedAt"]) if entry.get("verifiedAt") else "—"
+    state = "已完整校验" if checked != "—" else "创建快检"
+    directory = parent / folder
+    data = directory / "business.sqlite3"
+    receipt = directory / "snapshot.json"
+    # The browser receives no paths, tenant identifiers, checksums or database content.
+    # File metadata is a change indicator, never a replacement for a full CLI check.
+    if directory.resolve() != directory or data.resolve() != data or receipt.resolve() != receipt:
+        state = "路径异常"
+    elif not data.is_file():
+        state = "文件缺失"
+    elif not receipt.is_file():
+        state = "清单缺失"
+    elif receipt.stat().st_mtime_ns != entry.get("receiptNs"):
+        state = "清单已变化"
+    else:
+        current = data.stat()
+        if (current.st_nlink != 1 or current.st_size != size or current.st_mtime_ns != entry["modifiedNs"]
+                or any(os.path.lexists(str(data) + s) for s in ("-wal", "-shm", "-journal"))):
+            state = "文件已变化"
+    return [created, "升级前" if match[1] == "upgrade" else "手动", version,
+            f"{size / 1048576:,.2f} MiB", state, checked]
+
+
+def _backup_details(server, info):
+    parent = server.store.path.parent
+    path = parent / ".huineng-backups.json"
+    project = (server.project_release or {}).get("projectId")
+    if not project or not os.path.lexists(path):
+        _facts(info, 本机备份="暂无登记")
+        return
+    try:
+        binding = _backup_meta(parent / ".huineng-instance.json")
+        index = _backup_meta(path)
+        entries = index["copies"]
+        if (binding.get("instanceId") != server.instance_id or not binding.get("tenantId")
+                or index.get("owner") != dict(binding, projectId=project)
+                or not isinstance(entries, list) or not 1 <= len(entries) <= 8):
+            raise ValueError
+        rows = [_backup_row(parent, project, row) for row in entries]
+    except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError, RuntimeError):
+        _facts(info, 本机备份="登记异常")
+        return
+    _facts(info, 本机备份=rows[0][0], 最近备份状态=rows[0][4])
+    _table(info, "本机备份", "生成时间 来源 版本 大小 文件状态 最近完整校验", rows)
+
+
 def _report_details(server, now, info, db):
     reports = server.reports
     plan, _, _ = reports.schedule(db, now)
@@ -836,6 +917,7 @@ def enrich(server, now_ms, readings):
     elif server.telemetry.gateway:
         _facts(details["gateway"], 读取方式="仅由业务请求触发，本次未发起采样")
     _inspect(details["database"], _local_details, server, now_ms, rows, details)
+    _inspect(details["database"], _backup_details, server, details["database"])
     _inspect(details["api"], _usage, server, rows)
     _inspect(details["frontend"], _assets, server, details["frontend"])
     _inspect(details["control"], _control_details, server, details["control"])

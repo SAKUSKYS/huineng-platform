@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Activity, Database, Plug, RefreshCw, Server } from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Activity, AlertTriangle, Database, Plug, RefreshCw, Server } from 'lucide-vue-next'
+import { updateRouteQuery } from './navigation'
 import RuntimeConnection from './RuntimeConnection.vue'
 import RuntimeRecords from './RuntimeRecords.vue'
 import RuntimeStrip from './RuntimeStrip.vue'
 import { bucket, clock, duration, fault, latency, stamp, statusLabels, useRuntime } from './projectRuntime'
 
+const props = defineProps<{ component: string | null }>()
+const detail = ref<InstanceType<typeof RuntimeConnection>>()
 const { snapshot: data, error, loading, refresh } = useRuntime()
 const records = ref<InstanceType<typeof RuntimeRecords>>()
 const selected = ref('')
@@ -15,7 +18,25 @@ const state = ref('')
 const icons = { service: Server, database: Database, connection: Plug }
 const groups = { service: '后台服务', database: '数据库', connection: '外部连接' }
 const key = computed(() => JSON.stringify([data.value?.project.id, data.value?.project.instanceId]))
-watch(key, () => { selected.value = group.value = state.value = '' })
+watch(key, () => {
+  selected.value = props.component || ''
+  group.value = state.value = ''
+}, { immediate:true })
+watch(() => props.component, id => {
+  if (id === selected.value || (!id && selected.value === 'gateway')) return
+  selected.value = id || ''
+  group.value = state.value = ''
+})
+function select(id: string) {
+  selected.value = id
+  updateRouteQuery({ component: id === 'gateway' ? null : id })
+}
+async function openBackups() {
+  group.value = state.value = ''
+  select('database')
+  await nextTick()
+  detail.value?.showBackups()
+}
 const checks = computed(() => data.value?.components ?? [])
 const filtered = computed(() => checks.value.filter(c =>
   (!group.value || group.value === c.group) && (state.value === 'issues' ? fault(c.status) : !state.value || c.status === state.value))
@@ -47,6 +68,14 @@ const overall = computed(() => {
 const connections = computed(() => checks.value.filter(c => c.group === 'connection' && c.status !== 'disabled'))
 const api = computed(() => checks.value.find(c => c.id === 'api'))
 const db = computed(() => checks.value.find(c => c.group === 'database'))
+const backup = computed(() => {
+  const facts = db.value?.inspection?.facts
+  const date = facts?.find(f => f.label === '本机备份')?.value
+  if (!date) return
+  const status = facts?.find(f => f.label === '最近备份状态')?.value
+  const issue = date === '登记异常' || (status && !['已完整校验', '创建快检'].includes(status))
+  return { title: status ? date + ' · ' + status : date, issue }
+})
 const samples = computed(() => new Map(data.value?.timeline.map(row => [row.time, row])))
 const count = computed(() => hours.value * 12)
 const start = computed(() => Math.floor((data.value?.serverTime ?? 0) / bucket) * bucket - (count.value - 1) * bucket)
@@ -70,7 +99,15 @@ const start = computed(() => Math.floor((data.value?.serverTime ?? 0) / bucket) 
         <dl class="metrics">
           <div :title="'启动于 ' + stamp(data.startedAt)"><dt>服务运行时长</dt><dd>{{ duration(data.serverTime - data.startedAt) }}</dd></div>
           <div><dt>API 响应</dt><dd>{{ latency(api?.latencyMs) }}</dd></div>
-          <div><dt>SQLite 查询</dt><dd>{{ latency(db?.latencyMs) }}</dd></div>
+          <div>
+            <dt>SQLite 查询</dt>
+            <dd>{{ latency(db?.latencyMs) }}
+              <button v-if="backup" class="backup-link" :title="backup.title" :data-state="backup.issue ? 'warning' : undefined"
+                type="button" aria-controls="runtime-detail" @click="openBackups">
+                <AlertTriangle v-if="backup.issue" :size="15" aria-hidden="true"/>本机备份
+              </button>
+            </dd>
+          </div>
           <div><dt>正常连接 / 已启用</dt><dd v-if="connections.length">{{ connections.filter(c => c.status === 'ok').length }} / {{ connections.length }}</dd><dd v-else>未启用</dd></div>
         </dl>
         <div class="filters">
@@ -100,7 +137,7 @@ const start = computed(() => Math.floor((data.value?.serverTime ?? 0) / bucket) 
             <div class="list" ref="list">
               <div v-for="item of filtered" :key="item.id" class="check" :class="{ selected: active.id === item.id }">
                 <button class="name" :aria-pressed="active.id === item.id" :aria-label="item.name + '详情'"
-                  :title="item.summary" aria-controls="runtime-detail" @click="selected = item.id">
+                  :title="item.summary" aria-controls="runtime-detail" @click="select(item.id)">
                   <component :is="icons[item.group]" :size="16"/>{{ item.name }}
                   <span :data-state="item.status">{{ statusLabels[item.status] }}</span>
                 </button>
@@ -108,7 +145,7 @@ const start = computed(() => Math.floor((data.value?.serverTime ?? 0) / bucket) 
               </div>
             </div>
           </div>
-          <RuntimeConnection :key="active.id" :item="active" :data="data" @history="records?.open(active.id)" />
+          <RuntimeConnection ref="detail" :key="active.id" :item="active" :data="data" @history="records?.open(active.id)" />
         </div>
         <p v-else class="empty">{{ checks.length ? '暂无符合条件的组件' : '等待首次检查' }}</p>
       </template>

@@ -182,6 +182,9 @@ def describe(path, method, points, provider=False):
         item.update(role="editor", access="组态编辑")
     elif key == "health" and provider:
         item["fields"] = ["ok", "role", "port"]
+    if key == "project-runtime" and action and not provider:
+        item["note"] = ("数据库明细包含最近 8 份本机备份的登记时间、版本、文件状态和完整校验时间。"
+                        "运行巡检仅读取登记和文件属性，不执行整库校验。")
     if key == "alarm" and action:
         item["note"] = "站端告警的 stationRule 保留触发版本、回差、读数与结束依据。closedManually 为真表示人工结束。"
     if key == "alarms" and action:
