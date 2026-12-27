@@ -8,6 +8,7 @@ import { routeHref, updateRouteQuery, useMonitorQuery } from './navigation'
 import { historyLabel } from './pointDisplay'
 import { apiFetch } from './session'
 import SearchHit from './SearchHit.vue'
+import PointSignal from './PointSignal.vue'
 import { channelMissing, clock, exceptionRuns, hourDescription, hourState, hours, isQualityReport, MINUTE,
   intervalLength, minuteMap, pad, percentage, shownIntervals, summarize, type QualityReport, type SamplingPair } from './historyQuality'
 
@@ -370,6 +371,7 @@ function download() {
                 <a :href="statsLink(row)">当日统计 <ChevronRight /></a>
                 <button class="icon-control" aria-label="收起明细" @click="inspect(row)"><X /></button>
               </div>
+              <PointSignal v-if="date === today" :key="row.point" :point="row.point" :unit="catalog.get(row.point)?.unit ?? ''" />
               <template v-if="row.total">
                 <div class="hour-bar">
                   <button class="icon-control" aria-label="上一小时" :disabled="!row.byHour[slot-1]?.total" @click="jumpHour(row,slot-1)"><ChevronLeft /></button>

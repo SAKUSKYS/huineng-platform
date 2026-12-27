@@ -58,6 +58,26 @@ export async function verifyQuality(page, origin, midnight, generatedAt, calls) 
   assert.equal(await panel.locator('.record').count(),1)
   await row.locator('.identity').click()
   await detail.waitFor()
+  let signalCalls = 0
+  await page.route('**/api/point-signal*', route => {
+    assert.equal(new URL(route.request().url()).searchParams.get('point'),'in1.p')
+    signalCalls++
+    if (signalCalls > 1) return route.fulfill({status:signalCalls===2 ? 503 : 403,json:{}})
+    return route.fulfill({json:{point:'in1.p', gatewayId:'gateway-east', generatedAt,lastReceivedAt:generatedAt-500,
+      stale:false,frames:5,samples:4,repeated:1,backwards:0,missing:0,gaps:0,changeCount:1,
+      largestStep:{start:generatedAt-2000,end:generatedAt-1000,before:5,after:13,delta:8},
+      longestFlat:{start:generatedAt-4000,end:generatedAt-2000,ms:2000,value:5},maxLag:null}})
+  })
+  const diagnosis = button('近 5 分钟信号诊断')
+  await diagnosis.click()
+  await detail.getByText('重复时标 1').waitFor()
+  await detail.getByLabel('跳变复核幅度').fill('7')
+  assert.match(await detail.locator('.signal b.attention').innerText(),/8/)
+  await diagnosis.click()
+  await detail.getByText(/上次结果已失效/).waitFor()
+  await diagnosis.click()
+  await detail.getByText('当前测点不可用').waitFor()
+  assert.equal(await detail.locator('.signals').count(),0)
   assert.match(await detail.innerText(), /最长 32.529 秒/)
   assert.equal(await detail.locator('.sampling-list button').count(),2)
   assert.equal(await detail.locator('.after-interval').count(),1)
