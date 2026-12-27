@@ -143,10 +143,17 @@ def _summary(rows):
                 firstAt=min(r[8] for r in rows), lastAt=max(r[9] for r in rows))
 
 
-def query(store, point, unit, days, until, now):
+def query(store, point, unit, days, until, now, *, hour=None):
     if point not in store.catalog or (store.point_scope is not None and point not in store.point_scope):
         raise ValueError("请选择本站测点。")
     start, end, step = _range(days, until, now)
+    if hour is not None:
+        if days != 1 or type(hour) is not int or not 0 <= hour < 24:
+            raise ValueError("单小时查询仅支持单日内的 0 至 23 时。")
+        start += hour * HOUR
+        if start >= end:
+            raise ValueError("所选时段尚未开始。")
+        end = min(end, start + HOUR)
     width = min(step, HOUR)
     with store.read() as db:
         db.execute("BEGIN")

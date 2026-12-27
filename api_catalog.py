@@ -111,7 +111,8 @@ def params_for(key, points):
         point = param("point", "测点编码", first, points, True)
         if key == "history-statistics":
             return [point, param("days", "统计天数", "30", ["1", "7", "30", "90", "365"]),
-                    param("date", "结束日期 YYYY-MM-DD（北京时间）")]
+                    param("date", "结束日期 YYYY-MM-DD（北京时间）"),
+                    param("hour", "仅查单小时（0–23，须选 1 天）")]
         return [point,
                 param("hours", "范围（小时）", "1", ["1", "6", "24", "168"]),
                 param("resolution", "分辨率", options=["5m"]), param("end", "结束时间（毫秒时间戳）"),
@@ -232,7 +233,7 @@ def describe(path, method, points, provider=False):
                         "count 为有效样本数，backfillCount 为其中的补传数，stale 表示当前测点失效。")
     if key == "history-statistics" and action:
         item["note"] = ("北京时间，含结束日期，默认截至今天。1 天按分钟返回（近 31 天），7 或 30 天按小时、"
-                        "90 或 365 天按日返回（近 400 天）。start 含、end 不含，时间戳单位为毫秒。"
+                        "90 或 365 天按日返回（近 400 天）。可指定 days=1 和 hour 单独汇总该小时。start 含、end 不含，时间戳单位为毫秒。"
                         "summary 和 buckets 含有效样本数 count、其中补传数 backfillCount、样本均值 avg、"
                         "极值 min/max 及其时刻 minAt/maxAt、首末采样 firstAt/lastAt。缺测时样本数为 0，数值为空。"
                         "stale 表示当前测点失效，lastReceivedAt 为网关最近实时接收时刻。")

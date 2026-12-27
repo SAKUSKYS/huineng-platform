@@ -924,8 +924,8 @@ class ReceivedSamples:
             values[deadline] = None
         return [{"time": at, "value": values[at]} for at in sorted(values)]
 
-    def history_statistics(self, point, unit, days, date, now):
-        return statistics_store.query(self, point, unit, days, date, now)
+    def history_statistics(self, point, unit, days, date, now, *, hour=None):
+        return statistics_store.query(self, point, unit, days, date, now, hour=hour)
 
     def point_window(self, end, includes_point):
         """Read the bounded recent frame log once for the whole station."""

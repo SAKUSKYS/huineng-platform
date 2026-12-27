@@ -1284,20 +1284,25 @@ class Handler(health.LocalHandler):
         if "Transfer-Encoding" in self.headers or self.headers.get_all("Content-Length", []) not in ([], ["0"]):
             raise RequestError(400, "测点统计查询不接受请求体。")
         try:
-            params = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
+            params = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=4)
         except ValueError:
             raise RequestError(400, "测点统计查询参数无效。") from None
-        if params.keys() - {"point", "days", "date"} or any(len(v) != 1 for v in params.values()):
-            raise RequestError(400, "仅支持测点、天数和结束日期，各限一次。")
+        if params.keys() - {"point", "days", "date", "hour"} or any(len(v) != 1 for v in params.values()):
+            raise RequestError(400, "仅支持测点、天数、结束日期和小时，各限一次。")
         point = params.get("point", [""])[0]
         if point not in self.server.point_ids or not self.server.includes_point(point):
             raise RequestError(400, "请选择一个有效的测点。")
         days = params.get("days", ["30"])[0]
         if days not in {"1", "7", "30", "90", "365"}:
             raise RequestError(400, "统计天数须为 1、7、30、90 或 365。")
+        hour = params.get("hour", [None])[0]
+        if hour is not None and not re.fullmatch(r"[0-9]|1[0-9]|2[0-3]", hour):
+            raise RequestError(400, "请选择 0 至 23 时。")
         unit = MEASURES[point.split(".")[1]][1]
         try:
-            return self.server.monitoring.history_statistics(point, unit, int(days), params.get("date", [None])[0], now_ms())
+            return self.server.monitoring.history_statistics(
+                point, unit, int(days), params.get("date", [None])[0], now_ms(),
+                hour=int(hour) if hour is not None else None)
         except ValueError as error:
             raise RequestError(400, str(error)) from None
 

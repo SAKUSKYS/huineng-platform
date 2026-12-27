@@ -84,6 +84,16 @@ class HistoryStatisticsApiTests(unittest.TestCase):
         self.assertEqual([(b["time"], b["avg"]) for b in result["buckets"] if b["count"]],
                          [(at - 60_000, 40), (self.clock - 60_000, 0)])
 
+        hour = self.request(url + "&days=1&hour=10&date=" + self.today.isoformat())
+        self.assertEqual((hour["start"], hour["end"]), (at-HOUR, at))
+        self.assertEqual((hour["summary"]["avg"], hour["summary"]["backfillCount"]), (40, 1))
+        self.assertEqual(len(hour["buckets"]), 60)
+        self.assertEqual(self.request(url + "&days=1&hour=11")["summary"]["avg"], 0)
+        self.assertEqual(self.request(url + "&days=1&hour=12")["end"], self.clock + 1)
+        for invalid in ("days=1&hour=13", "hour=0", "days=7&hour=0", "days=1&hour=00", "days=1&hour=-1",
+                        "days=1&hour=24", "days=1&hour=", "days=1&hour=2&hour=1"):
+            self.request(url + "&" + invalid, 400)
+
     def test_quality_query_and_retry_from_signed_frames(self):
         app = self.start()
         empty = self.request(QUALITY)
@@ -181,6 +191,9 @@ class HistoryStatisticsApiTests(unittest.TestCase):
             base = dict(customerId="park", gatewayId=channel["id"], mode="simulation")
             batch = dict(base, sentAt=self.clock, frames=[dict(base, scenario="normal", sentAt=at, samples=values)])
             self.request(BACKFILL_PATH, data=batch, channel=channel)
+        west_report = self.request(URL + "?days=1&point=pv2.p&hour=11")
+        self.assertEqual(west_report["gatewayId"], "west")
+        self.assertEqual(west_report["summary"]["backfillCount"], 1)
         east, west = self.request(QUALITY)["channels"]
         self.assertEqual((east["gatewayId"], west["gatewayId"]), ("east", "west"))
         self.assertEqual({p["minutes"] for p in east["points"]}, {"2"})
