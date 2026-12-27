@@ -15,6 +15,7 @@ import WorkOrderForm from './WorkOrderForm.vue'
 import WorkOrderDetails from './WorkOrderDetails.vue'
 import OpsDialog from './OpsDialog.vue'
 import DeviceArchive from './DeviceArchive.vue'
+import { defineAsyncPage } from './asyncPage'
 import type { Delivery, Point, StaleReason } from './model'
 import PointWindow, { type WindowStats } from './PointWindow.vue'
 import { phaseReadings } from './readingInspection'
@@ -43,12 +44,14 @@ const status = computed(() => deviceHealth(devicePoints.value, channel.value, pr
 const recentSample = computed(() => Math.max(0, ...devicePoints.value.map(point => lastReading(point)?.time ?? 0)))
 const communicationStatus = computed(() => props.telemetryError ? '采集连接中断' : props.timestamp ? healthLabel[status.value] : '等待采集')
 const validPoints = computed(() => props.telemetryError ? undefined : devicePoints.value.filter(isLivePoint).length)
+const DeviceCare = defineAsyncPage(() => import('./DeviceCare.vue'))
 const tabs = computed(() => [
   { id: 'overview', label: '运行概览' },
   ...(canReadHistory() ? [{ id: 'trend', label: '测点趋势' }] : []),
   ...(allows('alarms.view', 'workorders.view') ? [{ id: 'issues', label: '告警与工单' }] : []),
   ...(allows('alarms.view', 'workorders.view', 'inspections.view') ? [{ id: 'journal', label: '运维履历' }] : []),
   { id: 'archive', label: '设备档案' },
+  { id: 'care', label: '维保与试验' },
 ])
 const tab = computed(() => tabs.value.find(item => item.id === query.value.get('tab'))?.id ?? 'overview')
 const page = ref<HTMLElement>()
@@ -178,6 +181,7 @@ const deviceQuery = computed(() => encodeURIComponent(name.value))
       <DeviceJournal ref="journal" v-if="tab === 'issues' || tab === 'journal'" :key="name + tab" :device="name" :lifecycle="tab === 'journal'" @replay="replay" />
       <DeviceTrend v-else-if="tab === 'trend'" :key="name" :points="devicePoints" @back="back" />
       <DeviceArchive v-else-if="tab === 'archive'" :code="code" :points="points" expanded />
+      <DeviceCare v-else-if="tab === 'care'" :key="code" :device="code" />
       <template v-else>
         <section v-if="features.length" class="detail-metrics" aria-label="关键参数">
           <article v-for="metric in features" :key="metric.id"><span>{{ highlightName(metric) }}</span><strong :class="metric.quality">{{ isLivePoint(metric) ? formatValue(metric) : '—' }}</strong></article>
