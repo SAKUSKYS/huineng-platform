@@ -36,9 +36,8 @@ try {
         }
         return route.fulfill({path:file}).catch(()=>route.abort())
       }
-      if (path === '/api/session') return route.fulfill({json:distribution
-        ? {mode:'authenticated',user:{id:'viewer',name:'分析员',permissions:['analysis.view'],administrator:false,siteScope:['@current-station']}}
-        : {mode:'demo',user:null}})
+      // This suite checks v1 browser storage. Signed-in users are covered in tariff-records-browser.
+      if (path === '/api/session') return route.fulfill({json:{mode:'demo',user:null}})
       if (path === '/api/telemetry') return route.fulfill({json:{timestamp:now,scenario:'normal',points:['in1.p','out1.p'].map((id,i)=>({
         id,device:i?'动力回路':'1号进线',name:'有功功率',unit:'kW',time:now,value:75,quality:'good'
       }))}})

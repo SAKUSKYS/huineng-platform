@@ -51,6 +51,7 @@ const actionLabels: Record<string, string> = {
   'department.create': '新增部门', 'department.update': '更新部门', 'department.delete': '删除部门',
   'position.create': '新增岗位', 'position.update': '更新岗位', 'position.delete': '删除岗位',
   'analysis.plan.save': '保存负荷计划', 'analysis.response.append': '保存需求响应方案', 'analysis.templates.save': '更新报表模板',
+  'analysis.tariffs.save': '更新分时电价', 'analysis.solar.save': '更新光伏测算参数', 'analysis.storage.save': '更新储能测算参数',
   'meter.register': '登记表计', 'meter.read': '录入抄表', 'meter.replace': '登记换表', 'meter.archive': '归档用能账单',
   'asset.create': '新增资产', 'asset.update': '更新资产', 'asset.site-position.update': '更新站点定位',
 }

@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import './business-page.css'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ChevronDown, ChevronRight, Download, RefreshCw, SlidersHorizontal } from 'lucide-vue-next'
 import type { Point } from './model'
-import { ownerKey, readPreferences } from './observingPreferences'
+import { readPreferences } from './observingPreferences'
 import { canOpen } from './permissions'
 import { platformRouteRestriction } from './platformAuthorization'
 import { updateRouteQuery } from './navigation'
 import { useMonitorQuery } from './useMonitoringFeed'
 import { useEnergyHistory } from './useEnergyHistory'
 import { circuitList, coverageText, downloadReportCsv, filterHref, HOUR, numberText, readHours, type Span } from './energy'
-import { defaultPlan, siteDate, siteDateTime, validateTariffPlan, type TariffPlan } from './energyCalendar'
-import { bookError, compareTariffs, comparisonCsv, fromStation, levels, rulePeriod, summarize, timeGroups, type ComparisonBook, type Segment } from './tariffComparison'
+import { defaultPlan, siteDate, siteDateTime, tariffKinds } from './energyCalendar'
+import { compareTariffs, comparisonCsv, fromStation, levels, rulePeriod, summarize, timeGroups, type ComparisonBook, type Segment } from './tariffComparison'
+import { useTariffRecord } from './useTariffRecord'
+import OpsDialog from './OpsDialog.vue'
 import TariffEditor from './TariffEditor.vue'
 
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean }>()
@@ -25,66 +27,41 @@ const { snapshot, pending, failures, stale, refresh } = useEnergyHistory(request
 const feed = computed(() => snapshot.value?.reads.get(selected.value.id))
 const source = computed(() => feed.value?.source === 'ingest' ? '上报历史' : feed.value?.source === 'simulation' ? '网关历史' : '有功历史')
 const historyAllowed = computed(() => canOpen('history') && !platformRouteRestriction('history'))
-const stationKey = 'huineng.tariffs.v1'
-const bookKey = 'huineng.tariffComparison.v1/' + ownerKey('distribution')
-const editing = ref<'station'|'book'>()
-const failure = ref('')
-const feedback = ref('')
-const storageWarning = ref('')
-const plan = ref<TariffPlan>()
-const saved = ref<ComparisonBook>()
-function readPlans() {
-  storageWarning.value = ''
-  plan.value = undefined
-  saved.value = undefined
-  try {
-    const base = JSON.parse(localStorage.getItem(stationKey) || 'null')
-    if (base && !validateTariffPlan(base).error) plan.value = base
-    else if (base) storageWarning.value = '本机基础价无效，暂用默认价。'
-  } catch { storageWarning.value = '基础价读取失败，暂用默认价。' }
-  try {
-    const other = JSON.parse(localStorage.getItem(bookKey) || 'null')
-    if (other && !bookError(other)) saved.value = other
-    else if (other) storageWarning.value += '本地方案无效，暂按基础平价对照。'
-  } catch { storageWarning.value += '方案读取失败，暂按基础平价对照。' }
-}
-readPlans()
+const { remote, readOnly, current, candidates, canImport, readable, writable, revision, state, editing,
+  feedback, warning, localNotice, error, saving, blocked, open, close, reload, save } = useTariffRecord()
 const book = computed<ComparisonBook>(() => {
-  const base = plan.value ?? defaultPlan
+  const { plan, book: saved } = current.value
+  const base = plan ?? defaultPlan
+  const label = plan ? remote.value ? '本人基础价' : '本机基础价' : '默认分时价'
   return {
-    current: [fromStation(base, plan.value ? '本机基础价' : '默认分时价'), ...(saved.value?.current ?? [])],
-    alternative: saved.value?.alternative ?? [fromStation(base, '基础平价', true)],
+    current: [fromStation(base, label), ...(saved?.current ?? [])],
+    alternative: saved?.alternative ?? [fromStation(base, '基础平价', true)],
   }
 })
-function openEditor(mode: 'station' | 'book') {
-  failure.value = feedback.value = ''
-  editing.value = mode
+const recordLabel = computed(() => {
+  if (!remote.value) return '本机试算'
+  if (state.value === 'reading') return '正在读取电价…'
+  if (!readable.value) return '电价未载入'
+  return [readOnly.value ? '只读' : '本人账户', revision.value ? 'V' + revision.value : '默认价'].join(' · ')
+})
+const canOpenRules = computed(() => readable.value && state.value !== 'reading' && (readOnly.value || writable.value))
+const importPlan = ref(false)
+const importBook = ref(false)
+function openImport() {
+  importPlan.value = importBook.value = false
+  open('import')
 }
-function save(key: string, value: ComparisonBook | TariffPlan) {
-  if (conflict.value) return
-  try { localStorage.setItem(key, JSON.stringify(value)) }
-  catch { failure.value = '本机存储不可用，未保存更改。'; return }
-  readPlans()
-  editing.value = undefined
-  feedback.value = key === stationKey ? '基础规则已保存在当前浏览器。' : '本机方案已保存，试算已更新。'
+function confirmImport() {
+  if (!canImport.value || editing.value !== 'import') return
+  const { plan, book } = candidates.value
+  if (!(importPlan.value && plan || importBook.value && book)) return
+  void save({ ...(importPlan.value && plan && { plan }), ...(importBook.value && book && { book }) })
 }
-const conflict = ref(false)
-function sync(event: StorageEvent) {
-  if (event.key && event.key !== bookKey && event.key !== stationKey) return
-  if (editing.value) {
-    conflict.value = true
-    failure.value = '另一窗口已变更电价，请关闭后重新核对。'
-  } else readPlans()
+function refreshAll() {
+  reload()
+  void refresh()
 }
-function closeEditor() {
-  editing.value = undefined
-  if (conflict.value) readPlans()
-  conflict.value = false
-}
-onMounted(() => window.addEventListener('storage', sync))
-onBeforeUnmount(() => window.removeEventListener('storage', sync))
-
-const rows = computed(() => snapshot.value && feed.value?.samples.length
+const rows = computed(() => readable.value && snapshot.value && feed.value?.samples.length
   ? compareTariffs(feed.value.samples, hours.value, snapshot.value.window, book.value) : [])
 const total = computed(() => summarize(rows.value))
 const buckets = computed(() => timeGroups(rows.value, hours.value))
@@ -102,7 +79,8 @@ const tone = (value: number | null) => !value || Math.abs(value) < .005 ? '' : v
 const mean = (cost: number | null) => total.value.energy && cost !== null ? (cost / total.value.energy).toFixed(4) : '—'
 const clock = (time: number) => siteDateTime(time, true).slice(11)
 const period = (row: Span) => siteDateTime(row.start).slice(5) + ' – ' + (siteDate(row.start) === siteDate(row.end) ? clock(row.end).slice(0,5) : '24:00')
-const message = computed(() => !requested.value.length ? '正在读取测点目录'
+const message = computed(() => !readable.value ? (state.value === 'reading' ? '正在读取电价…' : '电价未载入，暂不试算')
+  : !requested.value.length ? '正在读取测点目录'
   : pending.value ? '正在读取有功功率历史…' : failures.value.length && !snapshot.value ? '费用明细加载失败，请刷新重试' : '暂无费用明细')
 
 const metric = ref<'cost'|'energy'|'delta'>('cost')
@@ -152,7 +130,7 @@ watch(rows, clear)
 watch(filtered, () => { if (detailTable.value) detailTable.value.scrollTop = 0 })
 function exportCsv() {
   if (!feed.value || !snapshot.value || !rows.value.length) return
-  const label = [selected.value.name, selected.value.id, source.value, stale.value ? '上次快照' : '快照', siteDateTime(snapshot.value.updatedAt, true)].join(' · ')
+  const label = [selected.value.name, selected.value.id, source.value, recordLabel.value, stale.value || warning.value ? '上次快照' : '快照', siteDateTime(snapshot.value.updatedAt, true)].join(' · ')
   downloadReportCsv(comparisonCsv(rows.value, book.value, feed.value.samples, label, hours.value),
     '分时电费试算-' + selected.value.id + '-' + siteDate(snapshot.value.window.end) + '-' + hours.value + 'h.csv')
 }
@@ -161,12 +139,12 @@ function exportCsv() {
 <template>
   <main class="business-page energy-view tariffs-view" aria-labelledby="tariffs-title">
     <header class="energy-header">
-      <div class="energy-heading"><h1 id="tariffs-title">分时电费</h1><span class="energy-source">{{ source }} · 电度试算</span></div>
+      <div class="energy-heading"><h1 id="tariffs-title">分时电费</h1><span class="energy-source">{{ source }} · {{ recordLabel }}</span></div>
       <div class="energy-actions">
-        <button class="energy-button" :disabled="pending || !requested.length" @click="refresh"><RefreshCw :size="15" />刷新数据</button>
-        <button class="energy-button" :disabled="!rows.length || pending" @click="exportCsv"><Download :size="15" />导出全量 CSV</button>
-        <button class="energy-button" @click="openEditor('station')">编辑基础规则</button>
-        <button class="energy-button energy-primary" @click="openEditor('book')"><SlidersHorizontal :size="15" />电价方案</button>
+        <button class="energy-button" :disabled="pending || state === 'reading' || saving" @click="refreshAll"><RefreshCw :size="15" />刷新数据</button>
+        <button class="energy-button" :disabled="!rows.length || pending || state === 'reading'" @click="exportCsv"><Download :size="15" />导出全量 CSV</button>
+        <button class="energy-button" :disabled="!canOpenRules" @click="open('plan')">{{ readOnly ? '查看基础规则' : '编辑基础规则' }}</button>
+        <button class="energy-button energy-primary" :disabled="!canOpenRules" @click="open('book')"><SlidersHorizontal :size="15" />{{ readOnly ? '查看电价方案' : '电价方案' }}</button>
       </div>
     </header>
     <div class="energy-toolbar">
@@ -180,10 +158,43 @@ function exportCsv() {
       </div>
       <span v-if="snapshot" class="energy-period">{{ siteDateTime(snapshot.window.start) }} 至 {{ siteDateTime(snapshot.window.end) }} · UTC+8</span>
     </div>
-    <p v-if="stale || storageWarning" class="business-warning" role="status">{{ stale ? '刷新失败，显示上次快照。' : '' }}{{ storageWarning }}</p>
+    <p v-if="stale || localNotice" class="business-warning" role="status">{{ stale ? '刷新失败，显示上次快照。' : '' }}{{ localNotice }}</p>
+    <p v-if="!editing && warning" class="business-warning" role="alert">
+      {{ warning }}{{ readable ? ' · 保留上次电价' : '' }}
+      <button v-if="state === 'stale'" class="tariff-text-button" @click="reload">重新读取</button>
+    </p>
+    <div v-if="canImport" class="tariff-migration">
+      <span>本机可迁入 · {{ [candidates.plan && '共享基础价', candidates.book && '本人方案'].filter(Boolean).join('、') }}</span>
+      <button class="tariff-text-button" @click="openImport">选择迁入</button>
+    </div>
     <p v-if="feedback" class="business-success" role="status">{{ feedback }}</p>
-    <TariffEditor v-if="editing" :station="editing === 'station'" :book="book" :date="siteDate((snapshot?.window.end ?? Date.now()) - 1)" :failure="failure"
-      @close="closeEditor" @station-save="save(stationKey, $event)" @book-save="save(bookKey, $event)" />
+    <OpsDialog v-if="editing === 'import'" title="迁入本机电价" subtitle="仅填入本人账户的空缺项，保留本机原件" :busy="saving" @close="close">
+      <label v-if="candidates.plan" class="tariff-import-item">
+        <input v-model="importPlan" type="checkbox" aria-label="迁入基础价" :disabled="blocked || saving" />
+        <span><strong>本机共享基础价</strong> · {{ candidates.plan.bands.length }} 个时段
+          <small>{{ tariffKinds.map(k => k + ' ' + candidates.plan!.rates[k]).join('　') }} 元/kWh</small>
+        </span>
+      </label>
+      <label v-if="candidates.book" class="tariff-import-item">
+        <input v-model="importBook" type="checkbox" aria-label="迁入电价方案" :disabled="blocked || saving" />
+        <span><strong>本人电价方案</strong> · 当前 {{ candidates.book.current.length }} 条日期规则，备选 {{ candidates.book.alternative.length }} 条
+          <span class="tariff-import-rules">
+            <template v-for="side in (['current','alternative'] as const)" :key="side">
+              <small v-for="r in candidates.book[side]" :key="r.name">{{ side === 'current' ? '当前' : '备选' }} · {{ r.name }} · {{ rulePeriod(r) }}</small>
+            </template>
+          </span>
+        </span>
+      </label>
+      <p v-if="error || warning" class="business-warning" role="alert">{{ error || warning }}</p>
+      <footer class="tariff-editor-actions">
+        <button class="energy-button" :disabled="saving" @click="close">取消</button>
+        <button v-if="blocked" class="energy-button energy-primary" @click="reload">重新读取</button>
+        <button v-else class="energy-button energy-primary" :disabled="!canImport || !(importPlan || importBook)" @click="confirmImport">{{ saving ? '正在迁入…' : '确认迁入' }}</button>
+      </footer>
+    </OpsDialog>
+    <TariffEditor v-else-if="editing" :station="editing === 'plan'" :book="book" :date="siteDate((snapshot?.window.end ?? Date.now()) - 1)"
+      :failure="error || warning" :remote="remote" :busy="saving" :read-only="readOnly" :blocked="blocked"
+      @close="close" @reload="reload" @station-save="save({ plan:$event })" @book-save="save({ book:$event })" />
     <template v-if="rows.length">
       <section class="business-surface tariff-overview" aria-label="费用汇总">
         <div class="totals">

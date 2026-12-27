@@ -4,8 +4,11 @@ import { Plus, X } from 'lucide-vue-next'
 import { defaultPlan, tariffKinds, validateTariffPlan, type TariffPlan } from './energyCalendar'
 import { bookError, chooseRule, fromStation, levels, rulePeriod, type ComparisonBook, type RateRule } from './tariffComparison'
 
-const props = defineProps<{ station: boolean; book: ComparisonBook; date: string; failure: string }>()
-const emit = defineEmits<{ close: []; stationSave: [value: TariffPlan]; bookSave: [value: ComparisonBook] }>()
+const props = defineProps<{
+  station: boolean; book: ComparisonBook; date: string; failure: string
+  remote: boolean; busy: boolean; readOnly: boolean; blocked: boolean
+}>()
+const emit = defineEmits<{ close: []; reload: []; stationSave: [value: TariffPlan]; bookSave: [value: ComparisonBook] }>()
 const dialog = ref<HTMLDialogElement>()
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value))
 const draft = ref<ComparisonBook>(copy(props.book))
@@ -14,6 +17,7 @@ const rules = computed(() => draft.value[side.value])
 const index = ref(0)
 const rule = computed(() => rules.value[index.value])
 const inherited = computed(() => !props.station && side.value === 'current' && index.value === 0)
+const fixed = computed(() => props.readOnly || inherited.value)
 const allowed = computed(() => props.station ? tariffKinds : levels)
 const error = ref('')
 const checkDate = ref(props.date)
@@ -38,6 +42,7 @@ function reset() {
 }
 
 function save() {
+  if (props.readOnly || props.busy || props.blocked) return
   error.value = ''
   if (props.station) {
     const { rates: { 峰, 平, 谷 }, bands } = rule.value
@@ -54,7 +59,7 @@ function save() {
       const base = draft.value.current[0]
       if (validateTariffPlan({ rates: base.rates, bands: candidate.bands.map(b => ({ ...b, kind: '平' })) }).error)
         candidate.bands = copy(base.bands)
-      for (const key of levels) if (key !== '平' && (!Number.isFinite(candidate.rates[key]) || candidate.rates[key] < 0)) candidate.rates[key] = base.rates[key]
+      for (const key of levels) if (key !== '平' && (!Number.isFinite(candidate.rates[key]) || candidate.rates[key] < 0 || candidate.rates[key] > 10000)) candidate.rates[key] = base.rates[key]
     }
     candidate.bands.sort((a, b) => a.start.localeCompare(b.start))
   }
@@ -64,14 +69,14 @@ function save() {
 </script>
 
 <template>
-  <dialog ref="dialog" class="tariff-editor business-surface" aria-labelledby="rule-title" @cancel.prevent="emit('close')">
+  <dialog ref="dialog" class="tariff-editor business-surface" aria-labelledby="rule-title" @cancel.prevent="!busy && emit('close')">
     <form novalidate @submit.prevent="save">
       <header class="energy-panel-head">
-        <h2 id="rule-title">{{ station ? '编辑峰平谷基础规则' : '电价方案' }}</h2>
-        <button type="button" class="tariff-text-button" aria-label="关闭" @click="emit('close')"><X :size="18" /></button>
+        <h2 id="rule-title">{{ station ? '峰平谷基础规则' : '电价方案' }}{{ readOnly ? ' · 只读' : '' }}</h2>
+        <button type="button" class="tariff-text-button" aria-label="关闭" :disabled="busy" @click="emit('close')"><X :size="18" /></button>
       </header>
-      <div class="editor-content">
-        <p v-if="station" class="hint">浏览器共用基础价 · 储能采用站点电价时同步使用</p>
+      <div class="editor-content" :inert="busy">
+        <p v-if="station" class="hint">{{ remote ? '本人账户' : '浏览器共用基础价' }} · 储能采用站点电价时同步使用</p>
         <template v-else>
           <div class="line">
             <div class="business-segments">
@@ -86,9 +91,9 @@ function save() {
             <button v-for="(item,i) in rules" :key="i" type="button" class="business-option" :aria-pressed="i === index" @click="index = i">
               {{ item.name || '未命名' }} <small>{{ rulePeriod(item) }}</small>
             </button>
-            <button class="tariff-text-button" type="button" @click="newRule"><Plus :size="14" />添加日期规则</button>
+            <button v-if="!readOnly" :disabled="rules.length >= (side === 'current' ? 101 : 100)" class="tariff-text-button" type="button" @click="newRule"><Plus :size="14" />添加日期规则</button>
           </div>
-          <div v-if="!inherited" class="line">
+          <div v-if="!fixed" class="line">
             <label class="energy-field">规则名<input v-model="rule.name" maxlength="24" /></label>
             <template v-if="index">
               <select v-model="rule.scope" aria-label="执行方式"><option value="date">指定日期</option><option value="range">日期区间</option></select>
@@ -99,43 +104,44 @@ function save() {
           </div>
         </template>
         <div class="line">
-          <div v-if="!station && !inherited" class="business-segments">
+          <div v-if="!station && !fixed" class="business-segments">
             <button type="button" :aria-pressed="!rule.flat" @click="rule.flat = false">分时</button>
             <button type="button" :aria-pressed="rule.flat" @click="rule.flat = true">不分时</button>
           </div>
           <span>单价（元/kWh）</span>
-          <button v-if="station" type="button" class="tariff-text-button" @click="reset">恢复默认值</button>
+          <button v-if="station && !readOnly" type="button" class="tariff-text-button" @click="reset">恢复默认值</button>
         </div>
         <div class="line prices">
           <label v-for="kind in (rule.flat ? ['平'] as const : inherited ? tariffKinds : allowed)" :key="kind" class="energy-field">
-            {{ rule.flat ? '全天' : kind }}<input v-model.number="rule.rates[kind]" :disabled="inherited" type="number" min="0" step="0.001"
+            {{ rule.flat ? '全天' : kind }}<input v-model.number="rule.rates[kind]" :disabled="fixed" type="number" min="0" max="10000" step="0.001"
               :aria-label="(rule.flat ? '全天' : kind) + '价（元/kWh）'" />
           </label>
         </div>
         <template v-if="!rule.flat">
           <div class="tariff-table-scroll"><table class="report-table tariff-edit-table">
-            <thead><tr><th>开始</th><th>结束</th><th>档位</th><th v-if="!inherited">操作</th></tr></thead>
+            <thead><tr><th>开始</th><th>结束</th><th>档位</th><th v-if="!fixed">操作</th></tr></thead>
             <tbody>
               <tr v-for="(band, i) in rule.bands" :key="i">
-                <td><input v-model.trim="band.start" :disabled="inherited" :aria-label="'第 ' + (i + 1) + ' 段开始'" maxlength="5" placeholder="00:00" /></td>
-                <td><input v-model.trim="band.end" :disabled="inherited" :aria-label="'第 ' + (i + 1) + ' 段结束'" maxlength="5" placeholder="24:00" /></td>
-                <td><select v-model="band.kind" :disabled="inherited" :aria-label="'第 ' + (i + 1) + ' 段类别'">
+                <td><input v-model.trim="band.start" :disabled="fixed" :aria-label="'第 ' + (i + 1) + ' 段开始'" maxlength="5" placeholder="00:00" /></td>
+                <td><input v-model.trim="band.end" :disabled="fixed" :aria-label="'第 ' + (i + 1) + ' 段结束'" maxlength="5" placeholder="24:00" /></td>
+                <td><select v-model="band.kind" :disabled="fixed" :aria-label="'第 ' + (i + 1) + ' 段类别'">
                   <option v-for="kind in (inherited ? tariffKinds : allowed)" :key="kind" :value="kind">{{ kind }}</option></select></td>
-                <td v-if="!inherited"><button type="button" class="tariff-text-button" :aria-label="'删除第 ' + (i + 1) + ' 段'" @click="rule.bands.splice(i, 1)">删除</button></td>
+                <td v-if="!fixed"><button type="button" class="tariff-text-button" :aria-label="'删除第 ' + (i + 1) + ' 段'" @click="rule.bands.splice(i, 1)">删除</button></td>
               </tr>
             </tbody>
           </table></div>
-          <div v-if="!inherited" class="line">
-            <button type="button" class="tariff-text-button" @click="rule.bands.push({ start: '', end: '', kind: '平' })"><Plus :size="14" />添加时段</button>
+          <div v-if="!fixed" class="line">
+            <button type="button" class="tariff-text-button" :disabled="rule.bands.length >= 96" @click="rule.bands.push({ start: '', end: '', kind: '平' })"><Plus :size="14" />添加时段</button>
             <span class="hint">连续覆盖 00:00 至 24:00</span>
           </div>
         </template>
       </div>
-      <p v-if="error || failure" class="business-warning" role="alert">{{ error || failure }}</p>
+      <p v-if="error || failure" class="business-warning" role="alert">{{ blocked ? failure : error || failure }}</p>
       <footer class="tariff-editor-actions">
-        <span>{{ station ? '' : '本机试算，不改储能电价' }}</span>
-        <button type="button" class="energy-button" @click="emit('close')">取消</button>
-        <button type="submit" class="energy-button energy-primary">{{ station ? '保存规则' : '保存方案' }}</button>
+        <span v-if="!blocked">{{ station ? '' : (remote ? '本人试算' : '本机试算') + ' · 不改储能电价' }}</span>
+        <button type="button" class="energy-button" :disabled="busy" @click="emit('close')">{{ readOnly ? '返回' : '取消' }}</button>
+        <button v-if="blocked && !readOnly" type="button" class="energy-button energy-primary" @click="emit('reload')">放弃修改并重载</button>
+        <button v-else-if="!readOnly" type="submit" class="energy-button energy-primary" :disabled="busy">{{ busy ? '正在保存…' : station ? '保存规则' : '保存方案' }}</button>
       </footer>
     </form>
   </dialog>

@@ -10,7 +10,7 @@ export class AnalysisRecordError extends Error {
 
 type Write = { revision: number; value: unknown; knownIds?: string[] }
 
-async function request<T>(resource: string, scope: Record<string, string>, signal: AbortSignal,
+export async function request<T>(resource: string, scope: Record<string, string>, signal: AbortSignal,
   decode: (value: unknown) => T, write?: Write) {
   const user = session.value?.user?.id
   if (!user) throw new AnalysisRecordError('请先登录本站账号', 401)

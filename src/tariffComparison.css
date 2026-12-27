@@ -6,6 +6,14 @@
 .tariffs-view :is(.energy-heading,.energy-actions,.energy-filters) { min-width:0 }
 .tariffs-view :is(.energy-panel-head,.energy-chart-footer) { padding:8px 16px }
 .tariffs-view :is(.energy-button,.business-segments button) { font-variant-numeric:tabular-nums }
+.tariff-migration { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; padding:4px 0 8px; color:var(--energy-soft); font-size:13px }
+.tariff-import-item { display:flex; align-items:flex-start; gap:10px; padding:12px; cursor:pointer; overflow-wrap:anywhere }
+.tariff-import-item + .tariff-import-item { border-top:1px solid var(--energy-rule) }
+.tariff-import-item:has(input:checked) { background:color-mix(in srgb,var(--energy-accent) 9%,transparent) }
+.tariff-import-item input { flex:none; margin:2px 0; width:16px; height:16px; accent-color:var(--energy-accent) }
+.tariff-import-item small { display:block; margin-top:6px; color:var(--energy-soft); font-size:13px; font-variant-numeric:tabular-nums }
+.tariff-import-rules { display:block; max-height:30dvh; overflow:auto }
+.tariffs-view .tariff-editor-actions { justify-content:flex-end; padding-inline:0 }
 .tariff-overview { overflow:hidden }
 .totals,.analysis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) }
 .totals { border-bottom:1px solid var(--energy-rule) }
