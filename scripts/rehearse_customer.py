@@ -4,6 +4,7 @@ import json
 import secrets
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -153,8 +154,8 @@ def accounts(port, require_setup_lock):
         Client(port).call("/api/telemetry")
         print("注意，旧版未认领时仍允许匿名读取，尚未注入仪表数据。", flush=True)
         check(not require_setup_lock, "未认领时未阻止匿名读取")
-    admin.call("/api/session/setup", dict(username="owner-" + secrets.token_hex(4),
-                                          name="演练管理员", password=credential()))
+    owner = dict(username="owner-" + secrets.token_hex(4), password=credential())
+    admin.call("/api/session/setup", dict(**owner, name="演练管理员"))
     Client(port).call("/api/telemetry", expected=401)
     denied = ["analysis.view", "drawings.view", "alarms.view", "inspections.view",
               "workorders.view", "notifications.manage", "devices.view"]
@@ -170,7 +171,7 @@ def accounts(port, require_setup_lock):
     for path in ["/api/accounts", "/api/alarms", "/api/audit", "/api/history?point=in1.p&hours=1"]:
         viewer.call(path, expected=403)
     print("管理员认领、匿名访问拒绝、值班员强制改密与越权拒绝通过。", flush=True)
-    return viewer, dict(username=user, password=changed)
+    return viewer, dict(username=user, password=changed), owner
 
 
 def sample(root, gateway, viewer):
@@ -193,7 +194,7 @@ def sample(root, gateway, viewer):
     check(data["source"] == "ingest" and len(points) == 148
           and sum(v is not None for v in points.values()) == 3, "采集来源或范围不符")
     print("模拟输入通过 ingest 到达客户站。148 点中 3 点有值，无凭据和重复输入被拒绝。", flush=True)
-    return edge, list(points)
+    return edge, list(points), frame["timestamp"]
 
 
 @contextmanager
@@ -270,6 +271,43 @@ const { origin, login } = JSON.parse(require('fs').readFileSync(0, 'utf8'))
     print("值班员已在独立浏览器新建看板，刷新后仍可见。", flush=True)
 
 
+def verify_recovery(root, port, backup, viewer, login, owner, first_at, *, statistics):
+    """This root is a second, unopened copy of the synthetic install, never a live customer."""
+    command(root, "scripts/backup_project.py", "verify", ID, str(backup))
+    command(root, "scripts/backup_project.py", "restore", ID, str(backup))
+    with running(root):
+        verify_site(port, "1.0.0")
+        check(Client(port).call("/api/session")["canSetup"] is False, "恢复后不应再次认领管理员")
+        viewer.call("/api/telemetry", expected=401)
+        duty = Client(port)
+        session = duty.call("/api/session/login", login)
+        check(session["user"]["permissions"] == ["monitor.view"], "恢复后值班员权限发生变化")
+        duty.call("/api/telemetry")
+        duty.call("/api/accounts", expected=403)
+        duty.call("/api/history?point=in1.p&hours=1", expected=403)
+        admin = Client(port)
+        admin.call("/api/session/login", owner)
+        admin.call("/api/accounts")
+        if statistics:
+            date = time.strftime("%Y-%m-%d", time.gmtime(first_at / 1000 + 8 * 3600))
+            path = f"/api/history-statistics?point=in1.p&date={date}&days=1"
+            duty.call(path, expected=403)
+            trend = admin.call(path)
+            summary = trend["summary"]
+            uri = (backup / "business.sqlite3").as_uri() + "?mode=ro&immutable=1"
+            with closing(sqlite3.connect(uri, uri=True)) as db:
+                reference = db.execute("""
+                    SELECT min(first_at), max(last_at), sum(n), sum(replayed), min(low), max(high)
+                    FROM history_bucket WHERE point='in1.p' AND step=60000 AND bucket>=? AND bucket<?
+                """, (trend["start"], trend["end"])).fetchone()
+            result = tuple(summary[k] for k in ("firstAt", "lastAt", "count", "backfillCount", "min", "max"))
+            check(trend["source"] == "ingest" and result == reference and summary["firstAt"] == first_at
+                  and summary["min"] <= 83.25 <= summary["max"] and summary["count"] >= 1,
+                  "恢复后的进线历史与原备份不符")
+            print("已核对进线首末时间、样本数量、补传数、极值与值班员历史权限。", flush=True)
+    print("升级备份在独立安装包中恢复通过，原会话已失效，管理员和值班员可重新登录。", flush=True)
+
+
 def run(args):
     with TemporaryDirectory(prefix="cj-") as temp:
         root = Path(temp).resolve() / "build"
@@ -282,12 +320,13 @@ def run(args):
             prepare(root, port, gateway, release_version(args.base))
         with running(root):
             verify_site(port, "1.0.0")
-            viewer, login = accounts(port, args.require_setup_lock)
-            edge, ids = sample(root, gateway, viewer)
+            viewer, login, owner = accounts(port, args.require_setup_lock)
+            edge, ids, first_at = sample(root, gateway, viewer)
             check(Client(port).call("/api/service-health")["status"] == "degraded", "缺测未标记降级")
             with full_simulated_meter(edge, ids, port):
                 if args.browser:
                     dashboard(port, login)
+                viewer.call("/api/telemetry")
                 for version in ("1.0.1", "1.0.0"):
                     command(root, "scripts/upgrade_project.py", ID, version)
                     verify_site(port, version)
@@ -295,15 +334,28 @@ def run(args):
                     again.call("/api/session/login", login)
                     again.call("/api/telemetry")
                     print("切换及值班账号复核通过", version, flush=True)
-            check(len(list((root / "data").rglob("business.sqlite3"))) == 2, "缺少升级备份")
+            backups = list((root / "data").rglob(".upgrade-*/business.sqlite3"))
+            check(len(backups) == 2, "缺少升级备份")
+            current = next(b.parent for b in backups if read(b.parent / "upgrade.json")["previous"] == "1.0.0")
+            command(root, "scripts/backup_project.py", "create", ID)
+            snapshots = list((root / "data").rglob(".backup-*/snapshot.json"))
+            check(len(snapshots) == 1, "缺少手动在线备份")
+            command(root, "scripts/backup_project.py", "verify", ID, str(snapshots[0].parent), "--record")
+            index = read(snapshots[0].parents[1] / ".huineng-backups.json")
+            check(len(index["copies"]) == 3 and any(c["verifiedAt"] for c in index["copies"]),
+                  "升级或手动备份未正确登记")
         export_server(archive, root=root)
         with ZipFile(archive) as package:
             check(not any(n.startswith(("data/", "deploy/.runtime/")) or n.endswith((".sqlite3", ".key"))
                           for n in package.namelist()), "交付包包含私有数据")
             package.extractall(target)
+            recovery = root.parent / "recovery"
+            package.extractall(recovery)
+        verify_recovery(recovery, port, current, viewer, login, owner, first_at,
+                        statistics=(root / "releases/power-room" / args.base / "runtime/history_statistics.py").is_file())
         with running(target):
             verify_site(port, "1.0.0")
-            viewer, _ = accounts(port, args.require_setup_lock)
+            viewer, _, _ = accounts(port, args.require_setup_lock)
             sample(target, gateway, viewer)
         print("空目录首装包验收通过，已停止演练进程。")
 

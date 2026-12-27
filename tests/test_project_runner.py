@@ -154,6 +154,7 @@ class ProjectRunnerTests(unittest.TestCase):
         script = self.root / "scripts/upgrade_project.py"
         script.parent.mkdir()
         shutil.copyfile(ROOT / "scripts/upgrade_project.py", script)
+        shutil.copyfile(ROOT / "scripts/backup_project.py", script.with_name("backup_project.py"))
         old = self.publish("east", "1.0.0")
         self.publish("west", "1.0.0")
         self.launch("start")

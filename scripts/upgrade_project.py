@@ -1,12 +1,10 @@
 """Upgrade one running, locally managed customer. Never restore a live database."""
 import argparse
-from contextlib import closing
 from http.client import HTTPException
 import json
 from pathlib import Path
 import sqlite3
 import sys
-from tempfile import TemporaryDirectory, mkdtemp
 import time
 from uuid import uuid4
 
@@ -15,33 +13,9 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import platform_stack as manager
-from project_release import activate_release, folders, inside, preflight_release, read, verify, write
+from project_release import activate_release, folders, inside, preflight_release, read, verify
+from scripts.backup_project import create as backup_database
 from service_health import local_response
-
-
-def backup_database(database, old, new):
-    if not database.is_file() or database.stat().st_nlink != 1:
-        raise ValueError("当前实例缺少独立业务数据库，未切换")
-    directory = Path(mkdtemp(prefix=f".upgrade-{old['projectId']}-", dir=database.parent))
-    destination = directory / "business.sqlite3"
-    deadline = time.monotonic() + 120
-
-    def check_time(*_):
-        if time.monotonic() > deadline:
-            raise TimeoutError("业务库备份超时")
-
-    with TemporaryDirectory(dir=directory) as temp:
-        pending = Path(temp) / "business.sqlite3"
-        pending.touch(mode=0o600, exist_ok=False)
-        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=2)) as db, \
-                closing(sqlite3.connect(pending)) as copy:
-            db.backup(copy, pages=256, progress=check_time, sleep=0.1)
-            if copy.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
-                raise ValueError("备份完整性检查未通过，未切换")
-        pending.rename(destination)
-    write(directory / "upgrade.json", dict(projectId=old["projectId"], schemaVersion=old["schemaVersion"],
-          previous=old["release"], previousDigest=old["digest"], target=new["release"], targetDigest=new["digest"]))
-    return destination
 
 
 def confirm_running(plan, target, *, wait=0):
@@ -119,7 +93,7 @@ def upgrade(project_id, version, config):
         running = confirm_running(plan, target, wait=3)
         peers = {item["port"]: item for item in manager.records(config).values()}
         trial.paired_targets(target, peers, restart=False)
-        backup = backup_database(plan.databases[target.id], old, new)
+        backup = backup_database(plan, target, upgrade=new)
         print(f"业务库已备份到 {backup}", flush=True)
         if (manager.Deployment(config).signature != plan.signature or pointer.read_bytes() != original
                 or confirm_running(plan, target)["run"] != running["run"]):
