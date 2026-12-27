@@ -10,6 +10,7 @@ import { downloadReportCsv } from './energy'
 import AlarmDisposition from './AlarmDisposition.vue'
 import AlarmReviewPane from './AlarmReviewPane.vue'
 import AlarmArchive from './AlarmArchive.vue'
+import { defineAsyncPage } from './asyncPage'
 import { allows, canOpen } from './permissions'
 import AlarmStatistics from './AlarmStatistics.vue'
 import { alarmDuration, alarmType, alarmTypeNames } from './alarmAnalysis'
@@ -30,11 +31,17 @@ const ranges = [
   { value: '24h', label: '近 24 小时' },
   { value: '7d', label: '近 7 天' },
 ]
+const FeederReview = defineAsyncPage(() => import('./FeederReview.vue'))
+const hasFeeders = computed(() => props.points.some(p => /^(?:in1\.(?:u|s)|out[1-4]\.(?:vab|s)|hv-pt\.(?:uab|s)|hv-(?:in|t1|spare)\.s)$/.test(p.id)))
 const tabs = [{ id: 'records', label: '告警记录' }, { id: 'statistics', label: '告警统计' },
-  { id: 'replay', label: '事故追忆' }, { id: 'captures', label: '留档查询' }, { id: 'faults', label: '故障分析' }] as const
+  { id: 'replay', label: '事故追忆' }, { id: 'captures', label: '留档查询' }, { id: 'faults', label: '故障分析' },
+  { id: 'feeders', label: '供电分析' }] as const
 type View = (typeof tabs)[number]['id']
-const views = computed(() => tabs.filter(tab => tab.id !== 'captures' ||
-  (allows('alarms.view') && allows('analysis.view') && canOpen('history'))))
+const views = computed(() => tabs.filter(tab => {
+  if (tab.id !== 'captures' && tab.id !== 'feeders') return true
+  return allows('alarms.view') && allows('analysis.view') && canOpen('history') &&
+    (tab.id !== 'feeders' || hasFeeders.value)
+}))
 const analysisEnabled = import.meta.env.VITE_RADIATION_HOTFIX !== '1'
 const view = computed<View>(() => analysisEnabled ? views.value.find(item => item.id === query.value.get('view'))?.id ?? 'records' : 'records')
 const caseId = computed(() => query.value.get('case') ?? '')
@@ -159,7 +166,7 @@ function closeAlarmDetail() {
   <main class="business-page ops-list-page alarms-view" aria-labelledby="alarms-title">
     <header class="alarms-heading">
       <h1 id="alarms-title">告警中心</h1>
-      <div class="alarm-heading-actions">
+      <div v-if="view !== 'feeders'" class="alarm-heading-actions">
         <span v-if="data?.source === 'simulation'" class="alarms-sync">网关告警</span>
         <span class="alarms-sync" :class="{ failed: error }" aria-live="polite">
           {{ error ? (data ? '刷新失败 · 保留上次记录' : '同步失败') : updatedAt ? `更新于 ${clockTime(updatedAt)}` : '等待同步' }}
@@ -261,6 +268,7 @@ function closeAlarmDetail() {
     </section>
     <AlarmStatistics v-if="view === 'statistics'" :events="filtered" :lower="lower" :upper="upper" :drill-href="drillHref" :loading="pending && !data" :error="error && !data" />
     <AlarmArchive v-if="view === 'captures'" :points="points" :review-href="reviewHref" />
+    <FeederReview v-if="view === 'feeders'" :telemetry-error="telemetryError" />
     <AlarmReviewPane v-if="view === 'replay' || view === 'faults'" :mode="view" :events="events" :points="points" :case-id="caseId" :now="observedAt"
       :choose-href="reviewHref" :disposition-href="orderDetailHref" @choose="pickCase" @disposition="handleDisposition" />
     <AlarmDisposition v-if="selectedAlarm" :key="selectedAlarm + makeOrder" :alarm-id="selectedAlarm" :points="points" :start-order="makeOrder" @close="closeAlarmDetail" @changed="invalidate" />
@@ -274,6 +282,10 @@ function closeAlarmDetail() {
 .repeat-list { max-height:165px; overflow:auto; padding:4px 8px }
 .repeat-list button { width:100%; display:grid; grid-template-columns:64px 1fr auto auto; gap:16px; border:none; border-bottom:1px solid var(--ops-rule); text-align:left; padding:8px; overflow-wrap:anywhere; font:inherit }
 .repeat-list button span:last-child { color:var(--ops-muted) }
+@media (max-width: 560px) {
+  .alarms-view .alarm-analysis-tabs:has(a:nth-child(6)) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .alarm-analysis-tabs:has(a:nth-child(6)) a { justify-content:center; padding-inline:3px; }
+}
 @media (max-width: 395px) {
   .alarm-analysis-tabs a { flex: 1 0 auto; justify-content: center; padding-inline: 3px; font-size: 12px; }
 }
