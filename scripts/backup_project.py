@@ -155,6 +155,12 @@ def inspect_copy(path):
                     "SELECT count(*) FROM analysis_document WHERE kind=? AND document!='null'",
                     ("/api/analysis/" + kind,)).fetchone()[0]
             counts["报表模板"] = 0
+            counts["个人看板"] = 0
+            for (raw,) in db.execute("SELECT document FROM analysis_document "
+                                     "WHERE kind='/api/analysis/dashboards' AND document!='null'"):
+                data = json.loads(raw)
+                require(isinstance(data, dict) and isinstance(data.get("boards"), list), "看板清单损坏")
+                counts["个人看板"] += len(data["boards"])
             for (raw,) in db.execute(
                     "SELECT document FROM analysis_document WHERE kind='/api/analysis/report-templates'"):
                 templates = json.loads(raw)

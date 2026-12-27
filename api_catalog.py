@@ -26,6 +26,7 @@ NAMES = {
     "analysis/plan": "个人负荷计划", "analysis/responses": "个人需求响应方案",
     "analysis/report-templates": "个人报表模板", "analysis/tariffs": "个人分时电价与对照方案",
     "analysis/solar-options": "个人光伏测算参数", "analysis/storage-options": "个人储能测算参数",
+    "analysis/dashboards": "我的看板布局",
     "metering": "用能计量台账", "metering/meters": "表计建档",
     "metering/readings": "登记抄表与换表", "metering/bills": "用能账单归档",
     "history-statistics": "测点历史统计", "history-quality": "分钟采集质量",
@@ -166,7 +167,13 @@ def describe(path, method, points, provider=False):
         item["optionalFields"] = ["mobile"]
     if action and key in DETAIL_FIELDS:
         item["detailFields"] = DETAIL_FIELDS[key].split()
-    if key in {"analysis/plan", "analysis/responses", "analysis/report-templates", "analysis/tariffs",
+    if key == "analysis/dashboards":
+        item.update(access="监测查看 / 本站账号" if method == "POST" else "监测查看",
+                    fields=["siteId", "revision", "value"],
+                    note=("仅返回本站个人布局 selected、boards，首次读取 value 为 null，不含采样数据。"
+                          if method == "GET" else "提交 siteId、revision、value（selected、boards），恢复默认传 null。"
+                          "最多 20 个看板，每板 60 个组件，共 240 个。统一登录只读，版本冲突返回 409。"))
+    elif key in {"analysis/plan", "analysis/responses", "analysis/report-templates", "analysis/tariffs",
                "analysis/solar-options", "analysis/storage-options"}:
         scope, value = {"analysis/plan": ("point、date（北京时间）", "当日负荷计划"),
                         "analysis/responses": ("point", "单条响应方案，返回按保存时间倒序排列的方案列表"),

@@ -87,6 +87,7 @@ class TestBackup(unittest.TestCase):
         from tests.test_analysis_records import PLAN, RESPONSES, TEMPLATES, SCOPE, CURRENT_SITE_ID, plan, response, template
         from tests.test_metering import REGISTER, BOOK, meter
         from tests.test_analysis_settings import TARIFFS, SOLAR, STORAGE, tariff, solar, storage
+        from tests.test_analysis_dashboards import DASHBOARDS, layout
         from secrets import token_hex
 
         site = auth.CustomerAccountTests()
@@ -98,8 +99,8 @@ class TestBackup(unittest.TestCase):
         connection = dict(id="meter", port=1, mode="ingest", push=True, secret=token_hex(32))
         site.start_server(gateway=connection)
         stored = {}
-        for path, value in ((TARIFFS, tariff()), (SOLAR, solar()), (STORAGE, storage())):
-            scope = {} if path == TARIFFS else {"source":"ingest"}
+        for path, value in ((TARIFFS, tariff()), (SOLAR, solar()), (STORAGE, storage()), (DASHBOARDS, layout())):
+            scope = {} if path in (TARIFFS, DASHBOARDS) else {"source":"ingest"}
             payload = dict(scope, siteId=CURRENT_SITE_ID, revision=0, value=value)
             status, record, _ = site.signed(account, "POST", path, payload)
             self.assertEqual(status, 200, record)
@@ -120,7 +121,7 @@ class TestBackup(unittest.TestCase):
         self.plan.databases = {"room": self.output}
         counts = backup.recover(self.plan, OFFICER, data, receipt)
         for key, expected in (("报表模板", 2), ("需求响应方案", 1), ("负荷计划", 1), ("表计", 1),
-                              ("分时电价", 1), ("光伏参数", 1), ("储能参数", 1)):
+                              ("分时电价", 1), ("光伏参数", 1), ("储能参数", 1), ("个人看板", 2)):
             self.assertEqual(counts[key], expected)
         site.stop_server()
         site.database = self.output

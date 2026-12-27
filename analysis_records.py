@@ -13,6 +13,7 @@ from unicodedata import normalize
 
 from assets import local_site, revision
 from customer_accounts import AccountError, CURRENT_SITE_ID, CustomerAccounts
+from gateway.model import MEASURES
 
 
 PLAN = "/api/analysis/plan"
@@ -21,13 +22,15 @@ TEMPLATES = "/api/analysis/report-templates"
 TARIFFS = "/api/analysis/tariffs"
 SOLAR = "/api/analysis/solar-options"
 STORAGE = "/api/analysis/storage-options"
+DASHBOARDS = "/api/analysis/dashboards"
 _SETTINGS = {TARIFFS: "分时电价", SOLAR: "光伏测算参数", STORAGE: "储能测算参数"}
 _SCOPE = {PLAN: {"point", "date"}, RESPONSES: {"point"}, TEMPLATES: set(),
-          TARIFFS: set(), SOLAR: {"source"}, STORAGE: {"source"}}
+          TARIFFS: set(), SOLAR: {"source"}, STORAGE: {"source"}, DASHBOARDS: set()}
 ROUTES = {path: ("GET", "POST") for path in _SCOPE}
+PERMISSIONS = {path: "monitor.view" if path == DASHBOARDS else "analysis.view" for path in ROUTES}
 _ACTIONS = {PLAN: "analysis.plan.save", RESPONSES: "analysis.response.append",
             TEMPLATES: "analysis.templates.save", TARIFFS: "analysis.tariffs.save",
-            SOLAR: "analysis.solar.save", STORAGE: "analysis.storage.save"}
+            SOLAR: "analysis.solar.save", STORAGE: "analysis.storage.save", DASHBOARDS: "analysis.dashboards.save"}
 _FIELDS = {"energy", "peak", "peakTime", "minimum", "minimumTime", "average", "coverage", "count", "missing"}
 _ZONE = timezone(timedelta(hours=8))
 _DAY = 86_400_000
@@ -162,16 +165,67 @@ def _preferences(path, value, source, fixed_dc):
             _require(value["rates"] is None, "沿用基础价时请勿提交储能专用单价。")
 
 
+def _dashboard_id(value, seen):
+    _require(isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,128}", value)
+             and value not in seen, "看板或组件编号无效或重复。")
+    seen.add(value)
+
+
+def _dashboards(data, allowed, prior):
+    if data is None:
+        return None
+    _fields(data, {"selected", "boards"})
+    boards = data["boards"]
+    _require(isinstance(boards, list) and 1 <= len(boards) <= 20, "请保留 1 至 20 个看板。")
+    # Disabled points can remain in their original card for repair or removal.
+    # Only the caller's previous document can grant that narrow exception.
+    existing = {(b["id"], w["id"]): w["points"] for b in prior["boards"] for w in b["widgets"]} if prior else {}
+    ids, result, count = set(), [], 0
+    for board in boards:
+        _fields(board, {"id", "name", "widgets"})
+        _dashboard_id(board["id"], ids)
+        widgets = board["widgets"]
+        _require(isinstance(widgets, list) and len(widgets) <= 60, "每个看板最多 60 个组件。")
+        count += len(widgets)
+        _require(count <= 240, "全部看板合计最多 240 个组件。")
+        seen, checked = set(), []
+        for item in widgets:
+            _fields(item, {"id", "title", "kind", "width", "points", "min", "max", "hours"})
+            _dashboard_id(item["id"], seen)
+            kind, points = item["kind"], item["points"]
+            _require(kind in ("value", "history", "gauge", "ranking")
+                     and item["width"] in ("compact", "wide", "full")
+                     and type(item["hours"]) is int and item["hours"] in (1, 6, 24, 168),
+                     "组件类型、宽度或历史时段无效。")
+            _require(_number(item["min"]) and _number(item["max"]) and item["min"] < item["max"],
+                     "请核对组件量程。")
+            _require(isinstance(points, list) and (2 <= len(points) <= 8 if kind == "ranking" else len(points) == 1)
+                     and all(isinstance(p, str) and 1 <= len(p) <= 128 for p in points)
+                     and len(set(points)) == len(points), "组件测点数量无效或重复。")
+            previous = existing.get((board["id"], item["id"]), ())
+            if any(p not in allowed and p not in previous for p in points):
+                raise AccountError("本站没有该测点或测点已停用。", 404)
+            if kind == "ranking" and points != previous:
+                measures = [p.partition(".")[2] for p in points]
+                _require(all(key in MEASURES for key in measures) and len({MEASURES[key][1] for key in measures}) == 1,
+                         "排行组件须选择相同单位的测点。")
+            title = item["title"]
+            checked.append(dict(item, title=_name(title, 80) if title != "" else ""))
+        result.append(dict(board, name=_name(board["name"], 40), widgets=checked))
+    _require(isinstance(data["selected"], str) and data["selected"] in ids, "请选择有效的看板。")
+    return dict(selected=data["selected"], boards=result)
+
+
 def _key(path, data, account, allowed, *, writing=False, source=None):
     if path not in ROUTES:
         raise AccountError("分析记录不存在。", 404)
     if not account or not account.get("id"):
         raise AccountError("请先登录本站账号。", 401)
     sites = account.get("siteScope")
-    if ("analysis.view" not in account.get("permissions", ()) or account.get("mustChangePassword")
+    if (PERMISSIONS[path] not in account.get("permissions", ()) or account.get("mustChangePassword")
             or not account.get("enabled", True) or writing and account.get("sso")
             or not (sites == "all" or isinstance(sites, list) and CURRENT_SITE_ID in sites)):
-        raise AccountError("当前账号没有本站分析权限。", 403)
+        raise AccountError("当前账号没有本站看板权限。" if path == DASHBOARDS else "当前账号没有本站分析权限。", 403)
     required = _SCOPE[path] | ({"siteId", "revision", "value"} if writing else set())
     if path == TEMPLATES and writing and isinstance(data, dict) and "knownIds" in data:
         required.add("knownIds")
@@ -337,6 +391,10 @@ class AnalysisRecords:
                 if path == PLAN:
                     value = stored = _plan(incoming, day, prior, now)
                     detail, target = day, "用电计划"
+                elif path == DASHBOARDS:
+                    value = stored = _dashboards(incoming, allowed_points, prior)
+                    target = "我的看板"
+                    detail = "恢复默认" if value is None else f"{len(value['boards'])} 个看板"
                 elif path in _SETTINGS:
                     value = stored = incoming
                     target = _SETTINGS[path]
@@ -364,8 +422,9 @@ class AnalysisRecords:
                              ON CONFLICT(owner,kind,point,day) DO UPDATE SET
                              revision=excluded.revision, document=excluded.document""",
                            (*key, version, json.dumps(stored, allow_nan=False)))
+            target_id = path.rsplit("/", 1)[1] if path in _SETTINGS or path == DASHBOARDS else point or "reports"
             CustomerAccounts.audit(db, "operation", _ACTIONS[path], account,
-                                   target_id=path.rsplit("/", 1)[1] if path in _SETTINGS else point or "reports", target_label=target,
+                                   target_id=target_id, target_label=target,
                                    detail=f"{detail} · 修订 {version}")
         if path == RESPONSES:
             value = [value, *(json.loads(raw) for raw in prior)]

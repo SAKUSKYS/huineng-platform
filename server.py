@@ -209,7 +209,8 @@ BUSINESS_PERMISSIONS = {
     ("/api/inspections/status", "POST"): {"inspections.manage"},
     ("/api/inspections/execute", "POST"): {"inspections.manage"},
     ("/api/inspection-records", "GET"): {"inspections.view"},
-    **{(path, method): {"analysis.view"} for path, methods in analysis_records.ROUTES.items() for method in methods},
+    **{(path, method): {analysis_records.PERMISSIONS[path]}
+       for path, methods in analysis_records.ROUTES.items() for method in methods},
     (metering.BOOK, "GET"): {"analysis.view"},
     (metering.REGISTER, "POST"): {"analysis.view"},
     (metering.READING, "POST"): {"analysis.readings"},
@@ -240,6 +241,7 @@ STATION_MODULES = {
     analysis_records.TARIFFS: "tariffs",
     analysis_records.SOLAR: "solar-analysis",
     analysis_records.STORAGE: "storage-analysis",
+    analysis_records.DASHBOARDS: "my-dashboard",
     **{path: "metering" for path in metering.ROUTES},
     **{path: "accounts" for path in ADMIN_ROUTES},
     "/api/audit": "audit-records",
@@ -1167,7 +1169,7 @@ class Handler(health.LocalHandler):
         if actors and (len(actors) != 1 or unquote(actors[0]) != account["id"]):
             raise RequestError(403, "登录账号已变更，请重新进入分析页面。")
         points = frozenset(p for p in self.server.point_ids if self.server.includes_point(p)
-                           and re.fullmatch(r"(?:in1|out[0-9]+)\.p", p))
+                           and (path == analysis_records.DASHBOARDS or re.fullmatch(r"(?:in1|out[0-9]+)\.p", p)))
         records = self.server.analysis_records
         context = {}
         if path in (analysis_records.SOLAR, analysis_records.STORAGE):
@@ -1228,7 +1230,8 @@ class Handler(health.LocalHandler):
             if policy:
                 if not policy.active:
                     raise RequestError(403, "本站授权已停用或过期。", "policy_inactive")
-                if (path in HISTORY_ROUTES or path in analysis_records.ROUTES or path == REPORT_ARCHIVE) and "analysis" not in policy.modules:
+                if (path in HISTORY_ROUTES or analysis_records.PERMISSIONS.get(path) == "analysis.view"
+                        or path == REPORT_ARCHIVE) and "analysis" not in policy.modules:
                     raise RequestError(403, "本站未开通历史分析。", "module_denied")
                 account = policy.limit(account)
             if unified and self.command != "GET":
