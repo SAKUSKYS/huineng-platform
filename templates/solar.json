@@ -2,7 +2,7 @@
   "id": "solar",
   "name": "光伏电站运营平台",
   "sourceProject": "solar-station",
-  "sourceRelease": "1.13.29",
+  "sourceRelease": "1.13.30",
   "home": "solar-monitoring",
   "modules": [
     "solar-monitoring",
