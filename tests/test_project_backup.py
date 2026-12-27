@@ -110,6 +110,7 @@ class TestBackup(unittest.TestCase):
         from urllib.parse import urlencode
         from tests import test_customer_accounts as auth
         from tests.test_analysis_records import PLAN, RESPONSES, TEMPLATES, SCOPE, CURRENT_SITE_ID, plan, response, template
+        from tests.test_analysis_records import ELECTRICITY_BILL, bill
         from tests.test_metering import REGISTER, BOOK, meter
         from tests.test_analysis_settings import TARIFFS, SOLAR, STORAGE, tariff, solar, storage
         from tests.test_analysis_dashboards import DASHBOARDS, layout
@@ -131,7 +132,7 @@ class TestBackup(unittest.TestCase):
             self.assertEqual(status, 200, record)
             stored[path + "?" + urlencode(scope)] = record
         for path, value in ((PLAN, plan()), (RESPONSES, response(capturedAt=time_ns() // 1_000_000)),
-                            (TEMPLATES, [template(), template("abc-2", "夜班")])):
+                            (TEMPLATES, [template(), template("abc-2", "夜班")]), (ELECTRICITY_BILL, bill())):
             body = dict(SCOPE[path], siteId=CURRENT_SITE_ID, revision=0, value=value)
             status, record, _ = site.signed(account, "POST", path, body)
             self.assertEqual(status, 200, record)
@@ -146,7 +147,7 @@ class TestBackup(unittest.TestCase):
         self.plan.databases = {"room": self.output}
         counts = backup.recover(self.plan, OFFICER, data, receipt)
         for key, expected in (("报表模板", 2), ("需求响应方案", 1), ("负荷计划", 1), ("表计", 1),
-                              ("分时电价", 1), ("光伏参数", 1), ("储能参数", 1), ("个人看板", 2)):
+                              ("分时电价", 1), ("光伏参数", 1), ("储能参数", 1), ("个人看板", 2), ("月度电费底稿", 1)):
             self.assertEqual(counts[key], expected)
         site.stop_server()
         site.database = self.output

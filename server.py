@@ -264,6 +264,7 @@ STATION_MODULES = {
     analysis_records.RESPONSES: "load-analysis",
     analysis_records.TEMPLATES: "reports",
     analysis_records.TARIFFS: "tariffs",
+    analysis_records.ELECTRICITY_BILL: "tariffs",
     analysis_records.SOLAR: "solar-analysis",
     analysis_records.STORAGE: "storage-analysis",
     analysis_records.DASHBOARDS: "my-dashboard",

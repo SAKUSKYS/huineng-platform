@@ -157,7 +157,7 @@ def inspect_copy(path):
                 "SELECT count(*) FROM analysis_document WHERE kind='/api/analysis/plan'").fetchone()[0]
             # Count the templates, not the number of owners or empty workbooks.
             for kind, label in (("tariffs", "分时电价"), ("solar-options", "光伏参数"),
-                                ("storage-options", "储能参数")):
+                                ("storage-options", "储能参数"), ("electricity-bill", "月度电费底稿")):
                 # Reset documents preserve their revision for stale writers.
                 counts[label] = db.execute(
                     "SELECT count(*) FROM analysis_document WHERE kind=? AND document!='null'",

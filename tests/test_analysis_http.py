@@ -6,10 +6,11 @@ from pathlib import Path
 import unittest
 from urllib.parse import urlencode
 
-from analysis_records import PLAN, RESPONSES, ROUTES, TEMPLATES, TARIFFS, SOLAR, STORAGE, DASHBOARDS, BENCHMARK, EFFICIENCY
+from analysis_records import (PLAN, RESPONSES, ROUTES, TEMPLATES, TARIFFS, SOLAR, STORAGE,
+                              DASHBOARDS, BENCHMARK, EFFICIENCY, ELECTRICITY_BILL)
 from customer_accounts import CURRENT_SITE_ID
 from tests import test_customer_accounts as auth
-from tests.test_analysis_records import plan, response, template
+from tests.test_analysis_records import SCOPE, bill, plan, response, template
 
 
 class AnalysisHTTPTests(unittest.TestCase):
@@ -30,6 +31,7 @@ class AnalysisHTTPTests(unittest.TestCase):
             (PLAN, dict(point="in1.p", date=now.date().isoformat()), plan(), None),
             (RESPONSES, dict(point="out1.p"), response(capturedAt=int(now.timestamp() * 1000)), []),
             (TEMPLATES, {}, [template()], []),
+            (ELECTRICITY_BILL, SCOPE[ELECTRICITY_BILL], bill(), None),
         ):
             with self.subTest(path=path):
                 url = path + "?" + urlencode(dict(scope, siteId=CURRENT_SITE_ID))
@@ -71,19 +73,35 @@ class AnalysisHTTPTests(unittest.TestCase):
         events = signed(self.admin, "GET", "/api/audit?action=analysis.templates.save")[1]["events"]
         self.assertEqual(len(events), 1)
 
+    def test_concurrent_monthly_bills_do_not_overwrite_or_expose_amounts_in_audit(self):
+        scope = SCOPE[ELECTRICITY_BILL]
+        body = dict(scope, siteId=CURRENT_SITE_ID, revision=0, value=bill())
+        with ThreadPoolExecutor(2) as pool:
+            statuses = pool.map(lambda _: self.site.signed(self.admin, "POST", ELECTRICITY_BILL, body)[0], range(2))
+            self.assertEqual(sorted(statuses), [200, 409])
+        self.site.stop_server()
+        self.site.start_server()
+        url = ELECTRICITY_BILL + "?" + urlencode(scope)
+        self.assertEqual(self.site.signed(self.admin, "GET", url)[1]["value"], bill())
+        events = self.site.signed(self.admin, "GET", "/api/audit?action=analysis.electricity-bill.save")[1]["events"]
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["targetId"], scope["point"])
+        self.assertIn(scope["date"], events[0]["detail"])
+        self.assertNotIn(bill()["invoice"], str(events))
+
     def test_module_discovery_and_dispatch(self):
         root = Path(__file__).resolve().parents[1]
         release = json.loads((root / "projects/power-room/project.json").read_text("utf-8"))
         self.site.stop_server()
         self.site.start_server(release=dict(release, mode="customer"))
         items = lambda: [r for r in self.site.server.api_catalog()["items"] if r["path"] in ROUTES]
-        self.assertEqual(len(items()), 14)
-        for path in (BENCHMARK, EFFICIENCY):
+        self.assertEqual(len(items()), 16)
+        for path in (BENCHMARK, EFFICIENCY, ELECTRICITY_BILL):
             self.assertEqual({r["method"] for r in items() if r["path"] == path}, {"GET", "POST"})
         self.assertFalse(any(r["path"] in (SOLAR, STORAGE) for r in items()))
         self.assertFalse(any(r["callable"] for r in items() if r["method"] == "POST"))
         for module, paths in (("load-analysis", [PLAN, RESPONSES]), ("reports", [TEMPLATES]),
-                              ("tariffs", [TARIFFS]), ("my-dashboard", [DASHBOARDS]),
+                              ("tariffs", [TARIFFS, ELECTRICITY_BILL]), ("my-dashboard", [DASHBOARDS]),
                               ("energy", [BENCHMARK, EFFICIENCY])):
             release["modules"].remove(module)
             self.site.server.project_release = release

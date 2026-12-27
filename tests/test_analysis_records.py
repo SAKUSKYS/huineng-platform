@@ -8,7 +8,7 @@ from threading import Barrier
 import unittest
 from unittest.mock import patch
 
-from analysis_records import AnalysisRecords, PLAN, RESPONSES, TEMPLATES
+from analysis_records import AnalysisRecords, ELECTRICITY_BILL, PLAN, RESPONSES, TEMPLATES
 from customer_accounts import AccountError, CURRENT_SITE_ID, CustomerAccounts
 from server import DocumentStore, ROOT
 
@@ -16,7 +16,17 @@ MIDNIGHT = int(datetime.fromisoformat("2026-12-20T00:00:00+08:00").timestamp()) 
 POINTS = {"in1.p", "out1.p"}
 OWNER = dict(id="operator-a", username="operator", permissions=["analysis.view"], siteScope=[CURRENT_SITE_ID])
 OTHER = dict(OWNER, id="operator-b", username="second", siteScope="all")
-SCOPE = {PLAN: dict(point="in1.p", date="2026-12-20"), RESPONSES: dict(point="in1.p"), TEMPLATES: {}}
+SCOPE = {PLAN: dict(point="in1.p", date="2026-12-20"), RESPONSES: dict(point="in1.p"), TEMPLATES: {},
+         ELECTRICITY_BILL: dict(point="in1.p", date="2026-12")}
+
+
+def bill(**overrides):
+    bands = [dict(kwh="", price="") for _ in range(6)]
+    bands[1] = dict(kwh="0002.050", price="1.123456")
+    bands[3] = dict(kwh="102", price="0.02")
+    return dict(bands=bands, mode="contract", capacity="", capacityPrice="", peak="0", demandPrice="35",
+                contract="100.012", allowance="0", multiplier="1.100", transmission="0.15", loss="0.000001",
+                system="", fund="", adjustBase="112.34", adjustPercent="-0.0305", other="-1", invoice="12345.67") | overrides
 
 
 def plan(**overrides):
@@ -59,7 +69,8 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(error.exception.status, status, str(error.exception))
 
     def test_private_scope_page_fields_and_effective_authorizations(self):
-        for path, value, initial in [(PLAN, plan(), None), (RESPONSES, response(), []), (TEMPLATES, [template()], [])]:
+        for path, value, initial in [(PLAN, plan(), None), (RESPONSES, response(), []), (TEMPLATES, [template()], []),
+                                     (ELECTRICITY_BILL, bill(), None)]:
             with self.subTest(path=path):
                 self.assertEqual(self.read(path), dict(siteId=CURRENT_SITE_ID, revision=0, value=initial))
                 self.denied(401, self.read, path, actor=None)
@@ -87,6 +98,51 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(self.read(RESPONSES, point="out1.p")["revision"], 0)
         self.assertEqual(self.read(PLAN, date="2026-12-19")["revision"], 0)
         self.denied(404, self.records.read, "/api/analysis/test", {}, OWNER, POINTS)
+
+    def test_bill_month_point_and_decimal_fidelity(self):
+        for month in ("1999-12", "2100-01", "2026-1", "2026-00", "2026-13", "2026-01-01", "2026-01 ", None, 202601):
+            self.denied(400, self.save, ELECTRICITY_BILL, bill(), date=month)
+            self.denied(400, self.read, ELECTRICITY_BILL, date=month)
+        for month in ("2000-01", "2099-12"):
+            saved = self.save(ELECTRICITY_BILL, bill(), date=month)
+            self.assertEqual(self.read(ELECTRICITY_BILL, date=month)["value"], bill())
+            self.assertIsNone(self.read(ELECTRICITY_BILL, date=month, point="out1.p")["value"])
+            self.assertIsNone(self.read(ELECTRICITY_BILL)["value"])
+            self.assertEqual(saved["revision"], 1)
+        flat = [dict(kwh="", price="") for _ in range(5)] + [dict(kwh="0", price="0")]
+        for version, values in enumerate((bill(mode="none", bands=flat, invoice="-10000000000000.00"),
+                                          bill(mode="capacity", capacity="10000000", capacityPrice="0"),
+                                          bill(mode="actual", demandPrice="0", adjustBase="", adjustPercent=""))):
+            stored = self.save(ELECTRICITY_BILL, values, version)
+            self.assertEqual(stored["value"], values)
+            self.assertEqual(stored["revision"], version + 1)
+
+    def test_bill_rejects_invalid_amounts_computed_totals_and_incomplete_modes(self):
+        for raw in (" 1", "1 ", "+1", "1.", ".1", "01e1", "1\n", "NaN", "-0", "０", "0" * 33, 0, 1.1, None, True, {}):
+            self.denied(400, self.save, ELECTRICITY_BILL, bill(loss=raw))
+        missing = bill()
+        del missing["fund"]
+        for invalid in (None, missing, bill(total="100.00"), bill(mode="custom"),
+                        bill(mode="capacity", capacity="0", capacityPrice="1"), bill(mode="capacity", capacity="10"),
+                        bill(mode="actual", peak=""), bill(mode="actual", demandPrice=""), bill(contract="0"),
+                        bill(contract=""), bill(mode="none", capacity="0"), bill(mode="actual", contract="0.000"),
+                        bill(demandPrice=""), bill(peak=""), bill(allowance=""), bill(multiplier=""),
+                        bill(allowance="100.001"), bill(peak="10000000.001"), bill(capacityPrice="10000.000001"),
+                        bill(multiplier="0.999"), bill(transmission="1000.000001"), bill(fund="0.0000001"), bill(adjustBase=""),
+                        bill(adjustPercent=""), bill(adjustPercent="-100.0001"), bill(adjustBase="-1"), bill(adjustPercent="1.00001"),
+                        bill(other="-10000000000000.01"), bill(invoice="0.001"), bill(bands=[]), bill(bands=[None]*6),
+                        bill(bands=[{"kwh": "", "price": ""}]*6)):
+            with self.subTest(value=invalid):
+                self.denied(400, self.save, ELECTRICITY_BILL, invalid)
+        for changes in (dict(kwh="0"), dict(price="0"), dict(kwh="1000000000.001", price="1"),
+                        dict(kwh="2.0001", price="1"), dict(kwh="1", price="1000.000001"), dict(cost="120")):
+            bad = bill()
+            bad["bands"][0].update(changes)
+            self.denied(400, self.save, ELECTRICITY_BILL, bad)
+        mixed = bill()
+        mixed["bands"][-1].update(kwh="0", price="0")
+        self.denied(400, self.save, ELECTRICITY_BILL, mixed)
+        self.assertEqual(self.read(ELECTRICITY_BILL)["revision"], 0)
 
     def test_server_dates_frozen_baseline_and_beijing_day_ahead_cutoff(self):
         previous = self.now

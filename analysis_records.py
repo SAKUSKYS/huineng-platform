@@ -5,6 +5,7 @@ or control. The HTTP layer authenticates the account and selects enabled pages.
 """
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 import json
 import re
 import sqlite3
@@ -20,17 +21,20 @@ PLAN = "/api/analysis/plan"
 RESPONSES = "/api/analysis/responses"
 TEMPLATES = "/api/analysis/report-templates"
 TARIFFS = "/api/analysis/tariffs"
+ELECTRICITY_BILL = "/api/analysis/electricity-bill"
 BENCHMARK = "/api/analysis/benchmark"
 EFFICIENCY = "/api/analysis/efficiency"
 SOLAR = "/api/analysis/solar-options"
 STORAGE = "/api/analysis/storage-options"
 DASHBOARDS = "/api/analysis/dashboards"
 _SETTINGS = {TARIFFS: "分时电价", SOLAR: "光伏测算参数", STORAGE: "储能测算参数"}
-_SCOPE = {PLAN: {"point", "date"}, RESPONSES: {"point"}, TEMPLATES: set(), BENCHMARK: set(), EFFICIENCY: {"point"},
+_SCOPE = {PLAN: {"point", "date"}, ELECTRICITY_BILL: {"point", "date"},
+          RESPONSES: {"point"}, TEMPLATES: set(), BENCHMARK: set(), EFFICIENCY: {"point"},
           TARIFFS: set(), SOLAR: {"source"}, STORAGE: {"source"}, DASHBOARDS: set()}
 ROUTES = {path: ("GET", "POST") for path in _SCOPE}
 PERMISSIONS = {path: "monitor.view" if path == DASHBOARDS else "analysis.view" for path in ROUTES}
 _ACTIONS = {PLAN: "analysis.plan.save", RESPONSES: "analysis.response.append",
+            ELECTRICITY_BILL: "analysis.electricity-bill.save",
             BENCHMARK: "analysis.benchmark.save", EFFICIENCY: "analysis.efficiency.save",
             TEMPLATES: "analysis.templates.save", TARIFFS: "analysis.tariffs.save",
             SOLAR: "analysis.solar.save", STORAGE: "analysis.storage.save", DASHBOARDS: "analysis.dashboards.save"}
@@ -142,6 +146,63 @@ def _tariffs(data):
             _bands(rule["bands"], _LEVELS)
 
 
+# A bill worksheet stores the user's inputs, never a calculated total or an
+# instruction to update tariffs. Retain the exact decimal text for later review.
+_BILL_FIELDS = {
+    # field: (label, decimal places, lower bound, upper bound)
+    "capacity": ("计费容量", 3, 0, 10**7),
+    "capacityPrice": ("容量单价", 6, 0, 10000),
+    "peak": ("最大需量", 3, 0, 10**7),
+    "demandPrice": ("需量单价", 6, 0, 10000),
+    "contract": ("合同需量", 3, 0, 10**7),
+    "allowance": ("超限宽限", 3, 0, 100),
+    "multiplier": ("超限倍率", 3, 1, 100),
+    "transmission": ("输配电单价", 6, 0, 1000),
+    "loss": ("线损单价", 6, 0, 1000),
+    "system": ("系统运行单价", 6, 0, 1000),
+    "fund": ("基金及附加单价", 6, 0, 1000),
+    "adjustBase": ("力调基数", 2, 0, 10**13),
+    "adjustPercent": ("力调比例", 4, -100, 100),
+    "other": ("其他费用", 2, -(10**13), 10**13),
+    "invoice": ("账单金额", 2, -(10**13), 10**13),
+}
+
+
+def _bill_decimal(raw, label, places, low, high):
+    if raw == "":
+        return None
+    sign = "-?" if low < 0 else ""
+    _require(isinstance(raw, str) and len(raw) <= 32
+             and re.fullmatch(rf"{sign}[0-9]+(?:\.[0-9]{{1,{places}}})?", raw),
+             f"{label}须为十进制字符串，最多 {places} 位小数。")
+    number = Decimal(raw)
+    _require(low <= number <= high, f"{label}超出范围。")
+    return number
+
+
+def _electricity_bill(value):
+    _fields(value, _BILL_FIELDS.keys() | {"bands", "mode"})
+    bands, mode = value["bands"], value["mode"]
+    _require(isinstance(bands, list) and len(bands) == 6, "请按尖峰、峰、平、谷、深谷、单一顺序提交电量和单价。")
+    for row in bands:
+        _fields(row, {"kwh", "price"})
+        kwh = _bill_decimal(row["kwh"], "电量", 3, 0, 10**9)
+        price = _bill_decimal(row["price"], "电量单价", 6, 0, 1000)
+        _require((kwh is None) == (price is None), "同一档位的电量和单价须同时填写。")
+    _require(bool(bands[-1]["kwh"]) != any(row["kwh"] for row in bands[:-1]), "请填写分时或单一电量，两种方式不可混用。")
+    amounts = {key: _bill_decimal(value[key], *rules) for key, rules in _BILL_FIELDS.items()}
+    _require(amounts["capacity"] != 0 and amounts["contract"] != 0, "计费容量和合同需量须填正数或留空。")
+    _require((amounts["adjustBase"] is None) == (amounts["adjustPercent"] is None), "力调基数与比例须同时填写。")
+    _require(mode in ("none", "capacity", "actual", "contract"), "基本电费计费方式无效。")
+    if mode == "capacity":
+        _require(amounts["capacity"] is not None and amounts["capacityPrice"] is not None, "请填写计费容量与容量单价。")
+    if mode in ("actual", "contract"):
+        _require(amounts["peak"] is not None and amounts["demandPrice"] is not None, "请填写最大需量与需量单价。")
+    if mode == "contract":
+        _require(all(amounts[key] is not None for key in ("contract", "allowance", "multiplier")),
+                 "请填写合同需量、超限宽限与倍率。")
+
+
 def _preferences(path, value, source, fixed_dc):
     if value is None:
         return
@@ -239,10 +300,13 @@ def _key(path, data, account, allowed, *, writing=False, source=None):
         _require(data["source"] in ("simulation", "ingest"), "采集来源无效。")
         if data["source"] != source:
             raise AccountError("采集来源已变更，请重新加载。", 409)
-    if path in (PLAN, RESPONSES, EFFICIENCY):
+    if path in (PLAN, RESPONSES, EFFICIENCY, ELECTRICITY_BILL):
         _point(data["point"], allowed)
     if path == PLAN:
         _time(data["date"])
+    if path == ELECTRICITY_BILL:
+        _require(isinstance(data["date"], str) and re.fullmatch(r"20[0-9]{2}-(?:0[1-9]|1[0-2])", data["date"]),
+                 "电费账期须为 2000-01 至 2099-12 之间的月份。")
     return (account["id"], path, data.get("point", data.get("source", "")), data.get("date", ""))
 
 
@@ -472,6 +536,8 @@ class AnalysisRecords:
         incoming = body["value"]
         if path == TEMPLATES:
             incoming = _templates(incoming, allowed_points)
+        elif path == ELECTRICITY_BILL:
+            _electricity_bill(incoming)
         elif path in _SETTINGS:
             _preferences(path, incoming, source, fixed_dc)
         # DocumentStore.write reserves the writer before the revision check.
@@ -493,6 +559,9 @@ class AnalysisRecords:
                 if path == PLAN:
                     value = stored = _plan(incoming, day, prior, now)
                     detail, target = day, "用电计划"
+                elif path == ELECTRICITY_BILL:
+                    value = stored = incoming
+                    detail, target = day, "月度电费底稿"
                 elif path == BENCHMARK:
                     stored = _benchmark(incoming, prior, allowed_points, now)
                     value = _visible_book(stored, allowed_points)
