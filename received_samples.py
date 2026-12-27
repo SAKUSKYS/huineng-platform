@@ -241,8 +241,12 @@ class ReceivedSamples:
                 ) WITHOUT ROWID
             """)
             if devices:
-                # Keep all power samples on independently clocked channels.
-                # Dashboard decimation and synthetic timeout markers are unsuitable for integration.
+                # Simulation records synchronous power. A field heartbeat only
+                # supplies explicit gap markers; actual readings use device time.
+                if mode == "ingest":
+                    db.execute("""CREATE INDEX IF NOT EXISTS history_power_receipts
+                                  ON history_device_receipt(stream, point, minute)
+                                  WHERE point GLOB '*.p'""")
                 db.execute("""
                     CREATE TABLE IF NOT EXISTS received_power (
                         stream INTEGER NOT NULL, point TEXT NOT NULL, time INTEGER NOT NULL,
@@ -699,6 +703,8 @@ class ReceivedSamples:
                        ((self.stream, p, at, value, received)
                         for (p, at), (value, seen) in readings.items() if not seen))
         for sent, frame, digest in pending:
+            if self.devices:
+                self._save_power(db, frame)
             db.execute("INSERT INTO received_delivery VALUES (?, ?, ?, ?, ?, ?, NULL)",
                        (self.stream, sent, digest, batch, received, not frame["samples"]))
             if sent >= latest - RECENT_LOAD_MS:
@@ -964,11 +970,14 @@ class ReceivedSamples:
         return dict(start=start, end=end, stepMs=step, points=windows)
 
     def _save_power(self, db, frame):
-        # Live and replay delivery are authenticated and deduplicated before this transaction.
+        # Field values are already durable in the original receipt and replay
+        # logs. Repeated heartbeats must never extend their integration interval.
         for device in self.devices:
             point = f"{device}.p"
             if point in self.point_scope:
                 pair = frame["samples"].get(point)
+                if self.mode == "ingest" and pair is not None:
+                    continue
                 db.execute("INSERT INTO received_power VALUES (?, ?, ?, ?)",
                            (self.stream, point, frame["sentAt"], pair[1] if pair else None))
 
@@ -976,6 +985,35 @@ class ReceivedSamples:
         if not self.devices or point not in self.point_scope or not point.endswith(".p"):
             raise ValueError("该通道未绑定此功率测点。")
         with self.read() as db:
+            if self.mode == "ingest":
+                # Use one snapshot even if a replay arrives mid-query. Old
+                # non-null received_power rows used heartbeat time, so rebuild
+                # from original device receipts without rewriting the database.
+                db.execute("BEGIN")
+                rows = dict(db.execute("""SELECT time, value FROM received_power
+                                          WHERE stream=? AND point=? AND time BETWEEN ? AND ?
+                                            AND value IS NULL""", (self.stream, point, start, end)))
+                first = start - start % statistics_store.MINUTE
+                # Without the point-first index SQLite can scan the minute
+                # rows for every device on every individual power request.
+                minutes = db.execute("""SELECT minute, entries FROM history_device_receipt
+                                        INDEXED BY history_power_receipts
+                                        WHERE stream=? AND point=? AND point GLOB '*.p'
+                                          AND minute BETWEEN ? AND ?""", (self.stream, point, first, end))
+                receipt = statistics_store._RECEIPT
+                for minute, entries in minutes:
+                    if not isinstance(entries, bytes) or len(entries) % receipt.size:
+                        raise ValueError("设备功率回执格式无效。")
+                    for offset, _, value in receipt.iter_unpack(entries):
+                        at = minute + offset
+                        if start <= at <= end:
+                            rows[at] = value
+                # Reclassified readings may also have a live receipt. A valid
+                # delayed reading supersedes a gap at the same timestamp.
+                rows.update(db.execute("""SELECT time, value FROM received_ingest_replay
+                                          WHERE stream=? AND point=? AND time BETWEEN ? AND ?""",
+                                       (self.stream, point, start, end)))
+                return sorted(rows.items())
             return db.execute("""SELECT time, value FROM received_power
                                  WHERE stream=? AND point=? AND time BETWEEN ? AND ? ORDER BY time""",
                               (self.stream, point, start, end)).fetchall()
