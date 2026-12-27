@@ -50,6 +50,7 @@ try {
   const page = await browser.newPage({ viewport:{width:1440,height:910}, reducedMotion:'reduce', timezoneId:'America/New_York' })
   const errors = [], calls = []
   let status = 200, empty = false, sparse = false, historyCalls = 0
+  let storage
   page.setDefaultTimeout(12000)
   page.on('pageerror', error => errors.push(error.message))
   await page.route('**/*', route => {
@@ -63,7 +64,7 @@ try {
         id, name, unit, value: 12, time: Date.now(), device:'1号进线', quality:'good' }))}})
     if (url.pathname === '/api/history-statistics') {
       calls.push(url.searchParams)
-      return route.fulfill({status,json:status===200?snapshot(url.searchParams,empty,sparse):{}})
+      return route.fulfill({status,json:status===200?{...snapshot(url.searchParams,empty,sparse), storage}:{}})
     }
     if (url.pathname === '/api/history') {
       ++historyCalls
@@ -85,11 +86,32 @@ try {
   assert.equal(await panel.locator('[data-series]').count(),3)
   assert.ok(Number(await panel.locator('[data-series=avg]').first().getAttribute('data-gap-count'))>0)
   assert.ok(await panel.locator('.backfill-band').count())
+  const readPath = panel.getByRole('group',{name:'统计查询来源'})
+  assert.equal(await readPath.count(),0)
+  async function checkRead(next, expected) {
+    storage = next
+    await button('刷新').click()
+    await panel.getByText(expected,{exact:true}).waitFor()
+    assert.equal(await readPath.innerText(),expected)
+    assert.equal(await readPath.evaluate(el=>el.classList.contains('warn')),next.state==='fallback')
+    assert.match(await panel.innerText(),/station-gateway/)
+    assert.match(await panel.innerText(),/采集已失效.*2026-12-27 07:58:00/)
+  }
+  await checkRead({mode:'local',servedBy:'sqlite',state:'local'},'SQLite')
+  await checkRead({mode:'compare',servedBy:'sqlite',state:'matched'},'SQLite · 双库一致')
+  await checkRead({mode:'prefer',servedBy:'mysql',state:'matched'},'MySQL · 双库一致')
+  await checkRead({mode:'compare',servedBy:'sqlite',state:'fallback',reason:'timeout'},'SQLite · 副本查询超时')
+  for (const [reason,message] of Object.entries({
+    lag:'副本同步滞后', unavailable:'副本不可用', identity:'副本归属不符', unverified:'副本尚未核对',
+    busy:'查询繁忙', configuration:'查询配置异常', timeout:'副本查询超时', mismatch:'双库数据不一致',
+  })) {
+    await checkRead({mode:'prefer',servedBy:'sqlite',state:'fallback',reason},'已回退 SQLite · '+message)
+  }
   for (const width of [1440,1140,880,720,390,320]) {
     await page.setViewportSize({width,height:850})
     const overflow = await panel.evaluate(async target=>{
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
-      return Math.max(...[target,target.closest('main'),document.documentElement,...target.querySelectorAll('.stat-bar, .metrics')]
+      return Math.max(...[target,target.closest('main'),document.documentElement,...target.querySelectorAll('.stat-bar, .stat-tools, .stat-context, .read-path, .metrics')]
         .map(e=>e.scrollWidth-e.clientWidth))
     })
     assert.ok(overflow<=1, width+'px layout overflow '+overflow)
@@ -106,8 +128,10 @@ try {
   const csv = await readFile(await download.path(),'utf8')
   assert.match(csv,/station-gateway.*含补传/)
   assert.equal(csv.trim().split('\n').length,2)
+  storage = {mode:'prefer',servedBy:'mysql',state:'matched'}
   await panel.getByRole('button',{name:/查看当日分钟统计/}).click()
   await show('分钟明细')
+  assert.equal(await readPath.innerText(),'MySQL · 双库一致')
   assert.equal(calls.at(-1).get('date'),'2026-11-28')
   assert.equal(calls.at(-1).get('days'),'1')
   await page.goBack()
@@ -124,11 +148,13 @@ try {
   status = 503
   await button('刷新').click()
   await show('刷新失败 · 保留上次统计')
+  assert.equal(await readPath.innerText(),'上次查询 MySQL · 双库一致')
   assert.ok(await panel.locator('.metrics').isVisible())
   status = 409
   await button('刷新').click()
   await show('本站尚未启用历史统计')
   assert.equal(await panel.locator('.metrics').count(),0)
+  assert.equal(await readPath.count(),0)
   status = 200
   empty = true
   await button('刷新').click()
@@ -178,7 +204,7 @@ try {
   assert.doesNotMatch(page.url(),/minute=/)
   await verifyQuality(page,origin,midnight,generatedAt,calls)
   assert.deepEqual(errors,[])
-  console.log('History statistics: date ranges, filters, gaps, late readings, CSV, drilldown, stale, offline and 320–1440px passed')
+  console.log('History statistics: read routing, fallback, date ranges, filters, gaps, late readings, CSV, drilldown, stale, offline and 320–1440px passed')
 } finally {
   await browser?.close()
   await server.close()

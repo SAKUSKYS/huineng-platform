@@ -11,20 +11,33 @@ defineEmits<{ history: [] }>()
 const info = computed(() => props.item.inspection)
 const coverageTitle = '历史统计覆盖'
 const replicaFields = ['待同步时段','最近同步','副本心跳','副本核对']
+const queryFields = ['历史查询策略','最近查询库','查询核对','查询时间']
 const replicaStates = new Map<string, Status>([
   ['未启用','disabled'], ['初始化','unknown'], ['追平中','unknown'], ['已同步','ok'],
   ['连接异常','error'], ['心跳超时','error'], ['待复核','warning'],
+])
+const queryStates = new Map<string, Status>([
+  ['一致','ok'], ['尚未核对','disabled'],
+  ['副本不可用','warning'], ['副本滞后','warning'], ['查询繁忙','warning'], ['查询超时','warning'],
+  ['结果不符','error'], ['归属不符','error'], ['配置异常','error'],
 ])
 const storage = computed(() => {
   if (props.item.id !== 'database' || !info.value) return
   const { facts, tables } = info.value
   const coverage = tables.some(t => t.title === coverageTitle)
-  const replica = facts.find(f => f.label === '历史副本')?.value
-  if (!coverage && !replica) return
+  const values = new Map(facts.map(f => [f.label, f.value]))
+  const replica = values.get('历史副本')
+  const policy = values.get('历史查询策略')
+  if (!coverage && !replica && !policy) return
+  const state = replicaStates.get(replica ?? '') ?? 'unknown'
+  const check = policy ? queryStates.get(values.get('查询核对') ?? '') : undefined
+  const issues = [state, check]
   return {
-    coverage, replica,
-    state: replicaStates.get(replica ?? '') ?? 'unknown',
+    coverage, replica, state, check,
+    alert: issues.includes('error') ? 'error' : issues.includes('warning') ? 'warning' : undefined,
     metrics: replica === '未启用' ? [] : facts.filter(f => replicaFields.includes(f.label)),
+    query: policy ? facts.filter(f => queryFields.includes(f.label) &&
+      !(f.label === '查询核对' && f.value === '本机查询' && policy === f.value)) : [],
   }
 })
 const facts = computed(() => {
@@ -33,6 +46,7 @@ const facts = computed(() => {
   if (storage.value) {
     values.delete('历史副本')
     for (const label of replicaFields) values.delete(label)
+    for (const label of queryFields) values.delete(label)
   }
   if (id === 'gateway') {
     if (values.has('采集来源')) values.delete('来源')
@@ -76,7 +90,7 @@ async function showBackups() {
 defineExpose({ showBackups })
 const tables = computed(() => {
   const tables = info.value?.tables ?? []
-  // The server omits empty inventories. Replica health is available independently.
+  // The server omits empty inventories. Query policy and replica health are independent.
   return storage.value && !storage.value.coverage ? [...tables, { title:coverageTitle, columns:[], rows:[] }] : tables
 })
 const category = (title: string) => storage.value && title === coverageTitle ? '历史存储' : title
@@ -118,7 +132,7 @@ const lastIssue = computed(() => props.data.events.find(c => c.component === pro
     <div v-if="sections.length > 1" class="sections" role="group" aria-label="明细分类">
       <button v-for="title in sections" :key="title" type="button" :aria-pressed="section === title" @click="chosen = title">
         {{ title }}
-        <AlertTriangle v-if="title === '历史存储' && storage && fault(storage.state)" :size="15" :data-state="storage.state" aria-hidden="true"/>
+        <AlertTriangle v-if="title === '历史存储' && storage?.alert" :size="15" :data-state="storage.alert" aria-hidden="true"/>
       </button>
     </div>
     <dl v-for="group in groups" :key="group.title" class="facts" v-show="section === group.title">
@@ -130,11 +144,16 @@ const lastIssue = computed(() => props.data.events.find(c => c.component === pro
       class="inventory" :class="{ 'backup-table': table.title === '本机备份', storage:table.title === coverageTitle }">
       <template v-if="storage && table.title === coverageTitle">
         <div class="storage-head">
-          <span>本机读写 <b>SQLite</b></span>
+          <span>本机业务库 <b>SQLite</b></span>
           <span v-if="storage.replica">MySQL 统计副本 <strong :data-state="storage.state">{{ storage.replica }}</strong></span>
           <a v-if="canOpen('history')" :href="routeHref('history',{ view:'statistics' })">历史统计<ArrowRight :size="15" aria-hidden="true"/></a>
         </div>
-        <dl v-if="storage.metrics.length" class="facts">
+        <dl v-if="storage.query.length" class="facts" aria-label="历史查询">
+          <div v-for="{label,value} of storage.query" :key="label">
+            <dt>{{ label }}</dt><dd :data-state="label === '查询核对' ? storage.check : undefined">{{ value }}</dd>
+          </div>
+        </dl>
+        <dl v-if="storage.metrics.length" class="facts" aria-label="副本同步">
           <div v-for="{label,value} of storage.metrics" :key="label" :class="{ wide:String(value).length > 28 }">
             <dt>{{ label }}</dt><dd>{{ value }}</dd>
           </div>
@@ -196,6 +215,7 @@ tr:hover td { background:var(--stripe) }
 .storage-head b,.storage-head strong { font-size:14px; font-weight:600; color:var(--theme-text) }
 .storage-head a { gap:4px; margin-left:auto; min-height:32px }
 .storage .facts { padding:8px 0 4px; font-size:13px }
+.storage .facts + .facts { border-top:1px solid var(--business-rule); margin-top:4px }
 .storage h4 { margin-top:12px; font-weight:600 }
 .storage small { margin-left:4px; color:var(--theme-text-muted); font-size:12px; font-weight:400 }
 .storage table { white-space:normal }

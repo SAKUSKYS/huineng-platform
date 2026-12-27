@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { ChevronLeft, ChevronRight, Download, RefreshCw, X } from 'lucide-vue-next'
+import { AlertTriangle, ChevronLeft, ChevronRight, Database, Download, RefreshCw, X } from 'lucide-vue-next'
 import CompareChart from './CompareChart.vue'
 import ChartDataStatus from './ChartDataStatus.vue'
 import { downloadReportCsv, HOUR } from './energy'
@@ -15,8 +15,19 @@ type Stats = {
   avg: number | null; max: number | null; min: number | null
   maxAt: number | null; minAt: number | null; firstAt: number | null; lastAt: number | null
 }
+const readReasons = {
+  lag: '副本同步滞后', unavailable: '副本不可用', mismatch: '双库数据不一致', identity: '副本归属不符',
+  unverified: '副本尚未核对', busy: '查询繁忙', configuration: '查询配置异常', timeout: '副本查询超时',
+}
+type HistoryRead = {
+  mode: 'local' | 'compare' | 'prefer'
+  servedBy: 'sqlite' | 'mysql'
+  state: 'local' | 'matched' | 'fallback'
+  reason?: keyof typeof readReasons
+}
 type Report = {
   point: string; unit: string; source: 'simulation' | 'ingest'; gatewayId: string
+  storage?: HistoryRead
   days: number; stepMs: number; start: number; end: number; generatedAt: number
   lastReceivedAt: number | null; stale: boolean; summary: Stats; buckets: (Stats & { time: number })[]
 }
@@ -31,6 +42,16 @@ const hour = computed(() => {
 })
 const clockHour = (n: number) => String(n).padStart(2, '0') + ':00'
 const data = shallowRef<Report>()
+const readPath = computed(() => {
+  const read = data.value?.storage
+  if (!read || !['sqlite','mysql'].includes(read.servedBy)) return
+  const db = read.servedBy === 'mysql' ? 'MySQL' : 'SQLite'
+  if (read.state === 'fallback') {
+    const reason = read.reason && Object.hasOwn(readReasons, read.reason) ? readReasons[read.reason] : '副本不可用'
+    return { warning: true, label: (read.mode === 'prefer' ? '已回退 ' : '') + db + ' · ' + reason }
+  }
+  return { warning: false, label: read.state === 'matched' ? db + ' · 双库一致' : db }
+})
 const failure = ref('')
 const pending = ref(false)
 const today = ref(siteDate(Date.now()))
@@ -197,21 +218,28 @@ function download() {
     <div class="business-surface">
       <header class="stat-bar">
         <h2>{{ name }} <small>{{ point }}</small></h2>
-        <div class="business-segments" role="group" aria-label="统计天数">
-          <button v-for="span in options" :key="span" type="button" :aria-pressed="days === span" @click="choose(span)">{{ span }} 天</button>
+        <div class="stat-tools" role="group" aria-label="统计区间">
+          <div class="business-segments" role="group" aria-label="统计天数">
+            <button v-for="span in options" :key="span" type="button" :aria-pressed="days === span" @click="choose(span)">{{ span }} 天</button>
+          </div>
+          <label>{{ days === 1 ? '日期' : '截至' }}
+            <input type="date" :min="earliest(days)" :max="today" :value="endDate" @change="changeDate">
+          </label>
+          <button v-if="hour != null" class="text-link" type="button" @click="choose(1)">返回全天</button>
+          <button v-if="date" class="text-link" type="button" @click="choose(days, '')">今天</button>
+          <button type="button" class="action" :disabled="pending" @click="load"><RefreshCw :size="14" />刷新</button>
         </div>
-        <label>{{ days === 1 ? '日期' : '截至' }}
-          <input type="date" :min="earliest(days)" :max="today" :value="endDate" @change="changeDate">
-        </label>
-        <button v-if="hour != null" class="text-link" type="button" @click="choose(1)">返回全天</button>
-        <button v-if="date" class="text-link" type="button" @click="choose(days, '')">今天</button>
-        <button type="button" class="action" :disabled="pending" @click="load"><RefreshCw :size="14" />刷新</button>
       </header>
       <template v-if="data">
         <div class="stat-context" aria-live="polite">
           <span>{{ siteDate(data.start) }}{{ days === 1 ? '' : ' 至 ' + endDate }} <b v-if="hour != null">{{ clockHour(hour) }}–{{ clockHour(hour+1) }}</b> · 北京时间 · 按{{ step }}</span>
           <span>{{ historyLabel(data.source) }} · {{ data.gatewayId }}</span>
           <span :class="{ warn: data.stale }">{{ data.stale ? '采集已失效 · ' : failure ? '上次快照 · ' : '' }}最近接收 {{ stamp(data.lastReceivedAt) }}</span>
+          <span v-if="readPath" class="read-path" :class="{ warn: readPath.warning }" role="group" aria-label="统计查询来源">
+            <AlertTriangle v-if="readPath.warning" :size="14" aria-hidden="true" />
+            <Database v-else :size="14" aria-hidden="true" />
+            {{ failure ? '上次查询 ' : '' }}{{ readPath.label }}
+          </span>
           <span v-if="failure" class="warn">{{ failure }}</span>
         </div>
         <div class="metrics">
@@ -295,12 +323,15 @@ function download() {
 <style scoped>
 .history-stats { display: grid; grid-template-columns: minmax(0,1fr); align-content: start; gap: var(--business-section-gap); min-width: 0; font-size: 13px; }
 .stat-bar, .stat-context { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 9px 12px; }
+.stat-tools { display: flex; align-items: center; flex-wrap: wrap; gap: inherit; min-width: 0; }
 header.stat-bar { border-bottom: 1px solid var(--business-rule); }
 .stat-bar h2 { margin: 0 auto 0 0; font-size: 16px; overflow-wrap: anywhere; }
 small, .stat-context, .metrics span, footer, .missing, thead { color: var(--business-muted); font-weight: 400; }
 small, .stat-context { font-size: 12px; }
 .stat-context { padding-bottom: 4px; overflow-wrap: anywhere; }
 .stat-context span:first-child { margin-right: auto; }
+.read-path { display: inline-flex; align-items: center; gap: 5px; }
+.read-path svg { flex: none; }
 .axis-range { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin: 12px; color: var(--business-muted); font-size: 12px; }
 .stat-bar label, .action, .text-link, .metrics span { display: inline-flex; gap: 5px; align-items: center; }
 .action, input { min-height: 34px; border: 1px solid var(--theme-border); background: var(--theme-row); border-radius: var(--business-control-radius); padding: 0 8px; color: inherit; }

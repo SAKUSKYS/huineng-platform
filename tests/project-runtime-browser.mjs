@@ -196,18 +196,35 @@ async function inspect(origin, full) {
       const storage = details.locator('.storage')
       const coverage = storage.getByRole('region', { name:'历史统计覆盖' })
       const replicaFields = ['历史副本','待同步时段','最近同步','副本心跳','副本核对']
+      const queryFields = ['历史查询策略','最近查询库','查询核对','查询时间']
+      const query = storage.locator('dl[aria-label="历史查询"]')
+      const setQuery = (policy,source,check,time) => {
+        info.facts = info.facts.filter(f => !queryFields.includes(f.label))
+        const values = [policy,source,check,time]
+        info.facts.push(...queryFields.map((label,i) => ({ label, value:values[i] })))
+      }
       info.tables = info.tables.filter(t => t.title !== '历史统计覆盖')
-      info.facts = info.facts.filter(f => !replicaFields.includes(f.label))
+      info.facts = info.facts.filter(f => !replicaFields.includes(f.label) && !queryFields.includes(f.label))
       await button(panel, '刷新').click()
       await button(panel, '刷新').waitFor()
       assert.equal(await button(details,'历史存储').count(), 0)
-      const replica = {label:'历史副本',value:'未启用'}
-      info.facts.push(replica)
+      const queryTime = '2026-12-28 18:01:05'
+      setQuery('本机查询','SQLite','本机查询',queryTime)
       await button(panel,'刷新').click()
       await button(details,'历史存储').press('Enter')
       await storage.getByText('暂无统计时段').waitFor()
+      assert.deepEqual(await query.locator('dd').allTextContents(),['本机查询','SQLite',queryTime])
+      assert.equal(await storage.locator('strong').count(),0)
+      const replica = {label:'历史副本',value:'未启用'}
+      info.facts.push(replica)
+      setQuery('优先副本','SQLite','副本不可用',queryTime)
+      await button(panel,'刷新').click()
+      await query.getByText('副本不可用').waitFor()
       assert.equal(await storage.locator('strong').getAttribute('data-state'),'disabled')
-      assert.equal(await storage.locator('dl').count(),0)
+      assert.equal(await storage.locator('dl[aria-label="副本同步"]').count(),0)
+      assert.deepEqual(await query.locator('dd').allTextContents(),['优先副本','SQLite','副本不可用',queryTime])
+      assert.equal(await query.getByText('副本不可用').getAttribute('data-state'),'warning')
+      info.facts = info.facts.filter(f => !queryFields.includes(f.label))
       const coverageRows = [
         ['gateway-01','分钟','2026-12-03 00:00:00','2026-12-28 18:00:00'],
         ['gateway-01','小时','2026-11-03 00:00:00','2026-12-28 18:00:00'],
@@ -222,7 +239,8 @@ async function inspect(origin, full) {
         await button(panel,'刷新').click()
         await storage.getByText(value,{exact:true}).waitFor()
         assert.equal(await storage.locator('strong').getAttribute('data-state'),state)
-        assert.match(await storage.innerText(),/本机读写\s*SQLite/)
+        assert.match(await storage.innerText(),/本机业务库\s*SQLite/)
+        assert.equal(await query.count(),0)
         assert.deepEqual(await coverage.locator('td').allTextContents(),coverageRows.flat())
         const labels = await details.locator('dt').allTextContents()
         assert.deepEqual(labels.filter(k => replicaFields.includes(k)),replicaFields.slice(1))
@@ -233,6 +251,23 @@ async function inspect(origin, full) {
       }
       assert.equal(await storage.locator('dd').first().innerText(),'0')
       assert.equal(await button(details,'历史统计覆盖').count(),0)
+      for (const [policy,source,result,state] of [
+        ['双库核对','—','尚未核对','disabled'],['双库核对','SQLite','结果不符','error'],
+        ['优先副本','SQLite','归属不符','error'],['本机查询','—','配置异常','error'],
+        ['双库核对','SQLite','查询繁忙','warning'],['优先副本','SQLite','查询超时','warning'],
+        ['优先副本','SQLite','副本滞后','warning'],['优先副本','MySQL','一致','ok'],
+      ]) {
+        const time = source === '—' ? '—' : queryTime
+        setQuery(policy,source,result,time)
+        await button(panel,'刷新').click()
+        await query.getByText(result,{ exact:true }).waitFor()
+        assert.deepEqual(await query.locator('dd').allTextContents(),[policy,source,result,time])
+        assert.equal(await query.getByText(result).getAttribute('data-state'),state)
+        assert.equal(await button(details,'历史存储').locator('svg').count(),['warning','error'].includes(state) ? 1 : 0)
+        assert.equal(await storage.locator('strong').innerText(),'已同步')
+        assert.deepEqual((await details.locator('dt').allTextContents()).filter(k => queryFields.includes(k)),queryFields)
+      }
+      assert.equal(await storage.locator('button,input,select').count(),0)
       await page.evaluate(() => window.huinengAppearance.write({ mode:'dark', shape:'electric-v1' }))
       for (const width of [1440,1110,768,390,320]) {
         await page.setViewportSize({ width, height:width > 800 ? 900 : 820 })
