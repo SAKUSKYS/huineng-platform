@@ -1,9 +1,9 @@
 {
   "projectId": "solar-station",
-  "initialRelease": "1.13.23",
+  "initialRelease": "1.13.24",
   "name": "光伏电站运营平台",
-  "frontendVersion": "0.21.21",
-  "backendVersion": "0.21.17",
+  "frontendVersion": "0.21.22",
+  "backendVersion": "0.21.18",
   "managementApi": "v1",
   "schemaVersion": "1",
   "profile": "solar",
@@ -43,7 +43,7 @@
   ],
   "inheritRelease": true,
   "sourceProject": "enterprise-demo",
-  "sourceRelease": "0.21.23",
+  "sourceRelease": "0.21.24",
   "inventory": {
     "siteId": "PV-01",
     "name": "东区屋顶光伏电站",
