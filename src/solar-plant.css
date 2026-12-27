@@ -7,6 +7,10 @@
 }
 .pv-fleet p { color: var(--pv-label); font-size: 12px; line-height: 1.65; padding: 12px 16px; margin: 0; }
 .pv-fleet .pv-warning { color: var(--theme-warning); }
+.pv-plan .solar-card-head { flex-wrap: wrap; gap: 8px; }
+.pv-plan .solar-card-head h2 { margin-right: auto; }
+.pv-plan .solar-card-head a { color: var(--theme-link); font-weight: 600; }
+.pv-plan > p.pv-warning { color: var(--theme-warning); }
 .pv-fleet .solar-table-scroll { max-height: 340px; }
 .pv-fleet .solar-table thead { position: sticky; top: 0; }
 .pv-plant > .business-segments { justify-self: start; max-width: 100%; }

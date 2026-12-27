@@ -16,7 +16,7 @@ const errors = []
 const timestamp = Date.parse('2026-12-19T12:00:00+08:00')
 let mode = 'simulation'
 let id = 'room-1'
-let user = 'u1'
+let authenticated = false
 let legacy = false
 let fullHistory = false
 let permissions = ['analysis.view', 'monitor.view']
@@ -33,8 +33,8 @@ try {
       return route.abort()
     }
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: legacy ? html : specialist })
-    if (pathname === '/api/session') return route.fulfill({ json: legacy ? { mode: 'demo', user: null } : {
-      mode: 'authenticated', user: { id: user, username: user, name: '光伏测试', permissions, administrator: false, siteScope: ['@current-station'] },
+    if (pathname === '/api/session') return route.fulfill({ json: !authenticated ? { mode: 'demo', user: null } : {
+      mode: 'authenticated', user: { id: 'u1', username: 'u1', name: '光伏测试', permissions, administrator: false, siteScope: ['@current-station'] },
     } })
     if (pathname === '/api/telemetry') return route.fulfill({ json: {
       timestamp, scenario: 'normal', points: [], site: { instanceId: 'instance-a', id, projectId: 'rooftop', name: '屋顶光伏' },
@@ -101,10 +101,6 @@ try {
   await open()
   assert.equal(await field(form, '综合电价').inputValue(), '')
   id = 'room-1'
-  user = 'u2'
-  await open()
-  assert.equal(await field(form, '综合电价').inputValue(), '')
-  user = 'u1'
   mode = 'ingest'
   await open()
   assert.equal(await field(form, '直流装机').inputValue(), '')
@@ -137,12 +133,14 @@ try {
   await form.getByText(/保存失败/).waitFor()
   await page.reload()
   assert.equal(await field(form, '综合电价').inputValue(), '')
+  authenticated = true
   permissions = ['monitor.view']
   await page.reload()
   await page.locator('main.settings-page').waitFor()
   assert.equal(await form.count(), 0)
   assert.equal(await page.locator('a[href*="settings?tab=solar"]').count(), 0)
   legacy = true
+  authenticated = false
   await open()
   await field(form, '交流额定').fill('88')
   await field(form, '自用电价').fill('1.2')
@@ -157,5 +155,5 @@ try {
   await snap('mobile')
   assert.ok(await form.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
   assert.deepEqual(errors, [])
-  console.log('PV settings passed: values, analysis, monitoring, legacy scheme, source/site/user boundaries, access, quota and mobile.')
+  console.log('Local PV settings passed: values, analysis, monitoring, legacy scheme, source/site boundaries, access, quota and mobile.')
 } finally { await browser.close() }

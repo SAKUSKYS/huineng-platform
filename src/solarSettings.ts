@@ -2,6 +2,9 @@ import { computed, inject, type Ref } from 'vue'
 import type { Telemetry } from './model'
 import { currentStation, demoStation, isSolarProject, projectName, stationName } from './projectProfile'
 import { session } from './session'
+import { allows, canOpen } from './permissions'
+import { platformRouteRestriction } from './platformAuthorization'
+import { useAnalysisSetting } from './useAnalysisSetting'
 import { plantRating, solarDevices } from './solarFleet'
 import { gatewayPlant, solarNumber } from './solarPlant'
 import { baselineSolarScheme, solarSchemeLimits, validateSolarScheme } from './solarPerformance'
@@ -10,6 +13,21 @@ export type SolarSource = 'simulation' | 'ingest' | 'legacy'
 export type SolarOptions = {
   installed: number | ''; hours: number | ''; pr: number | ''; price: number | ''
   scheme: typeof baselineSolarScheme; selfUsed: number; exported: number
+}
+type SolarRecord = Pick<SolarOptions, 'hours' | 'pr' | 'price' | 'installed'>
+
+// A station's nameplate may change as its bindings change. Never persist a
+// computed capacity (in particular the subtotal of currently visible devices).
+export function solarRecord(value: SolarOptions, fixed: boolean): SolarRecord {
+  const { hours, pr, price } = value
+  return { hours, pr, price, installed: fixed ? '' : value.installed }
+}
+
+function decodeRecord(raw: unknown): SolarRecord {
+  const data = raw as SolarRecord
+  if (!data || Object.keys(data).length !== 4 || !['hours', 'pr', 'price', 'installed'].every(k => Object.hasOwn(data, k)) ||
+    solarOptionsError({ ...defaultSolarOptions(), ...data }, 'ingest')) throw new Error('测算参数无效')
+  return data
 }
 
 export function defaultSolarOptions(source?: SolarSource, dc: number | '' = gatewayPlant.dc): SolarOptions {
@@ -47,7 +65,7 @@ export function projectedGeneration(capacity: number | undefined, hours: number 
     ? null : capacity * radiation * performance / 100
 }
 
-export function useSolarOptions() {
+export function useLocalSolarOptions() {
   const received = inject<Readonly<Ref<Telemetry | undefined>>>('receivedTelemetry')
   const devices = computed(() => solarDevices(received?.value))
   const rating = computed(() => plantRating(devices.value))
@@ -59,25 +77,51 @@ export function useSolarOptions() {
   })
   const site = computed(() => session.value?.mode === 'demo' ? demoStation : currentStation)
   const label = computed(() => received?.value?.site?.name || stationName)
-  const key = computed(() => {
+  const identity = computed(() => {
     const frame = received?.value
     const user = session.value?.mode === 'demo' ? 'demo' : session.value?.user?.id && 'user:' + session.value.user.id
     if (!source.value || !user) return
-    return 'huineng.solar-estimate.v1.' + JSON.stringify([projectName, frame?.site?.instanceId, frame?.site?.projectId,
-      site.value, frame?.site?.id, user, source.value, frame?.delivery?.gatewayId])
+    return [projectName, frame?.site?.instanceId, frame?.site?.projectId, site.value, frame?.site?.id, user, source.value]
   })
-  function read() {
+  // The old browser key includes a gateway. Personal project settings remain
+  // station-wide even when a different gateway reports the next frame.
+  const key = computed(() => identity.value && 'huineng.solar-estimate.v1.' +
+    JSON.stringify([...identity.value, received?.value?.delivery?.gatewayId]))
+  const owner = computed(() => identity.value && JSON.stringify(identity.value))
+  function readLocal() {
     const fallback = defaultSolarOptions(source.value, rating.value.dc ?? '')
     let raw: string | null = null
     try {
       raw = key.value ? localStorage.getItem(key.value) : null
       if (raw === null) return { value: fallback, raw, error: '' }
       const value = JSON.parse(raw) as SolarOptions
+      // Migrate only the economic and yield inputs from an older nameplate.
+      if (source.value !== 'legacy' && value && typeof value === 'object' &&
+        (source.value === 'simulation' || rating.value.dc)) value.installed = rating.value.dc ?? ''
       if (solarOptionsError(value, source.value, rating.value.dc ?? '')) return { value: fallback, raw, error: '本机配置无效，已使用默认值。' }
-      return { value, raw, error: '' }
+      return { value: source.value === 'legacy' ? value : { ...fallback, ...solarRecord(value, false) }, raw, error: '' }
     } catch {
       return { value: fallback, raw, error: raw === null ? '读取本机配置失败，请检查浏览器存储。' : '本机配置损坏，可重新保存默认值。' }
     }
   }
-  return { key, source, site, label, devices, rating, read, ready: computed(() => Boolean(received?.value)) }
+  return { key, owner, source, site, label, devices, rating, readLocal, ready: computed(() => Boolean(received?.value)) }
+}
+
+export function useSolarOptions() {
+  const local = useLocalSolarOptions()
+  const { source, rating, readLocal } = local
+  const key = computed(() => session.value?.mode === 'authenticated' ? local.owner.value : local.key.value)
+  const permitted = computed(() => allows('analysis.view') && canOpen('solar-analysis') && !platformRouteRestriction('solar-analysis'))
+  const scope = computed(() => key.value && permitted.value && (source.value === 'simulation' || source.value === 'ingest')
+    ? { source: source.value } : undefined)
+  const record = useAnalysisSetting('solar-options', scope, decodeRecord)
+  const dc = computed(() => rating.value.dc ?? '')
+  const fixed = computed(() => source.value === 'simulation' || !!dc.value)
+  const current = computed(() => {
+    if (!record.remote.value) return readLocal().value
+    const value = { ...defaultSolarOptions(), ...record.value.value }
+    if (fixed.value) value.installed = dc.value
+    return value
+  })
+  return { ...local, key, permitted, record, fixed, dc, current }
 }

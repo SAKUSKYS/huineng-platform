@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { sourceBadge } from './readingEvidence'
 import { computed, ref, watch } from 'vue'
-import { Activity, Download, Gauge, Sun, Zap } from 'lucide-vue-next'
+import { Activity, Download, Gauge, RefreshCw, Sun, Zap } from 'lucide-vue-next'
 import CompareChart from './CompareChart.vue'
 import ReportPdfButton from './ReportPdfButton.vue'
 import SiteSolarForecast from './SiteSolarForecast.vue'
@@ -12,7 +12,7 @@ import { gatewayReading } from './GatewayEnergyStrip.vue'
 import { coverageText, downloadReportCsv, type EnergyHours } from './energy'
 import { DAY, siteDate, siteDateTime, siteDayStart } from './energyCalendar'
 import type { Delivery } from './model'
-import { updateRouteQuery } from './navigation'
+import { routeHref, updateRouteQuery } from './navigation'
 import type { SolarPlantView } from './useSolarSite'
 import { pvStep, reusableSolarInputs, solarDecimal as fmt, solarNumber, summarizePlant } from './solarPlant'
 import { projectedGeneration, useSolarOptions } from './solarSettings'
@@ -45,12 +45,15 @@ const sunHours = ref<number | string>('')
 const assumedPr = ref<number | string>('')
 const installed = ref<number | string>('')
 const options = useSolarOptions()
-watch([options.key, () => device.value?.code], () => {
-  const { value } = options.read()
+const { remote, readOnly, state, revision, warning, reload } = options.record
+const { permitted } = options
+const trialAllowed = computed(() => !remote.value || (state.value === 'ready' && !readOnly.value))
+watch([options.key, options.record.value, revision, permitted, () => device.value?.code], () => {
+  const value = options.current.value
   tariff.value = value.price
   sunHours.value = value.hours
   assumedPr.value = value.pr
-  installed.value = multiple.value && device.value ? '' : value.installed
+  installed.value = options.fixed.value || (multiple.value && device.value) ? '' : value.installed
 }, { immediate: true })
 const capacity = computed(() => rating.value.dc ?? (solarNumber(installed.value) || undefined))
 const price = computed(() => solarNumber(tariff.value))
@@ -322,15 +325,22 @@ function exportRows() {
       <header class="solar-card-head"><h2>{{ display ? '逆变器 · 交流侧' : '关联测点' }}</h2></header>
       <SolarPlantReadings :fields="gridFields" :gateway="gateway" :display="display" />
     </section>
-    <section v-if="!display" class="solar-surface pv-plan">
+    <section v-if="!display && !permitted" class="solar-surface pv-plan"><p>发电与收益测算 · 当前账号无分析权限</p></section>
+    <section v-else-if="!display" class="solar-surface pv-plan">
       <header class="solar-card-head"><h2><Zap :size="16" /> 发电与收益测算</h2>
-        <button v-if="canReuse" class="button outline" @click="reuseRadiation">采用近 24 小时辐照量与性能比</button>
-        <span v-else class="solar-source">仅供估算</span></header>
+        <span v-if="remote" class="solar-source" role="status">个人参数 · {{ state === 'reading' ? '读取中' :
+          state === 'stale' ? '待核对' : revision ? 'V' + revision : '默认值' }}{{ readOnly ? ' · 只读' : '' }}</span>
+        <button v-if="canReuse && trialAllowed" class="button outline" @click="reuseRadiation">采用近 24 小时辐照量与性能比</button>
+        <a :href="routeHref('settings', { tab: 'solar' })">测算设置</a>
+        <button v-if="remote" type="button" class="button outline" :disabled="state === 'reading'" @click="reload">
+          <RefreshCw :size="14" aria-hidden="true" />刷新参数</button>
+      </header>
+      <p v-if="warning" class="pv-warning" role="alert">{{ warning }}</p>
       <div class="pv-inputs">
-        <label v-if="!rating.dc">直流装机（kWp）<input v-model="installed" type="number" min="0" placeholder="请输入" /></label>
-        <label>峰值日照（h）<input v-model="sunHours" type="number" min="0" max="24" step="0.1" placeholder="请输入" /></label>
-        <label>性能比（%）<input v-model="assumedPr" type="number" min="0" max="100" step="0.1" :placeholder="total.pr == null ? '请输入' : period + ' ' + fmt(total.pr)" /></label>
-        <label>综合电价（元/kWh）<input v-model="tariff" type="number" min="0" step="0.01" placeholder="请输入" /></label>
+        <label v-if="!rating.dc">直流装机（kWp）<input v-model="installed" :readonly="!trialAllowed || simulated" type="number" min="0" placeholder="请输入" /></label>
+        <label>峰值日照（h）<input v-model="sunHours" :readonly="!trialAllowed" type="number" min="0" max="24" step="0.1" placeholder="请输入" /></label>
+        <label>性能比（%）<input v-model="assumedPr" :readonly="!trialAllowed" type="number" min="0" max="100" step="0.1" :placeholder="total.pr == null ? '请输入' : period + ' ' + fmt(total.pr)" /></label>
+        <label>综合电价（元/kWh）<input v-model="tariff" :readonly="!trialAllowed" type="number" min="0" step="0.01" placeholder="请输入" /></label>
         <div><span>预计日发电量</span><b>{{ fmt(projected) }} kWh</b></div>
         <div><span>预计日收益</span><b>{{ fmt(revenue(projected)) }} 元</b></div>
         <div><span>{{ period }}已采集电量收益</span><b>{{ fmt(revenue(total.energy)) }} 元</b></div>

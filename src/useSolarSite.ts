@@ -32,8 +32,16 @@ export function useSolarSite(loadDirectory = true) {
   const local = computed(() => site.value?.id === (directory.demo.value ? parkSite : currentStation))
   const delivery = computed(() => local.value ? telemetry?.value?.delivery : undefined)
   const usePlant = computed(() => local.value && (isSolarProject || !!delivery.value))
-  const inverters = computed(() => usePlant.value && (directory.demo.value || isSolarProject || delivery.value?.mode === 'ingest')
-    ? solarDevices(telemetry?.value) : [])
+  const inverters = computed(() => {
+    if (!usePlant.value) return []
+    const frame = telemetry?.value
+    // A signed-in enterprise user also sees the gateway's declared PV fleet.
+    // Do not infer an inverter from an empty, unrelated point directory.
+    const declared = frame?.site?.bindings?.some(b => b.model === 'solar-inverter') ||
+      frame?.points.some(p => /^pv\d+\.p$/.test(p.id))
+    return directory.demo.value || isSolarProject || delivery.value?.mode === 'ingest' || declared
+      ? solarDevices(frame) : []
+  })
   const plantView = computed<SolarPlantView>(() => {
     if (!usePlant.value) return {}
     const area = query.value.get('pvArea')

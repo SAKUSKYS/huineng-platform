@@ -20,7 +20,7 @@ import { demoInverterPower, renewablesDemoFrame, renewablesDemoHistory, renewabl
 import { demoSolarBuckets, demoSolarToday, solarPeriodStart, solarTimezone, solarValue, solarWindow, type SolarPeriod } from './solarEnergy'
 import { percent, solarRatings } from './solarPerformance'
 import { useSolarSite } from './useSolarSite'
-import { defaultSolarOptions, useSolarOptions } from './solarSettings'
+import { defaultSolarOptions, useLocalSolarOptions } from './solarSettings'
 
 const panel = useSolarSite(false)
 const { demo, site, query, synthetic, canRead, position } = panel
@@ -73,8 +73,8 @@ const barTop = computed(() => {
   const tick = ([1, 2, 2.5, 5, 10].find(item => factor * item >= maximum / 4) ?? 10) * factor
   return tick * 4
 })
-const options = useSolarOptions()
-const saved = computed(() => synthetic.value ? options.read().value : defaultSolarOptions())
+const options = useLocalSolarOptions()
+const saved = computed(() => synthetic.value ? options.readLocal().value : defaultSolarOptions())
 const tariffs = ref<{ selfUsed: number | string; exported: number | string }>({ selfUsed: '', exported: '' })
 watch(saved, value => { tariffs.value = { selfUsed: value.selfUsed, exported: value.exported } }, { immediate: true })
 const acceptedPrice = (input: string | number) => String(input).trim() !== '' && Number.isFinite(Number(input)) && Number(input) >= 0
