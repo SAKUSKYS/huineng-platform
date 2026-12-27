@@ -83,6 +83,13 @@ class AlarmCaptureApiTests(unittest.TestCase):
         self.assertFalse(response["template"])
         self.assertTrue(any(d["id"] == "in1" and d["switchState"] == 1 for d in response["devices"]))
         self.assertEqual(self.call(url + "?days=7")["days"], 7)
+        diagnostic = "/api/circuit-diagnostics"
+        stats = self.call(diagnostic + "?device=in1&days=1")
+        self.assertEqual(stats["switching"]["current"], 1)
+        self.assertEqual(next(m for m in stats["metrics"] if m["point"] == "in1.u")["current"], 389)
+        self.call(diagnostic, 400)
+        self.call(diagnostic + "?device=unknown", 404)
+        self.call(diagnostic + "?device=in1&device=out1", 400)
         for params in ("days=30", "days=1&days=7", "gatewayId=other", "days="):
             self.call(url + "?" + params, 400)
         self.call(url, 400, body="{}")
@@ -286,11 +293,13 @@ class AlarmCaptureApiTests(unittest.TestCase):
             self.assertEqual(self.call(url)["samples"][0]["value"], 210)
             self.assertEqual(self.call(INDEX)["items"][0]["pointId"], POINT)
             self.assertEqual([r["id"] for r in self.call("/api/feeder-review")["devices"]], ["in1"])
+            self.call("/api/circuit-diagnostics?device=out1", 404)
             for permission in ("alarms.view", "analysis.view", "monitor.view", "devices.view"):
                 with self.subTest(permission=permission):
                     resolve.return_value = None, (dict(user, permissions=[permission]), session[1])
                     self.assert_capture_access(url, 403)
                     self.call("/api/feeder-review", 403)
+                    self.call("/api/circuit-diagnostics?device=in1", 403)
             resolve.return_value = None, (dict(user, siteScope=[]), session[1])
             self.assertEqual(self.call(url, 403)["code"], "site_scope_denied")
             self.assertEqual(self.call(INDEX, 403)["code"], "site_scope_denied")

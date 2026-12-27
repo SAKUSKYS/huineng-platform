@@ -39,6 +39,7 @@ NAMES = {
     "alarms": "告警事件", "alarm": "告警详情", "alarms/acknowledge": "确认告警",
     "alarm-capture": "告警现场留档",
     "feeder-review": "供电回路与停复电分析",
+    "circuit-diagnostics": "回路设备运行诊断",
     "alarm-scene": "事故多设备同步回放",
     "alarm-captures": "告警留档目录",
     "calculated-points": "虚拟测点与公式试算",
@@ -84,6 +85,8 @@ READS = {
     "history-quality": "start end generatedAt channels",
     "alarm-captures": "generatedAt days items nextBefore",
     "feeder-review": "generatedAt start end days template truncated partial devices events",
+    "circuit-diagnostics": ("device name gatewayId source start end generatedAt days lastReceivedAt stale "
+                            "partial metrics switching transformerPoint template"),
     "alarm-scene": ("alarmId point triggerAt triggerFrame source gatewayId generatedAt lastReceivedAt "
                     "state truncated template frames points events"),
     "calculated-points": "generatedAt canManage canHistory items",
@@ -113,7 +116,8 @@ DETAIL_FIELDS = {
     "inspections": "id device name checklist intervalDays nextDue active lastRun revision",
     "inspection-records": "id planId planName device checklist dueAt executedAt result note actor workOrderId",
 }
-DATA_ROUTES = {"feeder-review", "calculated-points", "alarm-scene", "alarm-capture", "alarm-captures", "fire-monitoring", "equipment-monitoring", "vision-monitoring", "internal/watch-source", "internal/watch-feed",
+DATA_ROUTES = {"feeder-review", "circuit-diagnostics", "calculated-points", "alarm-scene", "alarm-capture",
+               "alarm-captures", "fire-monitoring", "equipment-monitoring", "vision-monitoring", "internal/watch-source", "internal/watch-feed",
                "internal/simulation-switch", "internal/point-table", "point-window", "internal/telemetry-probe", "edge-collection", "internal/edge-link", "internal/telemetry-backfill",
                "internal/demo-history", "ingest", "telemetry", "history", "history-statistics", "history-quality", "energy-history", "alarms", "alarm", "scenario", "internal/telemetry",
                "site-weather", "site-solar", "report-archive", "enterprise-operations", "internal/station-summary"}
@@ -134,6 +138,11 @@ def params_for(key, points):
         return [param("id", "虚拟测点编号（留空查目录）")]
     if key == "feeder-review":
         return [param("days", "最近天数", "1", ["1", "7"])]
+    if key == "circuit-diagnostics":
+        from feeder_review import CIRCUITS
+        devices = [d for d, (_, voltage) in CIRCUITS.items() if voltage in points or f"{d}.s" in points]
+        return [param("device", "回路", devices[0] if devices else "", devices, required=True),
+                param("days", "最近天数", "1", ["1", "7"])]
     if key == "alarm-captures":
         return [param("days", "最近天数", "30", ["1", "7", "30"]),
                 param("point", "测点编码"), param("before", "上一页的 nextBefore")]
@@ -265,6 +274,8 @@ def describe(path, method, points, provider=False):
         item["note"] = "站端告警的 stationRule 保留触发版本、回差、读数与结束依据。closedManually 为真表示人工结束。"
     if key == "feeder-review" and action:
         item.update(access="告警与历史分析", note="按可观测电压时段计算供电率，断线缺测不计为停电。开关动作单独统计。template 仅标识预设接线关系。")
+    if key == "circuit-diagnostics" and action:
+        item.update(access="告警与历史分析", note="返回回路实测统计、有效时段、补传数量与开关动作。缺测前后的动作不拼接为完整循环。")
     if key == "alarm-scene" and action:
         item.update(access="告警与历史分析", note="同一网关的历史帧。readings 按 points 顺序返回设备时标与值，缺测为 null。triggerFrame 为触发帧发送时间。")
     if key == "alarm-capture" and action:

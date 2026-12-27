@@ -55,6 +55,7 @@ import history_statistics
 import history_reader
 import alarm_capture
 import feeder_review
+import circuit_diagnostics
 import calculated_points
 import mobile_access
 import station_watch
@@ -100,7 +101,9 @@ RELEASE_FIELDS = {
     "digest": r"[0-9a-f]{64}",
 }
 FEEDER_REVIEW = "/api/feeder-review"
-ALARM_ANALYSIS = (*alarm_capture.ROUTES, FEEDER_REVIEW)
+DIAGNOSTICS = "/api/circuit-diagnostics"
+FEEDER_ROUTES = (FEEDER_REVIEW, DIAGNOSTICS)
+ALARM_ANALYSIS = (*alarm_capture.ROUTES, *FEEDER_ROUTES)
 API_METHODS = {
     "/api/health": ("GET",),
     "/api/service-health": ("GET",),
@@ -1405,18 +1408,32 @@ class Handler(health.LocalHandler):
             raise RequestError(409, "网关推送未启用，暂无现场留档。")
         if ("Transfer-Encoding" in self.headers or self.headers.get_all("Content-Length", []) not in ([], ["0"])):
             raise RequestError(400, "留档查询不接受请求体。")
-        if path == FEEDER_REVIEW:
+        if path in FEEDER_ROUTES:
             if not self.server.has_feeders():
                 raise RequestError(409, "本站未配置回路测点。")
-            if query not in ("", "days=1", "days=7"):
+            try:
+                params = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+            except ValueError:
+                raise RequestError(400, "回路查询参数无效。") from None
+            device = params.pop("device", []) if path == DIAGNOSTICS else []
+            days = params.pop("days", ["1"])
+            if params or days not in (["1"], ["7"]):
                 raise RequestError(400, "供电分析仅支持 1 天或 7 天。")
+            if path == DIAGNOSTICS and (len(device) != 1 or not device[0]):
+                raise RequestError(400, "请选择一个回路。")
             source = self.server.monitoring
             stores = list(source.stores.values()) if self.server.multi_gateway else [source]
             template = self.server.feeder_template()
             with source.read() as db:
                 db.execute("BEGIN")
-                return feeder_review.review(db, stores, self.server.store.point_ids, self.server.device_names,
-                                            now_ms(), 7 if query == "days=7" else 1, template)
+                scope = (db, stores, self.server.store.point_ids, self.server.device_names,
+                         now_ms(), int(days[0]), template)
+                if path == DIAGNOSTICS:
+                    try:
+                        return circuit_diagnostics.review(*scope, device[0])
+                    except KeyError:
+                        raise RequestError(404, "本站未找到该回路。") from None
+                return feeder_review.review(*scope)
         listing = path == alarm_capture.INDEX
         keys = {"days", "before", "point"} if listing else {"id"}
         try:
@@ -2256,7 +2273,7 @@ class HuinengServer(health.LocalServer):
                 continue
             if path in (SECURITY, HISTORY_STATISTICS, HISTORY_QUALITY) and not self.receiver:
                 continue
-            if path == FEEDER_REVIEW and not self.has_feeders():
+            if path in FEEDER_ROUTES and not self.has_feeders():
                 continue
             if path in ALARM_ANALYSIS and not (self.receiver and self.capture_enabled()):
                 continue
@@ -2301,7 +2318,7 @@ class HuinengServer(health.LocalServer):
     def project_readable(self, path, method):
         if path == calculated_points.PATH:
             return self.calculations_available()
-        if path == FEEDER_REVIEW and not self.has_feeders():
+        if path in FEEDER_ROUTES and not self.has_feeders():
             return False
         if path in ALARM_ANALYSIS:
             return self.capture_enabled() and method == "GET"

@@ -49,6 +49,9 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn("feeder_review.py", releases.runtime_files(runtime))
         server.write_text("import feeder_review\n", encoding="utf-8")
         self.assertIn("feeder_review.py", releases.runtime_files(runtime))
+        self.assertNotIn("circuit_diagnostics.py", releases.runtime_files(runtime))
+        server.write_text("import circuit_diagnostics\n", encoding="utf-8")
+        self.assertIn("circuit_diagnostics.py", releases.runtime_files(runtime))
 
     def make_site(self, name):
         project = self.root / "projects" / name

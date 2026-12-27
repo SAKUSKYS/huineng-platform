@@ -40,7 +40,8 @@ ANALYSIS_RUNTIME_FILES = METER_RUNTIME_FILES + ("analysis_records.py",)
 READER_RUNTIME_FILES = ANALYSIS_RUNTIME_FILES + ("history_reader.py",)
 CAPTURE_RUNTIME_FILES = READER_RUNTIME_FILES + ("alarm_capture.py",)
 CALC_RUNTIME_FILES = CAPTURE_RUNTIME_FILES + ("calculated_points.py",)
-RUNTIME_FILES = CALC_RUNTIME_FILES + ("feeder_review.py",)
+FEEDER_RUNTIME_FILES = CALC_RUNTIME_FILES + ("feeder_review.py",)
+RUNTIME_FILES = FEEDER_RUNTIME_FILES + ("circuit_diagnostics.py",)
 
 
 def require_distribution_bindings(runtime):
@@ -57,8 +58,10 @@ def runtime_files(root):
     # requirements to their manifests or include commissioning credentials.
     server = root / "server.py"
     imports = server.read_bytes() if server.is_file() else b""
-    if root == ROOT or (root / "feeder_review.py").is_file() or b"import feeder_review" in imports:
+    if root == ROOT or (root / "circuit_diagnostics.py").is_file() or b"import circuit_diagnostics" in imports:
         return RUNTIME_FILES
+    if (root / "feeder_review.py").is_file() or b"import feeder_review" in imports:
+        return FEEDER_RUNTIME_FILES
     if (root / "calculated_points.py").is_file() or b"import calculated_points" in imports:
         return CALC_RUNTIME_FILES
     if (root / "alarm_capture.py").is_file() or b"import alarm_capture" in imports:
