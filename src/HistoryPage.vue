@@ -13,7 +13,7 @@ import TrendReview from './TrendReview.vue'
 import HistoryStatistics from './HistoryStatistics.vue'
 import HistoryQuality from './HistoryQuality.vue'
 import CalculatedHistory from './CalculatedHistory.vue'
-import { canTrendCalculated, canViewCalculated } from './useCalculatedReadings'
+import { canTrendCalculated, useCalculatedAccess } from './useCalculatedReadings'
 import { DAY, siteDayStart } from './energyCalendar'
 import { trendRanges as ranges, trendTime, trendUrl } from './trendReview'
 import { useMonitoringFeed, useMonitorQuery, type HistoryFeed } from './useMonitoringFeed'
@@ -41,7 +41,8 @@ const pointName = computed(() => selectedPoint.value?.name ?? (pointId.value ===
 const deviceName = computed(() => selectedPoint.value?.device ?? (pointId.value === primaryPower ? primaryDeviceName : '测点'))
 const statistics = computed(() => query.value.get('view') === 'statistics')
 const quality = computed(() => query.value.get('view') === 'quality')
-const calculated = computed(() => query.value.get('view') === 'calculated' && canViewCalculated() && canTrendCalculated())
+const access = useCalculatedAccess()
+const calculated = computed(() => query.value.get('view') === 'calculated' && access.value && canTrendCalculated())
 function showQuality() {
   const start = siteDayStart(query.value.get('date') ?? '')
   updateRouteQuery({ view:'quality', date: start != null && Date.now() - start < 31*DAY ? query.value.get('date') : null,
@@ -98,7 +99,7 @@ watch([pointId, deviceName], () => {
         <button type="button" :aria-pressed="!statistics && !quality && !calculated" @click="updateRouteQuery({ view: null, hour: null, minute: null })">采样曲线</button>
         <button type="button" :aria-pressed="statistics" @click="updateRouteQuery({ view: 'statistics' })">历史统计</button>
         <button type="button" :aria-pressed="quality" @click="showQuality">采集质量</button>
-        <button v-if="canViewCalculated() && canTrendCalculated()" type="button" :aria-pressed="calculated" @click="updateRouteQuery({ view:'calculated' })">虚拟测点</button>
+        <button v-if="access && canTrendCalculated()" type="button" :aria-pressed="calculated" @click="updateRouteQuery({ view:'calculated' })">虚拟测点</button>
       </div>
       <div v-if="!statistics && !quality && !calculated" class="trend-actions">
         <span class="trend-sync" :class="{ failed: error }" aria-live="polite"><i />

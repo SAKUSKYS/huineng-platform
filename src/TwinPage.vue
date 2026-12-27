@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Box, Calculator, ChevronLeft, ChevronRight, Maximize, Minimize, PanelBottomClose, PanelBottomOpen, ToggleRight } from 'lucide-vue-next'
 import CalculatedCards from './CalculatedCards.vue'
-import { canViewCalculated } from './useCalculatedReadings'
+import { useCalculatedAccess } from './useCalculatedReadings'
 import { useSimulationSwitch } from './simulationSwitch'
 import type { Point, Telemetry } from './model'
 import { useAlarmFeed, useMonitorQuery } from './useMonitoringFeed'
@@ -23,7 +23,8 @@ const props = defineProps<{ points: Point[]; telemetry?: Telemetry; telemetryErr
 const control = useSimulationSwitch()
 defineEmits<{ 'toggle-fullscreen': [] }>()
 const query = useMonitorQuery('twin')
-const calculated = computed(() => query.value.get('view') === 'calculated' && canViewCalculated())
+const access = useCalculatedAccess()
+const calculated = computed(() => query.value.get('view') === 'calculated' && access.value)
 const scene = ref<HTMLElement>()
 function revealPane(selector: string) {
   void nextTick(() => {
@@ -144,7 +145,7 @@ onBeforeUnmount(() => observer?.disconnect())
           <a v-if="allows('alarms.view') && canOpen('alarms')" href="#/alarms" :class="{ 'has-alarm': unresolved }">未恢复告警 <b>{{ unresolved ?? '—' }}</b></a>
         </div>
         <span class="twin-time" :title="readings.source" :class="{ lost: !connected || telemetry?.scenario === 'offline' }">{{ signal }}</span>
-        <button v-if="canViewCalculated()" type="button" class="twin-action twin-calc" title="虚拟测点"
+        <button v-if="access" type="button" class="twin-action twin-calc" title="虚拟测点"
           aria-label="虚拟测点" :aria-pressed="calculated" @click="toggleCalculated"><Calculator :size="15" /><span>虚拟测点</span></button>
         <button v-if="control?.available.value.size" type="button" class="twin-action twin-switch-list" title="开关列表"
           aria-label="开关列表" aria-haspopup="dialog" @click="control.list()"><ToggleRight :size="16" /><span>开关列表</span></button>

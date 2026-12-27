@@ -4,7 +4,7 @@ import './workspace-reveal.css'
 import { computed, nextTick, provide, ref, watch } from 'vue'
 import { Calculator, ChevronLeft, ChevronRight, LayoutGrid, Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-vue-next'
 import CalculatedCards from './CalculatedCards.vue'
-import { canViewCalculated } from './useCalculatedReadings'
+import { useCalculatedAccess } from './useCalculatedReadings'
 import DashboardWidgetCard from './DashboardWidgetCard.vue'
 import DashboardWidgetEditor from './DashboardWidgetEditor.vue'
 import OpsDialog from './OpsDialog.vue'
@@ -27,6 +27,7 @@ const { preferences, owner, remote, readOnly, state, writable, warning, feedback
 const strip = ref<HTMLDivElement>()
 const params = useMonitorQuery('my-dashboard')
 const choosing = ref(params.value.get('view') === 'calculated')
+const access = useCalculatedAccess()
 watch(owner, () => { choosing.value = false })
 const groupId = ref(params.value.get('group') ?? '')
 const groupScope = computed(() => allows('devices.view') ? currentDeviceGroupScope(session.value) : undefined)
@@ -212,7 +213,7 @@ function moveWidget(id: string, direction: -1 | 1) {
       <div ref="strip" class="board-selector" role="group" aria-label="切换看板">
         <button v-for="board in preferences.boards" :key="board.id" class="business-option" type="button" :title="board.name" :aria-pressed="board.id === active.id" @click="selectBoard(board.id)">{{ board.name }}</button>
       </div>
-      <button v-if="canViewCalculated()" type="button" class="button outline board-calculated" :aria-pressed="choosing"
+      <button v-if="access" type="button" class="button outline board-calculated" :aria-pressed="choosing"
         @click="choosing = !choosing"><Calculator :size="15" />虚拟测点</button>
       <div v-if="preferences.boards.length > 2" class="board-stepper">
         <button class="business-option" type="button" aria-label="上一个看板" :disabled="position === 0" @click="selectBoard(preferences.boards[position - 1]!.id)"><ChevronLeft :size="16" /></button>
@@ -241,7 +242,7 @@ function moveWidget(id: string, direction: -1 | 1) {
       </div>
     </div>
     <p v-if="feedback" class="board-feedback" role="status">{{ feedback }}</p>
-    <CalculatedCards v-if="canViewCalculated()" :board-id="active.id" :choosing="choosing"
+    <CalculatedCards v-if="access" :board-id="active.id" :choosing="choosing"
       :points="points" :telemetry-error="telemetryError" @close="choosing = false" />
 
     <section v-if="active.widgets.length" class="board-grid" :class="{ 'mixed-widgets': active.widgets.some(item => item.kind !== 'value') }" :aria-label="`${active.name}组件`">

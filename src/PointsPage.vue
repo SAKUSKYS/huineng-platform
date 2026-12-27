@@ -6,6 +6,7 @@ import ReadingDock from './ReadingDock.vue'
 import PointWindow, { type WindowStats } from './PointWindow.vue'
 import SearchHit from './SearchHit.vue'
 import { canReadHistory } from './permissions'
+import { useCalculatedAccess } from './useCalculatedReadings'
 import { useMonitoringFeed } from './useMonitoringFeed'
 import { readingGroups } from './readingInspection'
 import { useReadingInspection } from './useReadingInspection'
@@ -29,7 +30,8 @@ const { rows, origin } = useReadingRows(props)
 const prefs = readPreferences()
 const params = useMonitorQuery()
 const CalculatedPoints = defineAsyncPage(() => import('./CalculatedPoints.vue'))
-const calculated = computed(() => params.value.get('tab') === 'calculated')
+const access = useCalculatedAccess()
+const calculated = computed(() => access.value && params.value.get('tab') === 'calculated')
 const windowUrl = computed(() => !calculated.value && props.pushed && canReadHistory() ? '/api/point-window' : '')
 const { data: observations, error: windowError } = useMonitoringFeed<{ end:number; points:Record<string,WindowStats> }>(windowUrl, 10_000)
 const windowRows = computed(() => !windowError.value && observations.value?.points)
@@ -214,7 +216,7 @@ function canLocate(point: Point) {
         <div class="points-heading">
           <button v-if="!treeVisible" type="button" class="icon-button" title="展开设备目录" aria-label="展开设备目录" aria-expanded="false" aria-controls="point-device-tree" @click="treeVisible = true"><PanelLeftOpen :size="17" /></button>
           <h1 id="points-title">实时测点</h1>
-          <button v-if="pushed" type="button" class="calculated-link" @click="updateRouteQuery({tab:'calculated'}, {replace:false})"><Sigma :size="15" />虚拟测点</button>
+          <button v-if="access" type="button" class="calculated-link" @click="updateRouteQuery({tab:'calculated'}, {replace:false})"><Sigma :size="15" />虚拟测点</button>
         </div>
         <div class="points-control">
           <select class="measure-filter" v-model="category" aria-label="测量类型">

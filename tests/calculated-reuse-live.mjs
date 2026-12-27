@@ -146,6 +146,26 @@ try {
   await btn('清理失效固定项').click()
   await page.locator('.cr-board').getByText('完成',{exact:true}).click()
   assert.equal(await page.locator('.cr-board').count(),0)
+  // Legacy standalone stations publish no delivery descriptor or receiver-backed catalog.
+  await page.goto('about:blank')
+  let requests = 0
+  await page.route('**/api/telemetry*',async route=>{
+    const response = await route.fetch()
+    const telemetry = await response.json()
+    delete telemetry.delivery
+    await route.fulfill({response,json:telemetry})
+  })
+  page.on('request',req=>{ if (req.url().includes('/api/calculated-points')) requests++ })
+  await page.goto(site.url+'#/points?tab=calculated')
+  await page.locator('.point-table tbody tr').first().waitFor()
+  assert.equal(await page.locator('.calculated-link').count(),0)
+  for (const [route,selector] of [['history','.trend-workspace'],['reports','.report-view-tabs'],['twin','.twin-readings'],['my-dashboard','.board-strip']]) {
+    await page.goto(site.url+'#/'+route+'?view=calculated')
+    await page.locator(selector).first().waitFor()
+    assert.equal(await page.locator('.calc-read,.board-calculated,.twin-calc').count(),0)
+    assert.equal(await page.locator('.report-view-tabs,.trend-heading').getByText('虚拟测点').count(),0)
+  }
+  assert.equal(requests,0)
   assert.deepEqual(wrong,[])
   assert.deepEqual(errors,[])
   console.log('Virtual readings passed · dashboard pins, history, PDF / CSV, twin sources, revocation and mobile layout')

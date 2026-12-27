@@ -12,7 +12,7 @@ import { canOpen } from './permissions'
 import { energySource, intervalTrend, metrics, readMetric, readingValue, roundReading, type ReviewMetric } from './energyReview'
 import ReportViewTabs from './ReportViewTabs.vue'
 import CalculatedReport from './CalculatedReport.vue'
-import { canViewCalculated } from './useCalculatedReadings'
+import { useCalculatedAccess } from './useCalculatedReadings'
 import ReportPdfButton from './ReportPdfButton.vue'
 import type { Point } from './model'
 import { updateRouteQuery } from './navigation'
@@ -26,7 +26,8 @@ import { useEnergyHistory } from './useEnergyHistory'
 type ReportRow = { circuit: PowerCircuit; span: Span; reading: EnergyReading | null }
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean }>()
 const params = useMonitorQuery()
-const calculated = computed(() => params.value.get('view') === 'calculated' && canViewCalculated())
+const access = useCalculatedAccess()
+const calculated = computed(() => params.value.get('view') === 'calculated' && access.value)
 const station = computed(() => params.value.get('view') === 'station' || (isEnergyProject && !calendar.value))
 const custom = computed(() => !isEnergyProject && params.value.get('view') === 'custom')
 const calendar = computed(() => params.value.get('view') === 'calendar')

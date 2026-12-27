@@ -4,10 +4,18 @@ import { siteDateTime } from './energyCalendar'
 import type { Point, Telemetry } from './model'
 import { routeHref } from './navigation'
 import { allows, canOpen } from './permissions'
-import { projectName } from './projectProfile'
+import { isSpecialist, projectName } from './projectProfile'
 import { session } from './session'
 
-export const canViewCalculated = () => canOpen('points') && allows('devices.view')
+// The standalone driver and pre-profile inventory releases lack the receiver-backed API.
+// A stopped gateway still has a delivery descriptor and must keep its last readings visible.
+export function useCalculatedAccess() {
+  const received = inject<Ref<Telemetry | undefined>>('receivedTelemetry')
+  return computed(() => {
+    const frame = received?.value
+    return !!frame?.delivery && (isSpecialist || !frame.site?.id) && canOpen('points') && allows('devices.view')
+  })
+}
 export const canTrendCalculated = () => canOpen('history') && allows('analysis.view')
 export const calculatedHref = (id?: string) => routeHref('points', { tab:'calculated', calc:id })
 export const trendHref = (id: string) => routeHref('history', { view:'calculated', calc:id })
@@ -30,7 +38,8 @@ export function useCalculatedReadings(props: { points: Point[]; telemetryError: 
     if (site) station.value = JSON.stringify([site.instanceId, site.projectId, site.id])
   }, { immediate:true, flush:'sync' })
   const owner = computed(() => JSON.stringify([projectName, station.value, session.value?.mode, session.value?.user?.id]))
-  const active = computed(() => canViewCalculated() && enabled())
+  const access = useCalculatedAccess()
+  const active = computed(() => access.value && enabled())
   const catalog = shallowRef<Catalog>()
   const pending = ref(false)
   const failure = ref('')
