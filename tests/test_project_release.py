@@ -40,6 +40,9 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn("history_reader.py", releases.runtime_files(runtime))
         server.write_text("import history_reader\n", encoding="utf-8")
         self.assertIn("history_reader.py", releases.runtime_files(runtime))
+        self.assertNotIn("alarm_capture.py", releases.runtime_files(runtime))
+        server.write_text("import alarm_capture\n", encoding="utf-8")
+        self.assertIn("alarm_capture.py", releases.runtime_files(runtime))
 
     def make_site(self, name):
         project = self.root / "projects" / name

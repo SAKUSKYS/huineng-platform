@@ -135,7 +135,8 @@ class ApiCatalogTests(unittest.TestCase):
         data = self.get(app, **role)
         self.verify(data, {path: methods for path, methods in API_METHODS.items()
                            if path not in (STATION_NOTIFICATIONS, ENTERPRISE_NOTIFICATIONS, STATION_RULES, SECURITY,
-                                           HISTORY_STATISTICS, HISTORY_QUALITY, *WATCH_ROUTES, *DEMO_TOOLS)})
+                                           HISTORY_STATISTICS, HISTORY_QUALITY, "/api/alarm-capture",
+                                           "/api/alarm-captures", *WATCH_ROUTES, *DEMO_TOOLS)})
         self.assertNotIn(str(self.root), json.dumps(data))
         with patch.object(app.identity, "resolve", return_value=(None, (dict(
                 administrator=False, siteScope="all", mustChangePassword=False), "csrf"))):

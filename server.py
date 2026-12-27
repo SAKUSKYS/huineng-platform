@@ -53,6 +53,7 @@ from notification_preferences import NotificationPreferences, PreferenceError, e
 import field_records
 import history_statistics
 import history_reader
+import alarm_capture
 import mobile_access
 import station_watch
 from operations import OPERATOR, OperationsError, OperationsStore
@@ -122,6 +123,7 @@ API_METHODS = {
     POINT_TABLE: ("GET", "POST"),
     "/api/alarms": ("GET",),
     "/api/alarm": ("GET",),
+    **{path: ("GET",) for path in alarm_capture.ROUTES},
     "/api/alarms/acknowledge": ("POST",),
     "/api/alarms/notes": ("POST",),
     **{path: ("GET", "POST") for path in field_records.ROUTES},
@@ -194,6 +196,7 @@ BUSINESS_PERMISSIONS = {
     (POINT_TABLE, "POST"): {"devices.view"},
     ("/api/alarms", "GET"): {"alarms.view"},
     ("/api/alarm", "GET"): {"alarms.view"},
+    **{(path, "GET"): {"alarms.view", "analysis.view"} for path in alarm_capture.ROUTES},
     ("/api/alarms/acknowledge", "POST"): {"alarms.manage"},
     ("/api/alarms/notes", "POST"): {"alarms.manage"},
     ("/api/field-events", "GET"): {"alarms.view", "workorders.view", "inspections.view"},
@@ -737,6 +740,8 @@ class Handler(health.LocalHandler):
                 raise RequestError(403, "仅限本机同源访问。")
         if path == STATION_RULES and not self.server.rules_available():
             raise RequestError(404, "当前项目未开放站端值守。")
+        if path in alarm_capture.ROUTES and not self.server.capture_enabled():
+            raise RequestError(404, "当前项目未开放告警现场留档。")
         if path == REPORT_ARCHIVE and not self.server.report_available():
             raise RequestError(404, "当前项目未开放运行日报。")
         if path in PROJECT_DIAGNOSTICS:
@@ -883,6 +888,8 @@ class Handler(health.LocalHandler):
             result = self.history_statistics(query)
         elif path == HISTORY_QUALITY:
             result = self.history_quality(query)
+        elif path in alarm_capture.ROUTES:
+            result = self.read_alarm_capture(path, query)
         elif path == "/api/history":
             params = parse_qs(query)
             point_values = params.get("point", [])
@@ -1231,14 +1238,15 @@ class Handler(health.LocalHandler):
             if policy:
                 if not policy.active:
                     raise RequestError(403, "本站授权已停用或过期。", "policy_inactive")
-                if (path in HISTORY_ROUTES or analysis_records.PERMISSIONS.get(path) == "analysis.view"
-                        or path == REPORT_ARCHIVE) and "analysis" not in policy.modules:
+                if (path in HISTORY_ROUTES or path in alarm_capture.ROUTES or path == REPORT_ARCHIVE
+                        or analysis_records.PERMISSIONS.get(path) == "analysis.view") and "analysis" not in policy.modules:
                     raise RequestError(403, "本站未开通历史分析。", "module_denied")
                 account = policy.limit(account)
             if unified and self.command != "GET":
                 raise RequestError(403, "统一登录仅允许读取本站数据。")
             allowed = BUSINESS_PERMISSIONS.get((path, self.command), set())
-            if (path in (ENTERPRISE_OPERATIONS, STATION_CONTROL) or path in POLICY_ROUTES) and not allowed.issubset(account["permissions"]):
+            if (path in (ENTERPRISE_OPERATIONS, STATION_CONTROL) or path in alarm_capture.ROUTES
+                    or path in POLICY_ROUTES) and not allowed.issubset(account["permissions"]):
                 raise RequestError(403, "当前账号缺少所需的功能权限。")
             # Keep pre-upgrade display and device-only accounts out of history.
             if self.server.project_inventory and path in HISTORY_ROUTES:
@@ -1345,6 +1353,50 @@ class Handler(health.LocalHandler):
         # Routing is asynchronous. A read must never drain the queue or hold a write lock.
         server.station_dispatch.attach(result["events"])
         self.send_json(dict(result, canManage=writable))
+
+    def read_alarm_capture(self, path, query):
+        if not self.server.receiver:
+            raise RequestError(409, "网关推送未启用，暂无现场留档。")
+        if ("Transfer-Encoding" in self.headers or self.headers.get_all("Content-Length", []) not in ([], ["0"])):
+            raise RequestError(400, "留档查询不接受请求体。")
+        listing = path == alarm_capture.INDEX
+        keys = {"days", "before", "point"} if listing else {"id"}
+        try:
+            params = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=len(keys))
+        except ValueError:
+            raise RequestError(400, "留档查询参数无效。") from None
+        if params.keys() - keys or any(len(values) != 1 for values in params.values()):
+            raise RequestError(400, "留档查询参数无效。")
+        alarm_id = 10**15
+        if not listing or "before" in params:
+            code = params.get("before" if listing else "id", [""])[0]
+            if not re.fullmatch(re.escape(alarm_capture.STATION_ALARM_PREFIX) + r"[1-9][0-9]{0,14}", code):
+                raise RequestError(400, "请提供一个有效的告警编号。")
+            alarm_id = int(code.removeprefix(alarm_capture.STATION_ALARM_PREFIX))
+        source = self.server.monitoring
+        stores = source.stores.values() if self.server.multi_gateway else (source,)
+        with source.read() as db:
+            db.execute("BEGIN")
+            if listing:
+                allowed = frozenset(p for p in self.server.point_ids if self.server.includes_point(p))
+                point = params.get("point", [None])[0]
+                days = params.get("days", ["30"])[0]
+                if days not in {"1", "7", "30"} or (point is not None and point not in allowed):
+                    raise RequestError(400, "请选择有效的测点和查询时段。")
+                return alarm_capture.directory(db, stores, allowed, self.server.device_names,
+                                               int(days), alarm_id, point, now_ms())
+            event = db.execute("""SELECT stream, point_id, start FROM received_alarm
+                                  JOIN simulation_alarm ON alarm_id=id WHERE alarm_id=?""", (alarm_id,)).fetchone()
+            store = next((s for s in stores if event and s.stream == event[0]), None)
+            if not store or not store.owns_alarm(code, db):
+                raise RequestError(404, "本站未找到该告警。")
+            _, point, trigger = event
+            if point is None:
+                raise RequestError(409, "站级通信告警没有触发测点。")
+            if point not in self.server.point_ids or not self.server.includes_point(point):
+                raise RequestError(404, "本站未找到该告警。")
+            unit = MEASURES[point.split(".")[1]][1]
+            return alarm_capture.read(db, store, alarm_id, point, trigger, unit, now_ms())
 
     def history_quality(self, query):
         if not self.server.receiver:
@@ -2107,6 +2159,10 @@ class HuinengServer(health.LocalServer):
         return bool(self.receiver and not self.multi_gateway and not self.legacy_inventory and
                     (modules is None or {"automation", "alarms"}.issubset(modules)))
 
+    def capture_enabled(self):
+        modules = (self.project_release or {}).get("modules")
+        return not self.legacy_inventory and (modules is None or {"history", "alarms"}.issubset(modules))
+
     def api_catalog(self):
         routes = {}
         for path, methods in API_METHODS.items():
@@ -2118,6 +2174,8 @@ class HuinengServer(health.LocalServer):
             if path in station_watch.ROUTES and not self.watch.enabled(path):
                 continue
             if path in (SECURITY, HISTORY_STATISTICS, HISTORY_QUALITY) and not self.receiver:
+                continue
+            if path in alarm_capture.ROUTES and not (self.receiver and self.capture_enabled()):
                 continue
             if path in DEMO_TOOLS and not self.demo_tool_available(path):
                 continue
@@ -2158,6 +2216,8 @@ class HuinengServer(health.LocalServer):
         return catalog("project", info["name"], info["version"], routes, points, usage=self.api_usage)
 
     def project_readable(self, path, method):
+        if path in alarm_capture.ROUTES:
+            return self.capture_enabled() and method == "GET"
         if path in station_watch.ROUTES:
             return self.watch.enabled(path)
         if path == SECURITY:

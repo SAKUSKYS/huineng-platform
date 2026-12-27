@@ -26,8 +26,10 @@ def check(port):
         path = item["path"]
         assert item["method"] == "GET" and path.startswith("/api/"), path
         params = {field["key"]: field["default"] for field in item["params"] if field["default"]}
-        if path == "/api/alarm":
+        if path in ("/api/alarm", "/api/alarm-capture"):
             events = get(port, "/api/alarms")["events"]
+            if path == "/api/alarm-capture":
+                events = [event for event in events if event.get("pointId")]
             if not events:
                 missing.append(path)
                 continue

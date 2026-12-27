@@ -14,6 +14,7 @@ from gateway.protocol import FRESH_MS, KNOWN_POINTS, now_ms, valid_reading
 from monitoring import CURRENT_RULES, DEMAND_HISTORY_STEP, HISTORY_STEPS, HOUR, STATION, ensure_alarm_schema
 from operations import STATION_ALARM_PREFIX
 import station_rules
+import alarm_capture
 import history_statistics as statistics_store
 
 
@@ -160,6 +161,7 @@ class ReceivedSamples:
         with documents.write() as db:
             ensure_alarm_schema(db)
             station_rules.ensure_schema(db)
+            alarm_capture.ensure_schema(db)
             statistics_store.ensure_schema(db)
             db.execute("""
                 CREATE TABLE IF NOT EXISTS received_stream (
@@ -751,6 +753,7 @@ class ReceivedSamples:
             statistics_store.prune(db, self.stream, sent, RETENTION)
 
             active = self._active(db)
+            watermark = db.execute("SELECT coalesce(max(id),0) FROM simulation_alarm").fetchone()[0]
             self._expire(db, sent, active)
             interrupted = None in active
             # Preserve each delivered load, including explicit missing values.
@@ -860,6 +863,7 @@ class ReceivedSamples:
                     (SELECT seq FROM received_frame WHERE stream=? ORDER BY sent DESC LIMIT 1), 0))
             """, (self.stream, sent, self.stream))
             db.execute("DELETE FROM received_frame WHERE stream=? AND sent<?", (self.stream, sent - RETENTION))
+            alarm_capture.record(db, self, frame, previous, watermark)
             db.execute("INSERT INTO received_delivery VALUES (?, ?, ?, NULL, NULL, ?, NULL)",
                        (self.stream, sent, _fingerprint(original), not samples))
             cutoff = sent - RETENTION
