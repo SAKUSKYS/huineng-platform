@@ -176,7 +176,7 @@ def scene(db, store, alarm_id, point, trigger, permitted, names, now):
         return result
     start, end, partial, first = bounds
     keys = sorted(k for k in permitted & store.review_scope if k == point or k.split(".")[1] in
-                  ("s", "p", "i", "u", "ia", "uab", "temp", "soc", "tmax", "pdc", "irr"))
+                  ("s", "p", "i", "u", "ia", "uab", "ubc", "kva", "temp", "soc", "tmax", "pdc", "irr"))
     # Bound the response independently of the gateway's scan rate. Keep
     # the triggering frame and both endpoints; the point archive stays raw.
     times = [r[0] for r in db.execute("""SELECT sent FROM alarm_scene_frame

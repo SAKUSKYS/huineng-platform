@@ -815,6 +815,11 @@ class ReceivedSamples:
                     edge |= self._alarm(db, active, point, over, at)
                 if prior and point.endswith(".s") and value != prior[1]:
                     edge = True
+                # Preserve the first zero and first restored voltage, even
+                # when both fall inside the same ten-second history bucket.
+                if (prior and point in ("in1.u", "hv-pt.uab", "out1.vab", "out2.vab", "out3.vab", "out4.vab")
+                        and (value == 0) != (prior[1] == 0)):
+                    edge = True
                 if edge and was_buffered:
                     retain.add(point)
                 if buffered and not edge:

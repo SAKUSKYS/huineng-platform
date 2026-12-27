@@ -74,6 +74,20 @@ class AlarmCaptureApiTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.call(path, status)
 
+    def test_feeder_review_requires_bounded_interval_and_signed_readings(self):
+        self.start()
+        url = "/api/feeder-review"
+        self.push({"in1.u": [self.clock, 389], "in1.s": [self.clock, 1]})
+        response = self.call(url)
+        self.assertEqual(response["days"], 1)
+        self.assertFalse(response["template"])
+        self.assertTrue(any(d["id"] == "in1" and d["switchState"] == 1 for d in response["devices"]))
+        self.assertEqual(self.call(url + "?days=7")["days"], 7)
+        for params in ("days=30", "days=1&days=7", "gatewayId=other", "days="):
+            self.call(url + "?" + params, 400)
+        self.call(url, 400, body="{}")
+        self.call(url, 405, method="POST")
+
     def test_signed_samples_use_device_times_and_report_loss_of_contact(self):
         app = self.start()
         self.push({POINT: [self.clock - 20, 0]})
@@ -271,10 +285,12 @@ class AlarmCaptureApiTests(unittest.TestCase):
             url = URL + "?id=" + self.alarms()[POINT]
             self.assertEqual(self.call(url)["samples"][0]["value"], 210)
             self.assertEqual(self.call(INDEX)["items"][0]["pointId"], POINT)
+            self.assertEqual([r["id"] for r in self.call("/api/feeder-review")["devices"]], ["in1"])
             for permission in ("alarms.view", "analysis.view", "monitor.view", "devices.view"):
                 with self.subTest(permission=permission):
                     resolve.return_value = None, (dict(user, permissions=[permission]), session[1])
                     self.assert_capture_access(url, 403)
+                    self.call("/api/feeder-review", 403)
             resolve.return_value = None, (dict(user, siteScope=[]), session[1])
             self.assertEqual(self.call(url, 403)["code"], "site_scope_denied")
             self.assertEqual(self.call(INDEX, 403)["code"], "site_scope_denied")

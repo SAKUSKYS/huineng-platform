@@ -54,6 +54,7 @@ import field_records
 import history_statistics
 import history_reader
 import alarm_capture
+import feeder_review
 import calculated_points
 import mobile_access
 import station_watch
@@ -98,6 +99,8 @@ RELEASE_FIELDS = {
     "schemaVersion": r"[1-9][0-9]{0,7}",
     "digest": r"[0-9a-f]{64}",
 }
+FEEDER_REVIEW = "/api/feeder-review"
+ALARM_ANALYSIS = (*alarm_capture.ROUTES, FEEDER_REVIEW)
 API_METHODS = {
     "/api/health": ("GET",),
     "/api/service-health": ("GET",),
@@ -125,7 +128,7 @@ API_METHODS = {
     POINT_TABLE: ("GET", "POST"),
     "/api/alarms": ("GET",),
     "/api/alarm": ("GET",),
-    **{path: ("GET",) for path in alarm_capture.ROUTES},
+    **{path: ("GET",) for path in ALARM_ANALYSIS},
     "/api/alarms/acknowledge": ("POST",),
     "/api/alarms/notes": ("POST",),
     **{path: ("GET", "POST") for path in field_records.ROUTES},
@@ -200,7 +203,7 @@ BUSINESS_PERMISSIONS = {
     (POINT_TABLE, "POST"): {"devices.view"},
     ("/api/alarms", "GET"): {"alarms.view"},
     ("/api/alarm", "GET"): {"alarms.view"},
-    **{(path, "GET"): {"alarms.view", "analysis.view"} for path in alarm_capture.ROUTES},
+    **{(path, "GET"): {"alarms.view", "analysis.view"} for path in ALARM_ANALYSIS},
     ("/api/alarms/acknowledge", "POST"): {"alarms.manage"},
     ("/api/alarms/notes", "POST"): {"alarms.manage"},
     ("/api/field-events", "GET"): {"alarms.view", "workorders.view", "inspections.view"},
@@ -747,7 +750,7 @@ class Handler(health.LocalHandler):
             raise RequestError(404, "本站未开放虚拟测点。")
         if path == STATION_RULES and not self.server.rules_available():
             raise RequestError(404, "当前项目未开放站端值守。")
-        if path in alarm_capture.ROUTES and not self.server.capture_enabled():
+        if path in ALARM_ANALYSIS and not self.server.capture_enabled():
             raise RequestError(404, "当前项目未开放告警现场留档。")
         if path == REPORT_ARCHIVE and not self.server.report_available():
             raise RequestError(404, "当前项目未开放运行日报。")
@@ -898,7 +901,7 @@ class Handler(health.LocalHandler):
             result = self.history_statistics(query)
         elif path == HISTORY_QUALITY:
             result = self.history_quality(query)
-        elif path in alarm_capture.ROUTES:
+        elif path in ALARM_ANALYSIS:
             result = self.read_alarm_capture(path, query)
         elif path == "/api/history":
             params = parse_qs(query)
@@ -1248,14 +1251,14 @@ class Handler(health.LocalHandler):
             if policy:
                 if not policy.active:
                     raise RequestError(403, "本站授权已停用或过期。", "policy_inactive")
-                if (path in HISTORY_ROUTES or path in alarm_capture.ROUTES or path == REPORT_ARCHIVE
+                if (path in HISTORY_ROUTES or path in ALARM_ANALYSIS or path == REPORT_ARCHIVE
                         or analysis_records.PERMISSIONS.get(path) == "analysis.view") and "analysis" not in policy.modules:
                     raise RequestError(403, "本站未开通历史分析。", "module_denied")
                 account = policy.limit(account)
             if unified and self.command != "GET":
                 raise RequestError(403, "统一登录仅允许读取本站数据。")
             allowed = BUSINESS_PERMISSIONS.get((path, self.command), set())
-            if (path in (ENTERPRISE_OPERATIONS, STATION_CONTROL, calculated_points.PATH) or path in alarm_capture.ROUTES
+            if (path in (ENTERPRISE_OPERATIONS, STATION_CONTROL, calculated_points.PATH) or path in ALARM_ANALYSIS
                     or path in POLICY_ROUTES) and not allowed.issubset(account["permissions"]):
                 raise RequestError(403, "当前账号缺少所需的功能权限。")
             # Keep pre-upgrade display and device-only accounts out of history.
@@ -1402,6 +1405,18 @@ class Handler(health.LocalHandler):
             raise RequestError(409, "网关推送未启用，暂无现场留档。")
         if ("Transfer-Encoding" in self.headers or self.headers.get_all("Content-Length", []) not in ([], ["0"])):
             raise RequestError(400, "留档查询不接受请求体。")
+        if path == FEEDER_REVIEW:
+            if not self.server.has_feeders():
+                raise RequestError(409, "本站未配置回路测点。")
+            if query not in ("", "days=1", "days=7"):
+                raise RequestError(400, "供电分析仅支持 1 天或 7 天。")
+            source = self.server.monitoring
+            stores = list(source.stores.values()) if self.server.multi_gateway else [source]
+            template = self.server.feeder_template()
+            with source.read() as db:
+                db.execute("BEGIN")
+                return feeder_review.review(db, stores, self.server.store.point_ids, self.server.device_names,
+                                            now_ms(), 7 if query == "days=7" else 1, template)
         listing = path == alarm_capture.INDEX
         keys = {"days", "before", "point"} if listing else {"id"}
         try:
@@ -1439,8 +1454,10 @@ class Handler(health.LocalHandler):
             if point not in self.server.point_ids or not self.server.includes_point(point):
                 raise RequestError(404, "本站未找到该告警。")
             if path == alarm_capture.SCENE:
-                return alarm_capture.scene(db, store, alarm_id, point, trigger,
-                                           self.server.store.point_ids, self.server.device_names, now_ms())
+                scene = alarm_capture.scene(db, store, alarm_id, point, trigger,
+                                            self.server.store.point_ids, self.server.device_names, now_ms())
+                scene["template"] = self.server.feeder_template()
+                return scene
             unit = MEASURES[point.split(".")[1]][1]
             return alarm_capture.read(db, store, alarm_id, point, trigger, unit, now_ms())
 
@@ -2211,6 +2228,16 @@ class HuinengServer(health.LocalServer):
         return bool(self.receiver and not self.multi_gateway and not self.legacy_inventory and
                     (modules is None or {"automation", "alarms"}.issubset(modules)))
 
+    def feeder_template(self):
+        release = self.project_release or {}
+        return (release.get("mode", "demo") == "demo" and not self.telemetry.ingest
+                and release.get("projectId", "enterprise-demo") in ("enterprise-demo", "power-room"))
+
+    def has_feeders(self):
+        allowed = self.store.point_ids
+        return any(voltage in allowed or f"{device}.s" in allowed
+                   for device, (_, voltage) in feeder_review.CIRCUITS.items())
+
     def capture_enabled(self):
         modules = (self.project_release or {}).get("modules")
         return not self.legacy_inventory and (modules is None or {"history", "alarms"}.issubset(modules))
@@ -2229,7 +2256,9 @@ class HuinengServer(health.LocalServer):
                 continue
             if path in (SECURITY, HISTORY_STATISTICS, HISTORY_QUALITY) and not self.receiver:
                 continue
-            if path in alarm_capture.ROUTES and not (self.receiver and self.capture_enabled()):
+            if path == FEEDER_REVIEW and not self.has_feeders():
+                continue
+            if path in ALARM_ANALYSIS and not (self.receiver and self.capture_enabled()):
                 continue
             if path in DEMO_TOOLS and not self.demo_tool_available(path):
                 continue
@@ -2272,7 +2301,9 @@ class HuinengServer(health.LocalServer):
     def project_readable(self, path, method):
         if path == calculated_points.PATH:
             return self.calculations_available()
-        if path in alarm_capture.ROUTES:
+        if path == FEEDER_REVIEW and not self.has_feeders():
+            return False
+        if path in ALARM_ANALYSIS:
             return self.capture_enabled() and method == "GET"
         if path in station_watch.ROUTES:
             return self.watch.enabled(path)
