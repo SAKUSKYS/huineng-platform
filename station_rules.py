@@ -6,6 +6,7 @@ import sqlite3
 from uuid import uuid4
 
 from gateway.model import DEVICE_NAMES, MEASURES
+import calculated_points
 from gateway.protocol import FRESH_MS, KNOWN_POINTS
 from operations import STATION_ALARM_PREFIX
 
@@ -165,9 +166,10 @@ def _text(value, limit, field):
     return value.strip()
 
 
-def _condition(rule, permitted):
+def _condition(rule, permitted, secondary=False):
     point = rule["pointId"]
-    if not isinstance(point, str) or point not in permitted or point not in KNOWN_POINTS:
+    if (not isinstance(point, str) or point not in permitted
+            or (point not in KNOWN_POINTS and not (secondary and point.startswith("calc-")))):
         raise RuleError("请选择本站可用的测点。")
     if rule["operator"] not in ("gt", "lt"):
         raise RuleError("比较方向无效。")
@@ -195,7 +197,7 @@ def _validate(rule, permitted):
     for item in extra:
         if not isinstance(item, dict) or item.keys() != CONDITION_FIELDS:
             raise RuleError("附加条件字段无效。")
-        point = _condition(item, permitted)
+        point = _condition(item, permitted, secondary=True)
         if point in seen:
             raise RuleError("组合规则中的测点不能重复。")
         seen.add(point)
@@ -328,11 +330,24 @@ def _at_primary(rule, permitted, samples, old, arrival):
     return observed, any(crossed), all(recovered)
 
 
-def evaluate(db, stream, permitted, sent, arrival, samples, old, stale_ms):
+def evaluate(db, stream, permitted, sent, arrival, samples, old, stale_ms, store=None):
     """Process only live samples in the frame commit. Return history boundary points."""
     edges = set()
     updates = []
-    for rule in _rows(db, "SELECT * FROM station_rule WHERE stream=? AND enabled=1", (stream,)):
+    rules = list(_rows(db, "SELECT * FROM station_rule WHERE stream=? AND enabled=1", (stream,)))
+    derived = {}
+    if store and any("calc-" in (r["condition_set"] or "") for r in rules):
+        derived = calculated_points.rule_inputs(db, store, permitted)
+        samples = dict(samples)
+        permitted = permitted.union(derived)
+        for key, (_, formula) in derived.items():
+            # No mixing devices across sample times or live and replay frames.
+            if not all(k in samples for k in formula.keys) or len({samples[k][0] for k in formula.keys}) != 1:
+                continue
+            at, value, reason = calculated_points._evaluate(formula, samples, sent, arrival)
+            if not reason:
+                samples[key] = (at, value)
+    for rule in rules:
         point = rule["point_id"]
         pair = samples.get(point) if point in permitted else None
         alarm = rule["alarm_id"]
@@ -397,4 +412,7 @@ def evaluate(db, stream, permitted, sent, arrival, samples, old, stale_ms):
     if updates:
         db.executemany("""UPDATE station_rule SET sample_time=?,value=?,valid_until=?,
                           since=?,alarm_id=?,observed=? WHERE id=?""", updates)
+    for key in edges.intersection(derived):
+        edges.remove(key)
+        edges.update(derived[key][1].keys)
     return edges

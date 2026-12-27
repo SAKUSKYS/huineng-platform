@@ -34,6 +34,44 @@ def frame(ms, value, at=None, *, point=POINT, mode="ingest"):
 
 
 class StationRulesTests(unittest.TestCase):
+    def test_derived_condition_scoped_live_only_and_version_locked(self):
+        import calculated_points as cp
+        def save_formula(db, **opts):
+            command = dict(action="save", name="折算功率", id=None, version=0, formula="[in1.p]*2")
+            command.update(opts)
+            return cp.request(db,[self.store],SCOPE,T,manage=True,history=True,actor="运维",body=command)
+        with self.docs.write() as db:
+            item = save_formula(db)["items"][0]
+            key = item["id"]+"@1"
+            self.assertFalse(cp.rule_inputs(db,self.store,{POINT}))
+            self.assertIn(key,cp.rule_inputs(db,self.store,SCOPE))
+        scope = SCOPE | {key}
+        with self.assertRaises(RuleError):
+            self.change(dict(action="save",rule=rule(pointId=key)),allowed=scope)
+        cond = dict(pointId=key,operator="gt",threshold=20,recovery=18)
+        body = dict(action="save",rule=rule(logic="all",conditions=[cond]))
+        with self.assertRaises(RuleError):
+            self.change(body)
+        self.change(body,allowed=scope)
+        with self.docs.write() as db:
+            with self.assertRaises(cp.CalculationError) as conflict:
+                save_formula(db,id=item["id"],version=1)
+            self.assertEqual(conflict.exception.status,409)
+        def feed(ms, value):
+            f = frame(ms,110)
+            if value is not None:
+                f["samples"]["in1.p"] = [T+ms,value]
+            self.store.accept(f)
+            return self.read(ms,scope)["rules"][0]
+        self.assertIsNone(feed(1000,None)["alarmId"])
+        self.assertIsNone(feed(2000,8)["alarmId"])
+        opened = feed(3000,12)
+        self.assertIsNotNone(opened["alarmId"])
+        self.assertEqual(opened["readings"][key][1],24)
+        self.assertFalse(self.read(3000)["rules"])
+        self.assertEqual(feed(4000,None)["alarmId"],opened["alarmId"])
+        self.assertIsNone(feed(5000,8)["alarmId"])
+
     def setUp(self):
         directory = Path(self.enterContext(TemporaryDirectory()))
         self.docs = DocumentStore(directory / "station.db", ROOT / "seed.json", point_ids=POINT_IDS)

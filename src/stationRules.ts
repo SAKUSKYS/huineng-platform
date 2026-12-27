@@ -98,7 +98,8 @@ export type StationEvent = Pick<StationConfig, 'version' | 'pointId' | 'level' |
   readings?: StationReadings
 }
 
-export type StationSnapshot = { rules: StationRule[]; events: StationEvent[]; canManage: boolean }
+export type DerivedInput = {pointId:string; name:string; unit:string}
+export type StationSnapshot = { rules: StationRule[]; events: StationEvent[]; canManage: boolean; derived?: DerivedInput[] }
 export type StationMutation = { action: 'save'; rule: StationConfig }
   | { action: 'delete'; id: string; version: number }
   | { action: 'disable'; id: string; version: number; reason: string }

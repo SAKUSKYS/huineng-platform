@@ -14,6 +14,7 @@ const props = defineProps<{
   action: 'save' | 'disable' | 'delete'
   draft: StationDraft
   points: Point[]
+  derived?: import('./stationRules').DerivedInput[]
   delivery?: Delivery
   telemetryError: boolean
   busy: boolean
@@ -27,6 +28,7 @@ const reason = ref('')
 const issue = ref('')
 const point = computed(() => props.points.find(p => p.id === form.value.pointId))
 const byId = computed(() => new Map(props.points.map(p => [p.id, p])))
+const derivedById = computed(() => new Map(props.derived?.map(p => [p.pointId,p])))
 const count = computed(() => 1 + (form.value.conditions?.length ?? 0))
 const pointIssue = computed(() => point.value && readingReason(point.value, props.delivery, props.telemetryError))
 const sample = computed(() => !pointIssue.value && isLivePoint(point.value) ? point.value : null)
@@ -38,6 +40,10 @@ function moveCondition(from:number, to:number) {
   const { pointId, operator, threshold, recovery, conditions } = form.value
   const nodes = [{pointId,operator,threshold,recovery}, ...conditions ?? []]
   nodes.splice(to,0,nodes.splice(from,1)[0])
+  if (derivedById.value.has(nodes[0].pointId)) {
+    issue.value = '主测点需选用设备测点，虚拟测点仅可作附加条件。'
+    return
+  }
   Object.assign(form.value,nodes[0],{conditions:nodes.slice(1)})
   issue.value = ''
 }
@@ -56,6 +62,7 @@ function addCondition() {
 }
 
 function secondaryReading(id: string) {
+  if (derivedById.value.has(id)) return '虚拟测点 · 仅同时标输入'
   const p = byId.value.get(id)
   if (!p) return '—'
   const unavailable = readingReason(p, props.delivery, props.telemetryError)
@@ -103,7 +110,7 @@ function submit() {
             <option v-for="(label, level) in alarmLevelNames" :key="level" :value="level">{{ label }}</option>
           </select>
         </label>
-        <StationRuleFlow :draft="form" :points="byId" @reorder="moveCondition" @edit="edit"
+        <StationRuleFlow :draft="form" :points="byId" :derived="derivedById" @reorder="moveCondition" @edit="edit"
           @toggle="form.logic = form.logic === 'any' ? 'all' : 'any'" />
         <div v-if="count > 1" class="ops-full station-combination">
           <div class="business-segments" role="group" aria-label="组合逻辑">
@@ -145,7 +152,8 @@ function submit() {
           <label class="ops-field station-input-point"><span>关联测点</span>
             <select v-model="condition.pointId" :aria-label="'条件 ' + (index + 2) + ' 测点'" required>
               <option value="" disabled>请选择测点</option>
-              <option v-if="condition.pointId && !byId.has(condition.pointId)" :value="condition.pointId">{{ condition.pointId }} · 暂无数据</option>
+              <option v-if="condition.pointId && !byId.has(condition.pointId) && !derivedById.has(condition.pointId)" :value="condition.pointId">{{ condition.pointId }} · 暂无数据</option>
+              <option v-for="p in derived" :key="p.pointId" :value="p.pointId">虚拟 · {{ p.name }} · {{ p.unit }} · v{{ p.pointId.split('@')[1] }}</option>
               <option v-for="p in points" :key="p.id" :value="p.id">{{ p.device }} · {{ highlightName(p) }} · {{ p.id }}</option>
             </select>
           </label>
@@ -154,17 +162,17 @@ function submit() {
               <option value="gt">上限</option><option value="lt">下限</option>
             </select>
           </label>
-          <label class="ops-field"><span>触发 {{ condition.operator === 'gt' ? '>' : '<' }} {{ byId.get(condition.pointId)?.unit }}</span>
+          <label class="ops-field"><span>触发 {{ condition.operator === 'gt' ? '>' : '<' }} {{ byId.get(condition.pointId)?.unit ?? derivedById.get(condition.pointId)?.unit }}</span>
             <input v-model.number="condition.threshold" type="number" :aria-label="'条件 ' + (index + 2) + ' 触发值'"
               required step="any" min="-1000000000" max="1000000000" />
           </label>
-          <label class="ops-field"><span>恢复 {{ condition.operator === 'gt' ? '≤' : '≥' }} {{ byId.get(condition.pointId)?.unit }}</span>
+          <label class="ops-field"><span>恢复 {{ condition.operator === 'gt' ? '≤' : '≥' }} {{ byId.get(condition.pointId)?.unit ?? derivedById.get(condition.pointId)?.unit }}</span>
             <input v-model.number="condition.recovery" type="number" :aria-label="'条件 ' + (index + 2) + ' 恢复值'"
               required step="any" min="-1000000000" max="1000000000" />
           </label>
         </section>
         <div class="ops-full station-combination">
-          <button type="button" class="ops-button" :disabled="count >= Math.min(4, points.length)"
+          <button type="button" class="ops-button" :disabled="count >= Math.min(4, points.length+derivedById.size)"
             @click="addCondition"><Plus :size="14" />添加条件</button>
           <label class="automation-choice"><input v-model="form.enabled" type="checkbox" />保存后启用</label>
         </div>

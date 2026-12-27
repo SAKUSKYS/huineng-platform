@@ -1404,17 +1404,26 @@ class Handler(health.LocalHandler):
         monitoring = server.monitoring
         writable = account is None or (not account.get("sso") and "alarms.configure" in account["permissions"])
         permitted = server.store.point_ids & monitoring.review_scope
+        def rule_scope(db):
+            if server.calculations_available() and (not account or "devices.view" in account["permissions"]):
+                return calculated_points.rule_inputs(db, monitoring, permitted)
+            return {}
         if modifying:
             if not writable:
                 raise RequestError(403, "需要站端值守规则配置权限。")
             body = self.read_json()
             actor = account["username"] if account else "本站运维"
             with server.store.write() as db:
-                result = change_rule(db, monitoring.stream, permitted, body, now_ms(), actor)
+                derived = rule_scope(db)
+                result = change_rule(db, monitoring.stream, permitted.union(derived), body, now_ms(), actor)
         else:
             with monitoring.read() as db:
                 db.execute("BEGIN")
-                result = read_rules(db, monitoring.stream, permitted, now_ms())
+                derived = rule_scope(db)
+                result = read_rules(db, monitoring.stream, permitted.union(derived), now_ms())
+        if derived:
+            result["derived"] = [dict(pointId=k, name=name, unit=formula.unit)
+                                 for k, (name, formula) in derived.items()]
         # Routing is asynchronous. A read must never drain the queue or hold a write lock.
         server.station_dispatch.attach(result["events"])
         self.send_json(dict(result, canManage=writable))

@@ -206,7 +206,7 @@ async function submit(change: StationMutation) {
               <b :data-rule-state="selected.state">{{ stationStates[selected.state] }}</b>
             </header>
             <StationRuleReadings v-if="selected.conditions" :rule="selected" :primary="selected.pointId"
-              :points="points" :readings="selected.readings" />
+              :points="points" :derived="snapshot.derived" :readings="selected.readings" />
             <dl>
               <template v-if="!selected.conditions">
                 <dt>测点</dt><dd>{{ pointName(selected.pointId) }}<small>{{ selected.pointId }}</small></dd>
@@ -287,7 +287,7 @@ async function submit(change: StationMutation) {
           <p v-else class="automation-empty">{{ currentOnly && selected ? '最近事件中没有当前规则的记录' : '暂无值守事件' }}</p>
         </section>
       </template>
-      <StationRuleDialog v-if="dialog && canManage" v-bind="dialog" :points="points" :delivery="delivery"
+      <StationRuleDialog v-if="dialog && canManage" v-bind="dialog" :points="points" :delivery="delivery" :derived="snapshot?.derived"
         :telemetry-error="telemetryError" :busy="busy" :error="formError" :conflict="conflict" @submit="submit" @close="dialog = undefined" />
     </template>
   </section>

@@ -8,6 +8,7 @@ import { groupLabel, limits, type StationCondition, type StationReadings } from 
 const props = defineProps<{
   primary: string
   points?: Point[]
+  derived?: import('./stationRules').DerivedInput[]
   rule: Omit<StationCondition, 'pointId'> & { conditions?: StationCondition[]; logic?: 'all' | 'any' }
   readings?: StationReadings | null
   ended?: StationReadings | null
@@ -17,11 +18,13 @@ const list = computed(() => {
   const points = new Map(props.points?.map(p => [p.id, p]))
   return [{ ...props.rule, pointId: props.primary }, ...props.rule.conditions ?? []].map((c, i) => {
     const p = points.get(c.pointId)
+    const virtual = props.derived?.find(d => d.pointId === c.pointId)
+    const unit = p?.unit ?? virtual?.unit
     const value = props.readings?.[c.pointId]
     const end = props.ended?.[c.pointId]
     return {
-      id: c.pointId, primary: i === 0, name: p ? p.device + ' · ' + highlightName(p) : c.pointId,
-      limit: limits(c, p?.unit), unit: p?.unit, value, end,
+      id: c.pointId, primary: i === 0, name: p ? p.device + ' · ' + highlightName(p) : virtual ? '虚拟 · '+virtual.name : c.pointId,
+      limit: limits(c, unit), unit, value, end,
       crossed: value && (c.operator === 'gt' ? value[1] > c.threshold : value[1] < c.threshold),
     }
   })

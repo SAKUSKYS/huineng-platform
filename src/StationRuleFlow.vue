@@ -6,13 +6,14 @@ import type { StationDraft } from './stationRules'
 import type { Point } from './model'
 import { highlightName } from './pointDisplay'
 
-const props = defineProps<{draft:StationDraft; points:Map<string,Point>}>()
+const props = defineProps<{draft:StationDraft; points:Map<string,Point>; derived:Map<string,import('./stationRules').DerivedInput>}>()
 const emit = defineEmits<{reorder:[from:number,to:number]; toggle:[]; edit:[index:number]}>()
 const nodes = computed(() => [props.draft,...props.draft.conditions ?? []].map(c => {
   const point = props.points.get(c.pointId)
+  const virtual = props.derived.get(c.pointId)
   return {
-    label:point ? point.device+' · '+highlightName(point) : c.pointId || '选择测点',
-    comparison:c.threshold === '' ? '待设阈值' : (c.operator === 'gt' ? '> ' : '< ') + c.threshold + ' ' + (point?.unit ?? ''),
+    label:point ? point.device+' · '+highlightName(point) : virtual ? '虚拟 · '+virtual.name : c.pointId || '选择测点',
+    comparison:c.threshold === '' ? '待设阈值' : (c.operator === 'gt' ? '> ' : '< ') + c.threshold + ' ' + (point?.unit ?? virtual?.unit ?? ''),
   }
 }))
 const from = ref(-1), target = ref(-1)

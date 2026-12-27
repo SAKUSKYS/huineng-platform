@@ -14,6 +14,7 @@ from gateway.protocol import FRESH_MS, KNOWN_POINTS, now_ms, valid_reading
 from monitoring import CURRENT_RULES, DEMAND_HISTORY_STEP, HISTORY_STEPS, HOUR, STATION, ensure_alarm_schema
 from operations import STATION_ALARM_PREFIX
 import station_rules
+import calculated_points
 import alarm_capture
 import history_statistics as statistics_store
 
@@ -161,6 +162,7 @@ class ReceivedSamples:
         with documents.write() as db:
             ensure_alarm_schema(db)
             station_rules.ensure_schema(db)
+            calculated_points.ensure_schema(db)
             alarm_capture.ensure_schema(db)
             statistics_store.ensure_schema(db)
             db.execute("""
@@ -773,7 +775,7 @@ class ReceivedSamples:
                          if arrival - FRESH_MS < pair[0] <= sent}
             if self.station_rules_enabled:
                 rule_edges = station_rules.evaluate(db, self.stream, self._review_points(),
-                                                    sent, arrival, fresh, old, self.stale_ms)
+                                                    sent, arrival, fresh, old, self.stale_ms, store=self)
             else:
                 station_rules.disconnect(db, self.stream)
                 rule_edges = set()
@@ -1104,7 +1106,11 @@ class ReceivedSamples:
                 if not point or point in self._review_points()]
 
     def alarm_evidence(self, db, alarm_id):
-        return station_rules.alarm_evidence(db, self.stream, alarm_id, self._review_points())
+        scope = self._review_points()
+        if db.execute("SELECT 1 FROM station_rule_event WHERE alarm_id=? AND instr(condition_set,'calc-') LIMIT 1",
+                      (alarm_id,)).fetchone():
+            scope = scope.union(calculated_points.rule_inputs(db, self, scope))
+        return station_rules.alarm_evidence(db, self.stream, alarm_id, scope)
 
     def alarms(self, timestamp):
         with self.read() as db:

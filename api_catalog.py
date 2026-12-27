@@ -357,7 +357,8 @@ def describe(path, method, points, provider=False):
         item.update(access="查看告警" if action else "配置站端值守规则")
         if action:
             item.update(role="operator", note="rules 为本站规则，events 为最近 100 条变更和告警。"
-                        "dispatch 记录订阅分配结果，不代表送达。canManage 表示可修改。")
+                        "dispatch 记录订阅分配结果，不代表送达。canManage 表示可修改。"
+                        "可选 derived 为同网关、按版本引用的虚拟测点，只能用作附加条件。")
         else:
             item["note"] = ("save 新建或更新规则，delete 删除，disable 人工结束活动告警并停用。"
                             "修改需带版本号，版本冲突返回 409。主测点可另配最多 3 条 conditions，"

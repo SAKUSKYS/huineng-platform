@@ -200,6 +200,20 @@ def _render(db, cache, row, formula, now):
                 gatewayId=gateway, source=formula.store.mode, updatedAt=changed, updatedBy=actor, inputs=inputs)
 
 
+def rule_inputs(db, store, permitted):
+    """Versioned, same-stream references. Call only with the caller's physical scope."""
+    scope = dict.fromkeys(permitted, store)
+    visible = {}
+    for key, name, expression, version in db.execute(
+            "SELECT id,name,formula,version FROM calculated_point WHERE stream=? ORDER BY id", (store.stream,)):
+        try:
+            formula = Formula(expression, scope)
+        except CalculationError:
+            continue
+        visible[f"{key}@{version}"] = (name, formula)
+    return visible
+
+
 def request(db, stores, permitted, now, *, manage, history, actor, query_id=None, body=None):
     scope = {k: s for s in stores for k in s.review_scope if k in permitted}
     stored = db.execute("""SELECT id,stream,name,formula,version,updated_at,updated_by
@@ -239,6 +253,11 @@ def request(db, stores, permitted, now, *, manage, history, actor, query_id=None
             raise CalculationError("未找到该虚拟测点。", 404)
         elif visible[key][0][4] != version:
             raise CalculationError("测点已由其他人更新，请刷新后再编辑。", 409)
+        if (key and action != "preview" and db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='station_rule'").fetchone()
+                and db.execute("SELECT 1 FROM station_rule WHERE instr(condition_set, ?) LIMIT 1",
+                               (json.dumps(f"{key}@{version}"),)).fetchone()):
+            raise CalculationError("站端规则仍引用当前公式，请先移除对应条件。", 409)
         if action == "delete":
             db.execute("DELETE FROM calculated_point WHERE id=?", (key,))
             del visible[key]
