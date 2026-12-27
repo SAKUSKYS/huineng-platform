@@ -9,6 +9,8 @@ import { alarmGroups, opsSearch } from './operationsQueue'
 import { downloadReportCsv } from './energy'
 import AlarmDisposition from './AlarmDisposition.vue'
 import AlarmReviewPane from './AlarmReviewPane.vue'
+import AlarmArchive from './AlarmArchive.vue'
+import { allows, canOpen } from './permissions'
 import AlarmStatistics from './AlarmStatistics.vue'
 import { alarmDuration, alarmType, alarmTypeNames } from './alarmAnalysis'
 import { alarmLevelNames as levels, alarmState, alarmStateLabel } from './alarmLevels'
@@ -28,11 +30,13 @@ const ranges = [
   { value: '24h', label: '近 24 小时' },
   { value: '7d', label: '近 7 天' },
 ]
-const views = [{ id: 'records', label: '告警记录' }, { id: 'statistics', label: '告警统计' },
-  { id: 'replay', label: '事故追忆' }, { id: 'faults', label: '故障分析' }] as const
-type View = (typeof views)[number]['id']
+const tabs = [{ id: 'records', label: '告警记录' }, { id: 'statistics', label: '告警统计' },
+  { id: 'replay', label: '事故追忆' }, { id: 'captures', label: '留档查询' }, { id: 'faults', label: '故障分析' }] as const
+type View = (typeof tabs)[number]['id']
+const views = computed(() => tabs.filter(tab => tab.id !== 'captures' ||
+  (allows('alarms.view') && allows('analysis.view') && canOpen('history'))))
 const analysisEnabled = import.meta.env.VITE_RADIATION_HOTFIX !== '1'
-const view = computed<View>(() => analysisEnabled ? views.find(item => item.id === query.value.get('view'))?.id ?? 'records' : 'records')
+const view = computed<View>(() => analysisEnabled ? views.value.find(item => item.id === query.value.get('view'))?.id ?? 'records' : 'records')
 const caseId = computed(() => query.value.get('case') ?? '')
 const makeOrder = computed(() => query.value.get('makeOrder') === '1')
 const search = opsFilter(query, 'q')
@@ -256,6 +260,7 @@ function closeAlarmDetail() {
       </template>
     </section>
     <AlarmStatistics v-if="view === 'statistics'" :events="filtered" :lower="lower" :upper="upper" :drill-href="drillHref" :loading="pending && !data" :error="error && !data" />
+    <AlarmArchive v-if="view === 'captures'" :points="points" :review-href="reviewHref" />
     <AlarmReviewPane v-if="view === 'replay' || view === 'faults'" :mode="view" :events="events" :points="points" :case-id="caseId" :now="observedAt"
       :choose-href="reviewHref" :disposition-href="orderDetailHref" @choose="pickCase" @disposition="handleDisposition" />
     <AlarmDisposition v-if="selectedAlarm" :key="selectedAlarm + makeOrder" :alarm-id="selectedAlarm" :points="points" :start-order="makeOrder" @close="closeAlarmDetail" @changed="invalidate" />
@@ -269,6 +274,9 @@ function closeAlarmDetail() {
 .repeat-list { max-height:165px; overflow:auto; padding:4px 8px }
 .repeat-list button { width:100%; display:grid; grid-template-columns:64px 1fr auto auto; gap:16px; border:none; border-bottom:1px solid var(--ops-rule); text-align:left; padding:8px; overflow-wrap:anywhere; font:inherit }
 .repeat-list button span:last-child { color:var(--ops-muted) }
+@media (max-width: 395px) {
+  .alarm-analysis-tabs a { flex: 1 0 auto; justify-content: center; padding-inline: 3px; font-size: 12px; }
+}
 @media (max-width:950px) {
   .repeat-list button { grid-template-columns:56px 1fr; gap:4px }
   .repeat-list button span:not(:first-of-type) { grid-column:2; font-size:12px }

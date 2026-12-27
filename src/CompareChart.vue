@@ -73,6 +73,10 @@ const ticks = computed(() => {
       const pixel = x(t)
       ticks.push({ time: t, label: format.format(t), anchor: pixel < left.value + 18 ? 'start' : pixel > right.value - 32 ? 'end' : 'middle' })
     }
+    // A seven-minute window on a phone may contain no round ten-minute tick.
+    if (seconds && duration >= 1000 && ticks.length < 2 && right.value - left.value >= 130) {
+      return [start.value, end.value].map((time, i) => ({ time, label: format.format(time), anchor: i ? 'end' : 'start' }))
+    }
     return ticks
   }
   const count = size.value.width < 470 ? 3 : size.value.width < 1050 || props.hours > 24 ? 6 : 12
@@ -97,16 +101,19 @@ const markers = computed(() => (props.markers ?? []).filter(mark => mark.time >=
 const lines = computed(() => props.series.map(series => {
   const segments: Array<Array<{ time: number; value: number }>> = []
   let segment: Array<{ time: number; value: number }> = []
+  let gaps = 0
   for (const sample of series.samples) {
-    if (sample.value === null || !Number.isFinite(sample.value)) {
+    if (sample.breakBefore || sample.value === null || !Number.isFinite(sample.value)) {
       if (segment.length) segments.push(segment)
       segment = []
-    } else {
+      gaps++
+    }
+    if (sample.value !== null && Number.isFinite(sample.value)) {
       segment.push({ time: sample.time, value: sample.value })
     }
   }
   if (segment.length) segments.push(segment)
-  return { ...series, segments, gaps: series.samples.filter(sample => sample.value === null).length }
+  return { ...series, segments, gaps }
 }))
 
 function path(segment: Array<{ time: number; value: number }>) {

@@ -2,13 +2,14 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { ArrowRight, ClipboardPlus, RotateCw } from 'lucide-vue-next'
 import CompareChart from './CompareChart.vue'
+import AlarmCapture from './AlarmCapture.vue'
 import { alarmLevelNames } from './alarmLevels'
 import { alarmDuration, alarmTime, alarmTimeline, alarmType, alarmTypeNames, analyseAlarm, readingsAround, replayRequestEnd,
   replaySamples, replayWindow, type ReplaySize } from './alarmAnalysis'
 import { queryStep } from './dataQuery'
 import { primaryPower } from './stationDefaults'
 import { followLink, routeHref } from './navigation'
-import { allows, canReadHistory } from './permissions'
+import { allows, canOpen, canReadHistory } from './permissions'
 import { apiFetch } from './session'
 import { useMonitoringFeed, type AlarmEvent } from './useMonitoringFeed'
 import { workOrderHref, type AlarmDetails, type WorkDetails } from './useOperations'
@@ -137,6 +138,9 @@ const deviceHistory = (event: AlarmEvent) => routeHref('alarms', { device: event
         </dl>
       </section>
       <template v-if="mode === 'replay'">
+        <AlarmCapture v-if="selected.pointId && analogAccess && allows('alarms.view') && allows('analysis.view') && canOpen('history')"
+          :key="[selected.id, selected.pointId, selected.start].join(':')" :alarm-id="selected.id"
+          :point="selected.pointId" :trigger-at="selected.start" />
         <section class="business-surface alarm-analysis-surface alarm-replay-chart" aria-labelledby="alarm-replay-chart-title">
           <header class="alarm-analysis-head"><h2 id="alarm-replay-chart-title">事发前后读数</h2>
             <div v-if="analogAccess" class="alarm-case-actions">
