@@ -15,7 +15,7 @@ try {
   const base = server.resolvedUrls.local[0]
   browser = await chromium.launch(process.env.HUINENG_TEST_BROWSER
     ? { executablePath:process.env.HUINENG_TEST_BROWSER } : { channel:'msedge' })
-  const page = await browser.newPage({ viewport:{width:1366,height:850}, reducedMotion:'reduce', serviceWorkers:'block' })
+  const page = await browser.newPage({ viewport:{width:1893,height:910}, reducedMotion:'reduce', serviceWorkers:'block' })
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   page.setDefaultTimeout(10000)
@@ -42,6 +42,26 @@ try {
   }
   const reload = async () => { await click('应用菜单'); await page.reload(); await menu.waitFor() }
   await page.goto(base + '#/settings?tab=menu')
+  await group('monitor').locator('.menu-pick').click()
+  for (const [width,height] of [[1893,910], [2560,1440]]) {
+    await page.setViewportSize({width,height})
+    const name = row('points').locator('.entry-name label')
+    const toggle = row('points').getByRole('checkbox')
+    const box = await toggle.boundingBox()
+    const gap = (await name.boundingBox()).x - box.x - box.width
+    assert.ok(gap >= 0 && gap <= 32)
+    await name.click()
+    assert.equal(await toggle.isChecked(), false)
+    await name.click()
+    assert.equal(await toggle.isChecked(), true)
+    const first = menu.locator('.page-row').first(), last = menu.locator('.page-row').last()
+    assert.ok((await first.boundingBox()).x < (await last.boundingBox()).x)
+    const id = await first.getAttribute('data-menu-page')
+    await first.locator('.menu-grip').dragTo(last)
+    assert.equal(await last.getAttribute('data-menu-page'), id)
+    await click('撤销更改')
+  }
+  await page.setViewportSize({width:1366,height:850})
   await click('用能与碳排')
   await rename('企业总览', '站点首页')
   await rename('用能与碳排', '能效管理')

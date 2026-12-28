@@ -136,6 +136,20 @@ async function checkPreviewSave({ page, url }) {
 }
 
 try {
+  // Capture the default desktop menu in a fresh profile, before compatibility tests change the theme.
+  for (const viewport of [{ width: 1893, height: 910 }, { width: 2560, height: 1440 }]) {
+    const fresh = await fixture({ viewport })
+    await fresh.page.goto(fresh.url + '#/settings?tab=menu')
+    await menu(fresh.page).waitFor()
+    await fresh.page.locator('html[data-theme="dark"][data-shape="electric-v1"][data-accent="blue"]:not([data-ui])').waitFor()
+    assert.equal(await storedAppearance(fresh.page), null)
+    await fresh.page.evaluate(() => document.fonts.ready)
+    await layout(fresh.page, viewport.width)
+    assert.ok(await menu(fresh.page).evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth))
+    await shot(fresh.page, `menu-electric-v1-${viewport.width}x${viewport.height}.png`)
+    await fresh.context.close()
+  }
+
   const first = await fixture({ viewport: { width: 390, height: 844 } })
   await first.page.goto(first.url + '#/settings')
   await appearance(first.page).waitFor()
@@ -254,7 +268,7 @@ try {
   await button(page, '全部').click()
   await button(page, '应用菜单').click()
   await status(menu(page), '菜单设置已保存。')
-  await shot(page, 'menu-1366.png')
+  await shot(page, 'menu-flat-1366.png')
 
   const startup = await desktop.context.newPage()
   await startup.goto(url)

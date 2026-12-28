@@ -195,9 +195,9 @@ function marker(scope: string, id: string) {
 
     <div v-if="home && matches(menuHome)" class="home" :data-menu-page="menuHome.route">
       <House :size="17" /><span>首页</span>
-      <MenuEntryName :original="menuHome.label" :name="pageName(menuHome)" :query="term"
+      <MenuEntryName toggle-id="personal-menu-home" :original="menuHome.label" :name="pageName(menuHome)" :query="term"
         @rename="rename('pageNames', menuHome.route, $event, menuHome.label)" />
-      <input type="checkbox" :aria-label="pageName(menuHome)" :checked="selected(menuHome.route)"
+      <input id="personal-menu-home" type="checkbox" :aria-label="pageName(menuHome)" :checked="selected(menuHome.route)"
         @change="setVisible(menuHome.route, ($event.target as HTMLInputElement).checked)" />
     </div>
 
@@ -234,21 +234,24 @@ function marker(scope: string, id: string) {
               {{ group.shown === group.links.length ? '全部隐藏' : '全部显示' }}
             </button>
           </div>
-          <div v-for="(link,i) in group.links" :key="link.route" class="page-row" :data-menu-page="link.route"
-            :class="[marker(group.id, link.route), { muted:!selected(link.route) }]">
-            <span v-if="!query && group.links.length>1" class="menu-grip" title="拖动入口排序" @pointerdown.prevent="startDrag($event, group.id, link.route)">
-              <GripVertical :size="16" />
-            </span>
-            <MenuEntryName :original="link.label" :name="pageName(link)" :query="term"
-              @rename="rename('pageNames', link.route, $event, link.label)" />
-            <div v-if="!query && group.links.length>1" class="arrows">
-              <button type="button" title="上移入口" :aria-label="'上移'+link.label" :disabled="i===0"
-                @click="move(group.id,link.route,i-1)"><ArrowUp :size="16"/></button>
-              <button type="button" title="下移入口" :aria-label="'下移'+link.label" :disabled="i===group.links.length-1"
-                @click="move(group.id,link.route,i+1)"><ArrowDown :size="16"/></button>
+          <div class="page-list" :style="{ '--half': Math.ceil(group.links.length / 2) }">
+            <div v-for="(link,i) in group.links" :key="link.route" class="page-row" :data-menu-page="link.route"
+              :class="[marker(group.id, link.route), { muted:!selected(link.route) }]">
+              <span v-if="!query && group.links.length>1" class="menu-grip" title="拖动入口排序" @pointerdown.prevent="startDrag($event, group.id, link.route)">
+                <GripVertical :size="16" />
+              </span>
+              <span v-if="!query" class="position" aria-hidden="true">{{ String(i + 1).padStart(2, '0') }}</span>
+              <input :id="'personal-menu-' + link.route" type="checkbox" :aria-label="pageName(link)" :checked="selected(link.route)"
+                @change="setVisible(link.route, ($event.target as HTMLInputElement).checked)" />
+              <MenuEntryName :toggle-id="'personal-menu-' + link.route" :original="link.label" :name="pageName(link)" :query="term"
+                @rename="rename('pageNames', link.route, $event, link.label)" />
+              <div v-if="!query && group.links.length>1" class="arrows">
+                <button type="button" title="上移入口" :aria-label="'上移'+link.label" :disabled="i===0"
+                  @click="move(group.id,link.route,i-1)"><ArrowUp :size="16"/></button>
+                <button type="button" title="下移入口" :aria-label="'下移'+link.label" :disabled="i===group.links.length-1"
+                  @click="move(group.id,link.route,i+1)"><ArrowDown :size="16"/></button>
+              </div>
             </div>
-            <input type="checkbox" :aria-label="pageName(link)" :checked="selected(link.route)"
-              @change="setVisible(link.route, ($event.target as HTMLInputElement).checked)" />
           </div>
         </div>
       </div>
@@ -300,8 +303,33 @@ function marker(scope: string, id: string) {
 .menu-grip:hover { color:var(--theme-link) }
 .menu-grip:active { cursor:grabbing }
 .contents { min-width:0 }
-.page-row { min-height:48px; padding:4px 16px }
-.page-row + .page-row { border-top:1px solid var(--business-rule) }
+.page-row { min-height:48px; padding:4px 16px; border-bottom:1px solid var(--business-rule) }
+.position { display:none; color:var(--theme-text-muted); font-size:12px }
+
+@container (min-width: 900px) {
+  .home .entry-name,.heading .entry-name { flex:0 1 auto }
+  .home input[type="checkbox"] { margin-inline-start:8px }
+  .heading { justify-content:flex-start }
+  .all { border-inline-start:1px solid var(--theme-border); padding-inline:16px; margin-inline-start:8px }
+  .page-row { min-height:52px; min-width:0 }
+  .page-row .position { display:block; min-width:2ch }
+  .page-row input[type="checkbox"] { margin-inline:6px 8px }
+}
+@container (min-width: 1140px) {
+  .menu-workspace { grid-template-columns: clamp(300px,24%,380px) minmax(0,1fr) }
+  .menu-workspace:not(.searching) .page-list {
+    display:grid; grid-auto-flow:column; grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-rows:repeat(var(--half),auto);
+    background:linear-gradient(var(--business-rule),var(--business-rule)) 50% 0/1px 100% no-repeat;
+  }
+  .menu-pick,.page-row,.home { font-size:clamp(15px, .75vw, 17px) }
+  .group-row .menu-pick { min-height:clamp(44px, 5.6vh, 62px) }
+  .menu-settings-toolbar,.home,.heading,.caption { min-height:clamp(56px, 6.5vh, 72px) }
+  .page-row { min-height:clamp(58px, 8vh, 94px); gap:12px; padding-inline:clamp(16px, 1.35cqi, 32px) }
+  .page-row .entry-name { flex:0 1 auto }
+  .page-row .arrows { margin-inline-start:6px }
+}
+
 .arrows { gap:0; color:var(--theme-text-muted) }
 .arrows button { display:grid; place-items:center; width:32px; height:32px }
 .arrows button:disabled { opacity:.32 }
@@ -331,6 +359,9 @@ function marker(scope: string, id: string) {
 @media (hover:hover) and (pointer:fine) {
   .page-row:not(.moving):hover,.group-row:not(.active):hover { background:var(--theme-row) }
   .page-row:not(:hover,:focus-within) .arrows { opacity:0 }
+  @container (min-width:1140px) {
+    .page-row:not(:hover,:focus-within) .arrows { opacity:.65 }
+  }
 }
 @media (prefers-reduced-motion:no-preference) {
   .menu-settings input[type="checkbox"]::before { transition:transform var(--motion-fast) var(--motion-ease) }
