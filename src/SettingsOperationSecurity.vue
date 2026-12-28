@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { Check, KeyRound, Mail, MessageSquare, RefreshCw, ShieldCheck, Smartphone } from 'lucide-vue-next'
+import { dismissModal } from './dialogMotion'
+import OpsDialog from './OpsDialog.vue'
 import { securityMessage, securityRequest, type SecurityAction, type SecurityProfile, type TemplateCandidate } from './operationSecurity'
 import { session, accountDisplayName } from './session'
 
@@ -38,6 +40,7 @@ const changes = computed(() => {
   })).filter(item => item.rows.length)
 })
 const editor = ref<Editor>()
+const passwordForm = ref<HTMLFormElement>()
 const current = ref('')
 const next = ref('')
 const confirm = ref('')
@@ -57,6 +60,13 @@ const codeValid = computed(() => challenge.value && seconds.value > 0 && /^\d{6}
 const seconds = computed(() => Math.max(0, Math.ceil((expires.value - now.value) / 1000)))
 const cooling = computed(() => Math.max(0, Math.ceil((resendAt.value[needsCurrent.value ? 'current' : 'binding'] - now.value) / 1000)))
 const currentRequired = computed(() => editor.value !== 'password' || profile.value?.passwordSet || profile.value?.loginRequired)
+const currentLabel = computed(() => profile.value?.passwordSet ? '原操作密码' : '登录密码')
+const passwordIssue = computed(() => {
+  if (!next.value) return ''
+  if (!next.value.trim()) return '操作密码不能全为空格'
+  if (current.value === next.value) return '新操作密码不能与' + currentLabel.value + '相同'
+  return ''
+})
 const mismatched = computed(() => !!confirm.value && next.value !== confirm.value)
 const phoneReady = computed(() => /^\+?[0-9]{7,15}$/.test(phone.value))
 const smsStatus = computed(() => profile.value?.smsReady ? '短信服务已开通' : profile.value?.loginRequired ? '短信服务未开通' : '短信验证需本站账号')
@@ -64,7 +74,7 @@ const ready = computed(() => {
   if (busy.value || !profile.value?.canConfigure) return false
   if (pendingPhone.value) return !!codeValid.value
   if (currentRequired.value && !current.value) return false
-  if (editor.value === 'password') return next.value.length >= 8 && next.value === confirm.value
+  if (editor.value === 'password') return !passwordIssue.value && Array.from(next.value).length >= 8 && next.value === confirm.value
   if (!profile.value.passwordSet || !profile.value.smsReady || (needsCurrent.value && !codeValid.value)) return false
   if (editor.value === 'phone') return phoneReady.value && now.value >= resendAt.value.binding
   return !!profile.value.phone
@@ -90,6 +100,7 @@ const submitLabel = computed(() => {
 let timer: number | undefined
 let disposed = false
 function reset(to?: Editor) {
+  passwordForm.value?.reset()
   current.value = next.value = confirm.value = phone.value = smsCode.value = challenge.value = ''
   candidate.value = undefined
   controlAccepted.value = false
@@ -107,9 +118,16 @@ async function perform(input?: SecurityAction) {
   busy.value = true
   if (input?.action !== 'currentSend') current.value = next.value = confirm.value = ''
   smsCode.value = ''
+  let opener: HTMLButtonElement | undefined
   try {
     const data = await securityRequest(input)
     if (disposed) return
+    if (input?.action === 'password') {
+      const dialog = passwordForm.value?.closest('dialog')
+      opener = dialog?.closest('.op-settings')?.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]') ?? undefined
+      await dismissModal(dialog ?? undefined)
+      if (disposed) return
+    }
     const { challengeId, expiresIn, candidate:publication, ...safe } = data
     profile.value = safe
     if (input?.action === 'bindSend' || input?.action === 'currentSend') {
@@ -137,7 +155,17 @@ async function perform(input?: SecurityAction) {
       if (input?.action === 'sync' || input?.action === 'syncPreview') reset()
       failure.value = securityMessage(error)
     }
-  } finally { busy.value = false }
+  } finally {
+    busy.value = false
+    if (input?.action === 'password' && failure.value) {
+      await nextTick()
+      passwordForm.value?.querySelector('input')?.focus()
+    } else if (opener) {
+      // The trigger was disabled during the request, so native focus return may have been skipped.
+      await nextTick()
+      if (opener.isConnected && document.activeElement === document.body) opener.focus({ preventScroll:true })
+    }
+  }
 }
 function synchronize() {
   const update = candidate.value
@@ -181,29 +209,21 @@ onBeforeUnmount(() => { disposed = true; window.clearInterval(timer); reset() })
               <small v-if="item.key === 'method' && !profile.phone">绑定手机后可使用短信</small>
             </span>
             <button type="button" :disabled="busy || !!candidate || (item.key === 'method' && (!profile.phone || !profile.smsReady || !profile.passwordSet))"
-              :aria-expanded="editor === item.key" @click="choose(item.key)">{{ editor === item.key ? '收起' : buttons[item.key] }}</button>
+              :aria-haspopup="item.key === 'password' ? 'dialog' : undefined"
+              :aria-expanded="item.key === 'password' ? undefined : editor === item.key"
+              @click="choose(item.key)">{{ item.key !== 'password' && editor === item.key ? '收起' : buttons[item.key] }}</button>
           </div>
-          <form v-if="item.key === editor" class="edit" autocomplete="off" @submit.prevent="save">
+          <form v-if="item.key === editor && editor !== 'password'" class="edit" autocomplete="off" @submit.prevent="save">
             <div v-if="editor === 'phone' && !pendingPhone" class="line">
               <label>手机号<input v-model.trim="phone" :disabled="busy" type="tel" maxlength="16" inputmode="tel" placeholder="接收验证码的手机号" /></label>
               <small v-if="!profile.passwordSet">需先设置操作密码</small>
             </div>
             <p v-if="editor === 'method'">切换至{{ smsActive ? '操作密码' : '短信验证码' }}　{{ profile.phone }}</p>
-            <div v-if="currentRequired && !pendingPhone" class="line">
-              <label>{{ editor === 'password' ? (profile.passwordSet ? '原操作密码' : '登录密码') : '操作密码' }}
+            <div v-if="!pendingPhone" class="line">
+              <label>操作密码
                 <input v-model="current" type="password" :disabled="busy" maxlength="128" autocomplete="off" required />
               </label>
             </div>
-            <template v-if="editor === 'password'">
-              <div class="line">
-                <label>新操作密码<input v-model="next" type="password" :disabled="busy" autocomplete="new-password" minlength="8" maxlength="128" required /></label>
-                <small>8 至 128 位，与登录密码不同</small>
-              </div>
-              <div class="line">
-                <label>确认操作密码<input v-model="confirm" type="password" :disabled="busy" autocomplete="new-password" maxlength="128" required /></label>
-                <small v-if="mismatched" class="error">两次输入不一致</small>
-              </div>
-            </template>
             <template v-if="needsCurrent || pendingPhone">
               <p>{{ pendingPhone ? '验证新手机' : '验证原手机' }}　{{ pendingPhone ? phone : profile.phone }}</p>
               <div class="line">
@@ -225,6 +245,33 @@ onBeforeUnmount(() => { disposed = true; window.clearInterval(timer); reset() })
       <p v-else class="notice muted">当前账号仅可查看本站通知模板。</p>
       <p v-if="result" class="success notice" role="status"><Check :size="16"/>{{ result }}</p>
     </section>
+    <OpsDialog v-if="editor === 'password' && profile?.canConfigure" v-slot="{ close }" class="password-dialog"
+      :title="profile.passwordSet ? '修改操作密码' : '设置操作密码'" :busy="busy" @close="reset()">
+      <form ref="passwordForm" class="password-form" autocomplete="off" @submit.prevent="save" @input="failure = ''">
+        <label v-if="currentRequired">{{ currentLabel }}
+          <input v-model="current" type="password" :disabled="busy" maxlength="128" autocomplete="off" required autofocus />
+        </label>
+        <div>
+          <label>新操作密码
+            <input v-model="next" type="password" :disabled="busy" autocomplete="new-password" minlength="8" maxlength="128"
+              :autofocus="!currentRequired" aria-describedby="password-rule" :aria-invalid="!!passwordIssue" required />
+          </label>
+          <small id="password-rule" :class="{error:passwordIssue}" aria-live="polite">{{ passwordIssue || '8 至 128 个字符，与登录密码不同' }}</small>
+        </div>
+        <div>
+          <label>确认操作密码
+            <input v-model="confirm" type="password" :disabled="busy" autocomplete="new-password" maxlength="128"
+              :aria-invalid="mismatched" :aria-describedby="mismatched ? 'password-mismatch' : undefined" required />
+          </label>
+          <small v-if="mismatched" id="password-mismatch" class="error" role="alert">两次输入不一致</small>
+        </div>
+        <p v-if="failure" class="error" role="alert">{{ failure }}</p>
+        <div class="actions">
+          <button type="button" :disabled="busy" @click="close">取消</button>
+          <button type="submit" class="primary" :disabled="!ready">{{ submitLabel }}</button>
+        </div>
+      </form>
+    </OpsDialog>
     <section v-if="profile" class="business-surface" aria-labelledby="op-templates-title">
       <header>
         <h2 id="op-templates-title">通知模板</h2>
@@ -294,6 +341,12 @@ header .trailing { margin-left:auto; }
 .config-row h3 svg { color:var(--theme-text-muted); }
 .edit { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:16px; margin-bottom:12px; background:var(--theme-row); border-radius:var(--business-control-radius); }
 .edit label { display:grid; align-items:center; grid-template-columns:100px minmax(0,1fr); width:min(100%,410px); }
+.password-dialog { width:min(448px, calc(100% - 32px)); }
+.password-form { display:grid; gap:14px; font-size:14px; }
+.password-form label { display:grid; gap:6px; }
+.password-form small { display:block; margin-top:5px; }
+.password-form input[aria-invalid="true"] { border-color:var(--theme-danger); }
+.password-form .actions { border-top:1px solid var(--business-rule); padding-top:14px; }
 .actions { justify-content:flex-end; }
 input,button { font:inherit; font-size:13px; border-radius:var(--business-control-radius); color:inherit; border:1px solid var(--theme-border); background:var(--theme-surface); min-height:36px; }
 input { min-width:0; padding:0 10px; }
