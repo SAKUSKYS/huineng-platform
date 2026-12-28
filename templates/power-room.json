@@ -2,7 +2,7 @@
   "id": "power-room",
   "name": "单配电房",
   "sourceProject": "power-room",
-  "sourceRelease": "2.14.36",
+  "sourceRelease": "2.14.37",
   "home": "twin",
   "modules": [
     "twin",

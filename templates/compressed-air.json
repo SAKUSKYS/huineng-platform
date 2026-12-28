@@ -2,7 +2,7 @@
   "id": "compressed-air",
   "name": "空压站监测",
   "sourceProject": "enterprise-demo",
-  "sourceRelease": "0.21.36",
+  "sourceRelease": "0.21.37",
   "home": "overview",
   "modules": [
     "twin",
