@@ -5,19 +5,12 @@ import { prefersReducedMotion } from './motionPreference'
 type Location = ReturnType<typeof readLocation>
 let active: { transition: ViewTransition; hash: string } | undefined
 
-function switched(from: Location, to: Location) {
-  if (from.route !== to.route) return false
+// Top-level views have several kinds of navigation (header segments,
+// station tabs and section bars). Filters, equipment and periods stay live.
+export function changesView(from: Location, to: Location) {
+  if (from.route !== to.route || ['screen', 'twin', 'editor', 'example', 'not-found'].includes(to.route)) return false
   const changed = (key: string) => from.query.get(key) !== to.query.get(key)
-  switch (to.route) {
-    case 'load-analysis': return changed('tab') || changed('demandView')
-    case 'workorders':
-    case 'automation': return changed('tab')
-    case 'energy':
-    case 'tariffs':
-    case 'reports':
-    case 'alarms': return changed('view')
-    default: return false
-  }
+  return changed('tab') || changed('view') || (to.route === 'load-analysis' && changed('demandView'))
 }
 
 export function stopSectionTransition() {
@@ -54,12 +47,13 @@ function changingPane(from: Location, to: Location) {
     const page = host.getBoundingClientRect()
     return { top: Math.max(page.top, rect.top), bottom: page.bottom, left: rect.left, right: rect.right }
   }
-  if (!switched(from, to)) return
-  const nav = host.querySelector(':scope > main > .section-tabs')
-  if (!nav) return
-  const rect = nav.getBoundingClientRect()
-  const page = nav.parentElement!.getBoundingClientRect()
-  if (rect.top < page.top || rect.bottom >= page.bottom) return
+  if (!changesView(from, to)) return
+  const main = host.querySelector(':scope > main')
+  if (!main || to.route === 'project-hub') return host.getBoundingClientRect()
+  const page = main.getBoundingClientRect()
+  const nav = main.querySelector(':scope > :is(.section-tabs, .microgrid-workspace-tabs, .station-monitor-tabs, [role="tablist"])')
+  const rect = (nav ?? main.querySelector(':scope > header'))?.getBoundingClientRect()
+  if (!rect?.height || rect.top < page.top || rect.bottom >= page.bottom) return page
   return { top: rect.bottom, bottom: page.bottom, left: rect.left, right: rect.right }
 }
 

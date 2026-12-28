@@ -1,6 +1,6 @@
 import type { ObjectDirective } from 'vue'
 import type { readLocation } from './navigation'
-import { stopSectionTransition } from './sectionTransition'
+import { changesView, stopSectionTransition } from './sectionTransition'
 import { prefersReducedMotion, subscribeReducedMotion } from './motionPreference'
 
 const easing = 'cubic-bezier(.22, .68, .28, 1)'
@@ -201,6 +201,15 @@ export const pageMotion: ObjectDirective<HTMLElement, ReturnType<typeof readLoca
         const to = value.query.get('tab') || 'appearance'
         if (from !== to) switchSettings(element, from, to)
       } else if (previous) switchSection(element, previous)
+      else if (changesView(oldValue, value) && !document.documentElement.hasAttribute('data-section-transition')) {
+        cancelEntry(element)
+        const entry: Entry = { animations: [] }
+        entries.set(element, entry)
+        for (const panel of element.querySelectorAll<HTMLElement>(':scope > main > :not(header, nav, dialog, [role="tablist"], .microgrid-workspace-tabs, .station-monitor-tabs)')) {
+          if (panel.matches(optOut) || !panel.getClientRects().length) continue
+          play(entry, panel, 'workspace-view', [{ opacity: .45 }, { opacity: 1 }], 250, 0)
+        }
+      }
       return
     }
     cancelEntry(element)
