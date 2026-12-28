@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import './energy-benchmark.css'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { Download, Plus, RefreshCw } from 'lucide-vue-next'
+import { ChartColumnIncreasing, Download, Plus, RefreshCw } from 'lucide-vue-next'
 import CompareChart from './CompareChart.vue'
 import EnergyTabs from './EnergyTabs.vue'
 import OpsDialog from './OpsDialog.vue'
@@ -50,10 +50,17 @@ const remoteBook = useAnalysisSetting<BenchmarkBook>('benchmark', computed(() =>
 const book = computed<BenchmarkBook|undefined>(() => demo.value ? localBook.value : remoteBook.value.value ??
   (['ready', 'saving'].includes(remoteBook.state.value) ? { version: 1, processes: [], products: [], production: [] } : undefined))
 const editable = computed(() => demo.value ? !!storageKey.value : remoteBook.writable.value)
+const stale = computed(() => !demo.value && remoteBook.state.value === 'stale')
 const selectedId = ref('')
-const selected = computed(() => book.value?.products.find(item => item.id === selectedId.value) ?? book.value?.products[0])
+const selected = computed(() => {
+  const process = book.value?.processes.find(item => item.point === query.value.get('point'))
+  return book.value?.products.find(item => item.id === selectedId.value)
+    ?? book.value?.products.find(item => item.processId === process?.id) ?? book.value?.products[0]
+})
 const activeProcess = computed(() => book.value?.processes.find(item => item.id === selected.value?.processId))
-const circuits = computed(() => props.points.length ? circuitList(props.points).filter(circuit => props.points.some(item => item.id === circuit.id && item.unit === 'kW')) : [])
+const localSite = computed(() => site.value?.id === (demo.value ? parkSite : currentStation))
+const circuits = computed(() => localSite.value && props.points.length
+  ? circuitList(props.points).filter(circuit => props.points.some(item => item.id === circuit.id && item.unit === 'kW')) : [])
 const pointsById = computed(() => new Map(circuits.value.map(item => [item.id, item.name])))
 const days = computed(() => benchmarkDays(date.value, spanDays.value))
 const range = computed(() => days.value.length ? { start: days.value[0].start, end: days.value.at(-1)!.end } : undefined)
@@ -61,12 +68,15 @@ const dayLabels = computed(() => days.value.map(day => day.start + 12 * HOUR))
 const inputs = shallowRef(new Map<string, CustomFeed>())
 const pending = ref(false)
 const refreshIndex = ref(0)
-const requestedPoints = computed(() => site.value?.id === (demo.value ? parkSite : currentStation) ? (book.value?.processes ?? [])
-  .flatMap(process => pointsById.value.has(process.point) ? [process.point] : []).sort().join(',') : '')
 let loadedKey = ''
 
 const products = computed(() => book.value?.products ?? [])
 const processes = computed(() => book.value?.processes ?? [])
+const freeCircuits = computed(() => circuits.value.filter(circuit => !processes.value.some(item => item.point === circuit.id)))
+const freeProcesses = computed(() => processes.value.filter(process => !products.value.some(item => item.processId === process.id)))
+const requestedPoints = computed(() => processes.value
+  .filter(process => pointsById.value.has(process.point) && products.value.some(product => product.processId === process.id))
+  .map(process => process.point).sort().join(','))
 const production = computed(() => [...(book.value?.production ?? [])].sort((a, b) => b.day.localeCompare(a.day) || a.productId.localeCompare(b.productId)))
 const daily = computed(() => {
   const window = range.value
@@ -85,6 +95,15 @@ const daily = computed(() => {
 const latest = computed(() => daily.value.filter(item => item.day.day === date.value))
 const selectedLatest = computed(() => latest.value.find(item => item.product.id === selected.value?.id))
 const breakdown = computed(() => daily.value.filter(item => item.product.id === selected.value?.id))
+const hasTrend = computed(() => !pending.value && breakdown.value.some(row => row.byUnit !== null))
+const trendMessage = computed(() => {
+  if (pending.value) return '正在读取用电历史…'
+  const point = activeProcess.value?.point
+  if (!point || !pointsById.value.has(point)) return '计量回路未接入，无法核算电耗。'
+  if (!inputs.value.has(point)) return '用电历史读取失败，请刷新重试。'
+  if (!breakdown.value.some(row => row.output)) return '此时段尚未录入产量产值。'
+  return '此时段暂无可核算的单位产品电耗。'
+})
 const tracks = computed(() => [{ id: 'estimate', name: '单位产品电耗', dash: '', color: 'var(--theme-chart-primary)',
   samples: breakdown.value.map(row => ({ time: row.day.start + 12 * HOUR, value: row.byUnit })) },
 { id: 'target', name: '当前目标', dash: '5 4', color: 'var(--theme-chart-3)',
@@ -202,7 +221,7 @@ function saveOutput() {
 function startProcess(process?: Process) {
   editing.value = process?.id ?? ''
   formName.value = process?.name ?? ''
-  formPoint.value = process?.point ?? ''
+  formPoint.value = process?.point ?? freeCircuits.value.find(item => item.id === query.value.get('point'))?.id ?? ''
   formError.value = ''
   saved.value = ''
   modal.value = 'process'
@@ -221,7 +240,7 @@ function startProduct(product?: Product) {
   editing.value = product?.id ?? ''
   formName.value = product?.name ?? ''
   formUnit.value = product?.unit ?? '件'
-  formProcess.value = product?.processId ?? ''
+  formProcess.value = product?.processId ?? (freeProcesses.value.length === 1 ? freeProcesses.value[0].id : '')
   formUnitTarget.value = product ? fixedText(product.unitTarget, 3, false) : ''
   formValueTarget.value = product ? fixedText(product.valueTarget, 3, false) : ''
   formError.value = ''
@@ -298,86 +317,108 @@ onBeforeUnmount(() => window.removeEventListener('storage', storageChanged))
     <EnergyTabs />
 
     <p v-if="!site" class="business-surface benchmark-message" role="status">当前范围没有该站点。</p>
+    <p v-else-if="!allows('analysis.view')" class="business-surface benchmark-message" role="status">当前账号无分析权限。</p>
     <div v-else-if="!demo && !book" class="business-surface benchmark-bar benchmark-message" role="status">
       {{ remoteBook.warning.value || '正在读取能效档案…' }}
       <button v-if="remoteBook.warning.value" type="button" class="button outline" @click="remoteBook.reload">重新读取</button>
     </div>
-    <p v-else-if="storageError" class="business-surface benchmark-message benchmark-warn" role="alert">{{ storageError }}</p>
+    <div v-else-if="storageError" class="business-surface benchmark-bar benchmark-message benchmark-warn" role="alert">
+      {{ storageError }}<button class="button outline" type="button" @click="syncBook(false)">重新读取</button>
+    </div>
     <template v-else-if="book">
-      <div v-if="!demo" class="business-surface benchmark-bar benchmark-filter">
-        <span>个人能效档案 · 修订 {{ remoteBook.revision.value }}{{ remoteBook.readOnly.value ? ' · 只读' : '' }}</span>
-        <span v-if="remoteBook.warning.value" class="benchmark-warn" role="alert">{{ remoteBook.warning.value }}</span>
-        <button class="button outline" type="button" :disabled="busy || remoteBook.state.value==='reading'" @click="saved='';remoteBook.reload()">重新读取</button>
-      </div>
-      <section class="business-surface benchmark-bar benchmark-filter" aria-label="能效对标条件">
+      <section class="benchmark-bar benchmark-tools" aria-label="能效档案">
         <nav class="business-segments" aria-label="能效对标子视图">
           <button v-for="item in tabs" :key="item.id" type="button" :aria-pressed="tab === item.id" @click="updateRouteQuery({ benchmark: item.id }, { replace: false })">{{ item.label }}</button>
         </nav>
-        <div v-if="tab === 'analysis'" class="benchmark-actions">
-          <label>产品<select :value="selected?.id ?? ''" :disabled="!products.length" @change="selectedId = ($event.target as HTMLSelectElement).value">
-            <option v-if="!products.length" value="">无配置</option><option v-for="item in products" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+        <p v-if="saved" class="benchmark-saved" role="status">{{ saved }}</p>
+        <div v-if="!demo" class="benchmark-actions benchmark-record">
+          <span>个人能效档案 · 修订 {{ remoteBook.revision.value }}{{ remoteBook.readOnly.value ? ' · 只读' : '' }}</span>
+          <span v-if="remoteBook.warning.value" class="benchmark-warn" role="alert">{{ remoteBook.warning.value }}</span>
+          <button class="button" type="button" :disabled="busy || remoteBook.state.value==='reading'" @click="saved='';remoteBook.reload()">
+            <RefreshCw :size="14" aria-hidden="true" />重新读取
+          </button>
+        </div>
+      </section>
+      <section v-if="!selected && tab !== 'config'" class="business-surface benchmark-empty" aria-labelledby="benchmark-empty-title">
+        <ChartColumnIncreasing :size="40" :stroke-width="1.5" aria-hidden="true" />
+        <h2 id="benchmark-empty-title">{{ editable && !processes.length && !circuits.length ? '本站暂无可关联的有功回路' : '尚未配置对标产品' }}</h2>
+        <p v-if="remoteBook.readOnly.value">当前档案只读，暂无产品可供对标。</p>
+        <p v-else-if="stale">重新读取档案后可继续配置。</p>
+        <p v-else-if="processes.length">为现有工序添加产品，设置单耗和万元产值电耗目标。</p>
+        <p v-else>先在产品与工序中登记产品和计量回路。</p>
+        <template v-if="editable">
+          <button v-if="processes.length" type="button" class="button primary" @click="startProduct()"><Plus :size="16" aria-hidden="true" />新增产品</button>
+          <button v-else-if="freeCircuits.length" type="button" class="button primary" @click="startProcess()"><Plus :size="16" aria-hidden="true" />新增工序</button>
+          <button v-else type="button" class="button outline" @click="updateRouteQuery({ benchmark: 'config' }, { replace: false })">查看产品与工序</button>
+        </template>
+      </section>
+      <template v-else-if="tab === 'analysis' && selected">
+        <section class="business-surface benchmark-actions benchmark-filter" aria-label="能效对标条件">
+          <label>产品<select :value="selected.id" @change="selectedId = ($event.target as HTMLSelectElement).value">
+            <option v-for="item in products" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
           <label>统计至<input :key="date" type="date" :value="date" :min="siteDate((siteDayStart(maxDay) ?? dateOpened) - DAY)" :max="maxDay" @change="setDate($event.target as HTMLInputElement)" /></label>
           <label>时段<select v-model.number="spanDays"><option :value="3">近 3 个完成日</option><option :value="5">近 5 个完成日</option></select></label>
           <button type="button" class="button outline" :disabled="pending || !requestedPoints" @click="refreshIndex++"><RefreshCw :size="14" aria-hidden="true" />刷新</button>
-        </div>
-      </section>
-      <p v-if="saved" class="benchmark-message benchmark-saved" role="status">{{ saved }}</p>
-      <template v-if="tab === 'analysis'">
-        <p v-if="!selected" class="business-surface benchmark-message" role="status">先在产品与工序中登记产品和计量回路。</p>
-        <template v-else>
-          <dl class="benchmark-metrics" aria-label="所选产品能效指标">
-            <div><dt>{{ selected.name }} · 用电量</dt><dd>{{ pending ? '—' : display(selectedLatest?.energy) }} <small>kWh</small></dd></div>
-            <div><dt>单位产品电耗</dt><dd>{{ pending ? '—' : display(selectedLatest?.byUnit) }} <small>kWh/{{ selected.unit }}</small></dd></div>
-            <div><dt>万元产值电耗</dt><dd>{{ pending ? '—' : display(selectedLatest?.byValue) }} <small>kWh/万元</small></dd></div>
-            <div><dt>单耗与当前目标差</dt><dd>{{ pending ? '—' : difference(selectedLatest?.unitGap) }} <small>kWh/{{ selected.unit }}</small></dd></div>
-          </dl>
-          <section class="business-surface benchmark-surface" aria-labelledby="benchmark-trend-title">
-            <header class="benchmark-bar benchmark-panel-head"><div><h2 id="benchmark-trend-title">单位产品电耗趋势</h2><small>{{ selected.name }} · {{ activeProcess?.name || '—' }} · {{ pointsById.get(activeProcess?.point ?? '') || '计量回路未接入' }}</small></div>
-              <div class="benchmark-legend"><span><i></i>单位产品电耗</span><span><i></i>当前目标</span></div></header>
-            <CompareChart v-if="breakdown.some(row => row.byUnit !== null) && !pending" :series="tracks" :hours="spanDays * 24" :window="range"
-              :sample-interval="DAY" :label-times="dayLabels" time-zone="Asia/Shanghai" :unit="`kWh/${selected.unit}`" label="单位产品电耗趋势" zero-floor empty="暂无完整的电耗与产量" />
-            <p v-else class="benchmark-message" role="status">{{ pending ? '正在读取用电历史…' : '此时段暂无可核算的单位产品电耗。' }}</p>
-          </section>
-          <section class="business-surface benchmark-surface" aria-labelledby="benchmark-compare-title">
-            <header class="benchmark-bar benchmark-panel-head"><div><h2 id="benchmark-compare-title">同日产品对标</h2><small>{{ date }} · 北京时间</small></div>
-              <button type="button" class="button outline" :disabled="pending || !daily.length" @click="exportBenchmark"><Download :size="15" aria-hidden="true" />导出 CSV</button></header>
-            <div class="benchmark-scroll" role="region" aria-label="同日产品对标表" tabindex="0"><table class="benchmark-table">
-              <thead><tr><th scope="col">产品</th><th scope="col">产量 / 产值（元）</th><th scope="col">用电量（kWh）</th><th scope="col">单位产品电耗 / 目标差</th><th scope="col">万元产值电耗 / 目标差</th><th scope="col">来源与状态</th></tr></thead>
-              <tbody><tr v-for="row in latest" :key="row.product.id"><th scope="row"><button type="button" class="detail-link" @click="selectedId = row.product.id">{{ row.product.name }}</button><small>单位：{{ row.product.unit }}</small></th>
-                <td>{{ row.output ? fixedText(row.output.quantity, 3) : '—' }} / {{ row.output ? fixedText(row.output.cents, 2) : '—' }}</td>
-                <td>{{ display(row.energy) }}</td><td>{{ display(row.byUnit) }} / {{ difference(row.unitGap) }} kWh/{{ row.product.unit }}</td>
-                <td>{{ display(row.byValue) }} / {{ difference(row.valueGap) }} kWh/万元</td>
-                <td><span>{{ pending ? '读取中' : row.status }}</span><small>电耗 · {{ row.reading?.source || '无历史' }}</small><small>产值 · {{ row.output?.source === 'sample' ? '预设产量' : row.output ? '手工录入' : '无记录' }}</small></td></tr></tbody>
-            </table></div>
-          </section>
-        </template>
+        </section>
+        <dl class="benchmark-metrics" aria-label="所选产品能效指标">
+          <div><dt>{{ selected.name }} · 用电量</dt><dd>{{ pending ? '—' : display(selectedLatest?.energy) }} <small>kWh</small></dd></div>
+          <div><dt>单位产品电耗</dt><dd>{{ pending ? '—' : display(selectedLatest?.byUnit) }} <small>kWh/{{ selected.unit }}</small></dd></div>
+          <div><dt>万元产值电耗</dt><dd>{{ pending ? '—' : display(selectedLatest?.byValue) }} <small>kWh/万元</small></dd></div>
+          <div><dt>单耗与当前目标差</dt><dd>{{ pending ? '—' : difference(selectedLatest?.unitGap) }} <small>kWh/{{ selected.unit }}</small></dd></div>
+        </dl>
+        <section class="business-surface benchmark-surface" aria-labelledby="benchmark-trend-title">
+          <header class="benchmark-bar benchmark-panel-head"><div><h2 id="benchmark-trend-title">单位产品电耗趋势</h2><small>{{ selected.name }} · {{ activeProcess?.name || '—' }} · {{ pointsById.get(activeProcess?.point ?? '') || '计量回路未接入' }}</small></div>
+            <div v-if="hasTrend" class="benchmark-legend"><span><i></i>单位产品电耗</span><span><i></i>当前目标</span></div></header>
+          <CompareChart v-if="hasTrend" :series="tracks" :hours="spanDays * 24" :window="range"
+            :sample-interval="DAY" :label-times="dayLabels" time-zone="Asia/Shanghai" :unit="`kWh/${selected.unit}`" label="单位产品电耗趋势" zero-floor empty="暂无完整的电耗与产量" />
+          <div v-else class="benchmark-empty benchmark-trend-empty">
+            <p role="status">{{ trendMessage }}</p>
+            <button v-if="!pending && editable && !selectedLatest?.output" type="button" class="button primary" @click="startOutput()">
+              <Plus :size="16" aria-hidden="true" />录入产量产值
+            </button>
+          </div>
+        </section>
+        <section class="business-surface benchmark-surface" aria-labelledby="benchmark-compare-title">
+          <header class="benchmark-bar benchmark-panel-head"><div><h2 id="benchmark-compare-title">同日产品对标</h2><small>{{ date }} · 北京时间</small></div>
+            <button type="button" class="button outline" :disabled="pending || !daily.length" @click="exportBenchmark"><Download :size="15" aria-hidden="true" />导出 CSV</button></header>
+          <div class="benchmark-scroll" role="region" aria-label="同日产品对标表" tabindex="0"><table class="benchmark-table">
+            <thead><tr><th scope="col">产品</th><th scope="col">产量 / 产值（元）</th><th scope="col">用电量（kWh）</th><th scope="col">单位产品电耗 / 目标差</th><th scope="col">万元产值电耗 / 目标差</th><th scope="col">来源与状态</th></tr></thead>
+            <tbody><tr v-for="row in latest" :key="row.product.id" :class="{ 'benchmark-selected': row.product.id === selected.id }"><th scope="row"><button type="button" class="detail-link" :aria-pressed="row.product.id === selected.id" @click="selectedId = row.product.id">{{ row.product.name }}</button><small>单位：{{ row.product.unit }}</small></th>
+              <td>{{ row.output ? fixedText(row.output.quantity, 3) : '—' }} / {{ row.output ? fixedText(row.output.cents, 2) : '—' }}</td>
+              <td>{{ display(row.energy) }}</td><td>{{ display(row.byUnit) }} / {{ difference(row.unitGap) }} kWh/{{ row.product.unit }}</td>
+              <td>{{ display(row.byValue) }} / {{ difference(row.valueGap) }} kWh/万元</td>
+              <td><span>{{ pending ? '读取中' : row.status }}</span><small>电耗 · {{ row.reading?.source || '无历史' }}</small><small>产值 · {{ row.output?.source === 'sample' ? '预设产量' : row.output ? '手工录入' : '无记录' }}</small></td></tr></tbody>
+          </table></div>
+        </section>
       </template>
 
       <section v-else-if="tab === 'production'" class="business-surface benchmark-surface" aria-labelledby="benchmark-production-title">
         <header class="benchmark-bar benchmark-panel-head"><h2 id="benchmark-production-title">日产量与产值</h2>
-          <button v-if="editable" type="button" class="button primary" :disabled="!products.length" @click="startOutput()"><Plus :size="15" aria-hidden="true" />录入产量产值</button></header>
+          <button v-if="editable" type="button" class="button primary" @click="startOutput()"><Plus :size="15" aria-hidden="true" />录入产量产值</button></header>
         <div v-if="production.length" class="benchmark-scroll" role="region" aria-label="产量产值记录表" tabindex="0"><table class="benchmark-table">
           <thead><tr><th scope="col">日期</th><th scope="col">产品</th><th scope="col">产量</th><th scope="col">产值（元）</th><th scope="col">来源</th><th scope="col">操作</th></tr></thead>
           <tbody><tr v-for="row in production" :key="row.day + row.productId"><th scope="row">{{ row.day }}</th><td>{{ byId(row.productId)?.name }}</td>
             <td>{{ fixedText(row.quantity, 3) }} {{ byId(row.productId)?.unit }}</td><td>{{ fixedText(row.cents, 2) }}</td><td>{{ row.source === 'sample' ? '预设产量' : '手工录入' }}</td>
             <td><button v-if="editable" type="button" class="detail-link" :aria-label="`编辑 ${row.day} ${byId(row.productId)?.name}`" @click="startOutput(row)">编辑</button><span v-else>—</span></td></tr></tbody>
         </table></div>
-        <p v-else class="benchmark-message">暂无产量产值记录。</p>
+        <p v-else class="benchmark-message benchmark-placeholder">暂无产量产值记录。</p>
       </section>
 
       <div v-else class="benchmark-config-grid">
         <section class="business-surface benchmark-surface" aria-labelledby="benchmark-process-head">
-          <header class="benchmark-bar benchmark-panel-head"><h2 id="benchmark-process-head">工序与计量</h2><button v-if="editable" type="button" class="button primary" :disabled="processes.length >= 12"
+          <header class="benchmark-bar benchmark-panel-head"><h2 id="benchmark-process-head">工序与计量</h2><button v-if="editable" type="button" class="button" :class="freeProcesses.length ? 'outline' : 'primary'" :disabled="processes.length >= 12 || !freeCircuits.length"
             @click="startProcess()"><Plus :size="15" aria-hidden="true" />新增工序</button></header>
-          <div class="benchmark-scroll"><table class="benchmark-table"><thead><tr><th scope="col">工序</th><th scope="col">用电回路</th><th scope="col">操作</th></tr></thead>
+          <p v-if="!processes.length" class="benchmark-message benchmark-placeholder">{{ circuits.length ? '暂无工序。' : '本站暂无可关联的有功回路。' }}</p>
+          <div v-else class="benchmark-scroll"><table class="benchmark-table"><thead><tr><th scope="col">工序</th><th scope="col">用电回路</th><th scope="col">操作</th></tr></thead>
             <tbody><tr v-for="process in processes" :key="process.id"><th scope="row">{{ process.name }}</th><td>{{ pointsById.get(process.point) || '回路未接入' }} · {{ process.point }}</td>
               <td><button v-if="editable" type="button" class="detail-link" :aria-label="`编辑工序 ${process.name}`" @click="startProcess(process)">编辑</button><span v-else>—</span></td></tr></tbody>
           </table></div>
         </section>
         <section class="business-surface benchmark-surface" aria-labelledby="benchmark-products-head">
-          <header class="benchmark-bar benchmark-panel-head"><h2 id="benchmark-products-head">产品与目标</h2><button v-if="editable" type="button" class="button primary" :disabled="!processes.length || products.length >= 12"
+          <header class="benchmark-bar benchmark-panel-head"><h2 id="benchmark-products-head">产品与目标</h2><button v-if="editable" type="button" class="button" :class="freeProcesses.length ? 'primary' : 'outline'" :disabled="!freeProcesses.length || products.length >= 12"
             @click="startProduct()"><Plus :size="15" aria-hidden="true" />新增产品</button></header>
-          <div class="benchmark-scroll"><table class="benchmark-table"><thead><tr><th scope="col">产品</th><th scope="col">工序</th><th scope="col">单耗目标</th><th scope="col">万元目标</th><th scope="col">操作</th></tr></thead>
+          <p v-if="!products.length" class="benchmark-message benchmark-placeholder">{{ processes.length || !editable ? '暂无产品。' : '添加工序后可配置产品目标。' }}</p>
+          <div v-else class="benchmark-scroll"><table class="benchmark-table"><thead><tr><th scope="col">产品</th><th scope="col">工序</th><th scope="col">单耗目标</th><th scope="col">万元目标</th><th scope="col">操作</th></tr></thead>
             <tbody><tr v-for="product in products" :key="product.id"><th scope="row">{{ product.name }}</th><td>{{ processes.find(item => item.id === product.processId)?.name }}</td>
               <td>{{ fixedText(product.unitTarget, 3) }} kWh/{{ product.unit }}</td><td>{{ fixedText(product.valueTarget, 3) }} kWh/万元</td>
               <td><button v-if="editable" type="button" class="detail-link" :aria-label="`编辑产品 ${product.name}`" @click="startProduct(product)">编辑</button><span v-else>—</span></td></tr></tbody>

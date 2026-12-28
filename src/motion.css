@@ -1,3 +1,5 @@
+@import './section-tabs.css';
+
 :root {
   --motion-fast: 120ms;
   --motion-panel: 180ms;
@@ -8,8 +10,7 @@
 }
 
 @media screen and (prefers-reduced-motion: no-preference) {
-  :where(.workbench.is-business, .topbar, .platform-nav, .run-overview, .run-paper, .run-kpis,
-    .business-page, .business-surface, .appearance-options label > span, .mode-preview) {
+  :where(.workbench.is-business, .topbar, .platform-nav, .appearance-options label > span, .mode-preview) {
     transition: var(--motion-colors);
   }
 

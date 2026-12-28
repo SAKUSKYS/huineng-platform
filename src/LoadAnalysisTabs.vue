@@ -18,17 +18,7 @@ function href(key: string) {
 }
 </script>
 <template>
-  <nav aria-label="需求侧分析">
+  <nav class="load-view-tabs section-tabs" aria-label="需求侧分析">
     <a v-for="item in tabs" :key="item.key" :href="href(item.key)" :aria-current="active === item.key ? 'page' : undefined">{{ item.label }}</a>
   </nav>
 </template>
-<style scoped>
-nav { display: flex; flex-wrap: wrap; max-width: 100%; border-bottom: 1px solid var(--energy-rule); }
-a { padding: 8px clamp(6px, 1vw, 16px); white-space: nowrap; font-size: 13px; color: var(--energy-soft); border-bottom: 2px solid transparent; }
-a:hover, a[aria-current] { color: var(--energy-accent); }
-a[aria-current] { font-weight: 650; border-color: currentColor; }
-@media (max-width: 520px) {
-  nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
-  a { text-align: center; padding-inline: 5px; font-size: 12px; }
-}
-</style>

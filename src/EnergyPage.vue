@@ -11,7 +11,8 @@ import { branchMix, energySource, intervalTrend, metrics, readMetric, readingVal
 import EnergyBenchmarkPanel from './EnergyBenchmarkPanel.vue'
 import EnergyShiftPanel from './EnergyShiftPanel.vue'
 import EnergyTabs from './EnergyTabs.vue'
-import { defineAsyncPage } from './asyncPage'
+import EnergyFlowPanel from './EnergyFlowPanel.vue'
+import EnergyEfficiencyPanel from './EnergyEfficiencyPanel.vue'
 import { energyView } from './energyShifts'
 import type { Point } from './model'
 import { updateRouteQuery } from './navigation'
@@ -24,8 +25,6 @@ import { useEnergyHistory } from './useEnergyHistory'
 import { raiseBars, useChartEntrance } from './useChartEntrance'
 
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean }>()
-const EnergyFlowPanel = defineAsyncPage(() => import('./EnergyFlowPanel.vue'))
-const EnergyEfficiencyPanel = defineAsyncPage(() => import('./EnergyEfficiencyPanel.vue'))
 const params = useMonitorQuery()
 const view = computed(() => energyView(params.value))
 const hours = computed(() => readHours(params.value))

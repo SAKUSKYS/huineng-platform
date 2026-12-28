@@ -340,7 +340,10 @@ async function testRouteMotionAndScrollbars(browser, url) {
       thumb: getComputedStyle(element, '::-webkit-scrollbar-thumb').backgroundColor,
     }))
     const dark = await style(scroll)
-    assert.deepEqual([dark.width, dark.height, dark.radius], ['10px', '10px', '0px'])
+    assert.deepEqual([dark.width, dark.height, dark.radius], ['10px', '10px', '2px'])
+    await page.evaluate(() => window.huinengAppearance.write({ mode: 'dark', shape: 'square' }))
+    await page.locator('html[data-shape="square"]').waitFor()
+    assert.equal((await style(scroll)).radius, '0px')
     await page.evaluate(() => window.huinengAppearance.write({ mode: 'light', shape: 'round' }))
     await page.locator('html[data-theme="light"][data-shape="round"]').waitFor()
     const light = await style(scroll)
@@ -363,7 +366,7 @@ async function testRouteMotionAndScrollbars(browser, url) {
     await page.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'none' })
 
     for (const [name, group, hash] of [
-      ['曲线对比', '数据分析', 'compare'], ['负荷分析', '数据分析', 'load-analysis'],
+      ['曲线对比', '数据分析', 'compare'], ['负荷分析', '用能与碳排', 'load-analysis'],
       ['我的看板', '实时监测', 'my-dashboard'], ['告警中心', '告警运维', 'alarms'],
     ]) {
       await navigate(page, name, group)
@@ -384,8 +387,10 @@ async function testRouteMotionAndScrollbars(browser, url) {
     await heading(page, '实时测点').waitFor()
     const table = page.locator('.point-table-wrap')
     await table.focus()
-    await table.press('ArrowRight')
-    await page.waitForFunction(() => document.querySelector('.point-table-wrap').scrollLeft > 0)
+    // Phone layouts use a single column of cards, with no sideways scroll.
+    assert.ok(await table.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    await table.press('ArrowDown')
+    await page.waitForFunction(() => document.querySelector('.point-table-wrap').scrollTop > 0)
     assert.equal(await style(table).then(value => value.height), '10px')
     await noOverflow(page, '手机表格横向滚动', false)
   } finally {

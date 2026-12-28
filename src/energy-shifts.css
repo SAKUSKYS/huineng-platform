@@ -1,6 +1,6 @@
 .shift-page { --business-control-radius: var(--shape-component-radius, 0); --business-card-radius: var(--shape-panel-radius, 0); }
-.shift-page > header, .shift-page .shift-section, .shift-page .shift-diagnosis { margin-bottom: 16px; }
-.shift-page .benchmark-metrics, .shift-page .energy-toolbar { margin: 16px 0; }
+.shift-page .shift-section, .shift-page .shift-diagnosis { margin-bottom: 16px; }
+.shift-page .benchmark-metrics { margin-block: var(--business-section-gap); }
 .shift-page .warn, .shift-page .energy-panel-head .warn { color: var(--theme-warning); }
 .shift-page .energy-field input[type="checkbox"] { min-height: 16px; accent-color: var(--theme-accent); }
 .shift-link { padding: 0; border: none; color: var(--theme-link); background: transparent; }
@@ -60,7 +60,6 @@
 }
 @media (max-width: 640px) {
   .shift-page .benchmark-metrics, .shift-factors { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .shift-page .energy-toolbar { margin: 8px 0; }
   .shift-page .energy-field select { min-width: 80px; }
   .shift-page .energy-panel-head h2 { flex-wrap: wrap; }
   .shift-key { gap: 8px; }

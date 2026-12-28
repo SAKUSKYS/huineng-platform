@@ -117,13 +117,13 @@ function windowText(slot: DemandSlot) {
 <template>
   <main class="business-page energy-view demand-page" aria-labelledby="demand-title">
     <header class="energy-header">
-      <div class="energy-heading"><h1 id="demand-title">{{ contract ? '合同需量' : '需量分析' }}</h1>
-        <LoadAnalysisTabs :active="contract ? 'contract' : 'demand'" :point="current.id" :date="date" /></div>
+      <div class="energy-heading"><h1 id="demand-title">{{ contract ? '合同需量' : '需量分析' }}</h1></div>
       <div class="energy-actions">
         <span class="energy-status" :class="{ warn: failures.length || telemetryError }" role="status"><i />{{ syncLabel }}</span>
         <button class="energy-button" type="button" :disabled="pending || !requested.length" @click="refresh"><RefreshCw :size="15" aria-hidden="true" />刷新</button>
       </div>
     </header>
+    <LoadAnalysisTabs :active="contract ? 'contract' : 'demand'" :point="current.id" :date="date" />
 
     <ContractDemand v-if="contract" :key="current.id" :point="current" :circuits="circuits" :feed="snapshot?.reads.get(current.id)"
       :pending="pending" :stale="unavailable" :end="latest" />

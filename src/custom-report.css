@@ -1,8 +1,3 @@
-.report-view-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 0 4px; border-bottom: 1px solid var(--business-rule); }
-.report-view-tabs a { color: var(--theme-text-muted); padding: 5px 8px; min-height: 32px; border-bottom: 2px solid transparent; text-decoration: none; }
-.report-view-tabs a:hover { color: var(--theme-text); }
-.report-view-tabs a[aria-current] { color: var(--theme-link); border-color: var(--theme-link); font-weight: 650; }
-.report-view-tabs a:focus-visible { outline: 2px solid var(--theme-focus); outline-offset: -2px; }
 .custom-report { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--business-section-gap); min-width: 0; min-height: 0; overflow: auto; color: var(--theme-text); background: var(--theme-bg); }
 .custom-report-head, .custom-report-toolbar, .custom-report-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; }
 .custom-report-head > span, .custom-report-toolbar p, .custom-report-message { color: var(--theme-text-muted); font-size: 13px; }

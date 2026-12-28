@@ -166,12 +166,12 @@ function exportCsv() {
         <button class="energy-button energy-primary" :disabled="!canOpenRules" @click="open('book')"><SlidersHorizontal :size="15" />{{ readOnly ? '查看电价方案' : '电价方案' }}</button>
       </div>
     </header>
+    <nav class="bill-nav section-tabs" aria-label="电费分析">
+      <button v-for="(title,key) in views" :key="key" :aria-current="view===key ? 'page' : undefined"
+        @click="view!==key && change({ view:key==='comparison'?null:key })">{{ title }}</button>
+    </nav>
     <div class="energy-toolbar">
       <div class="energy-filters">
-        <nav class="bill-nav" aria-label="电费分析">
-          <button v-for="(title,key) in views" :key="key" :aria-current="view===key ? 'page' : undefined"
-            @click="view!==key && change({ view:key==='comparison'?null:key })">{{ title }}</button>
-        </nav>
         <div v-if="historical" class="business-segments energy-ranges" role="group" aria-label="电费统计范围">
           <button v-for="h in [24,168]" :key="h" :aria-pressed="hours === h" @click="updateRouteQuery({ hours:h, point:selected.id })">{{ h === 24 ? '近 24 小时' : '近 7 天' }}</button>
         </div>
@@ -328,13 +328,3 @@ function exportCsv() {
 <style scoped src="./energy.css"></style>
 <style scoped src="./energy-calendar.css"></style>
 <style scoped src="./tariffComparison.css"></style>
-<style scoped>
-.bill-nav { display:flex; flex-wrap:wrap; border-bottom:1px solid var(--energy-rule); margin-right:8px }
-.bill-nav button { padding:0 10px; min-height:36px; color:var(--energy-soft); border:0; background:none; border-bottom:2px solid transparent }
-.bill-nav button:hover { color:var(--energy-text) }
-.bill-nav button[aria-current] { color:var(--energy-accent); font-weight:650; border-color:currentColor }
-@container(max-width:520px) {
-  .bill-nav { width:100%; margin-right:0; flex-wrap:nowrap; overflow:auto }
-  .bill-nav button { flex:auto; font-size:12px; padding:0 2px; white-space:nowrap }
-}
-</style>

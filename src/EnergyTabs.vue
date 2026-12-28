@@ -18,7 +18,7 @@ const links = computed(() => energyViews.map(([key, label]) => {
 </script>
 
 <template>
-  <nav class="benchmark-view-tabs" aria-label="用能分析视图">
+  <nav class="benchmark-view-tabs section-tabs" aria-label="用能分析视图">
     <a v-for="link in links" :key="link.key" :href="link.href" :aria-current="link.current ? 'page' : undefined"
       @click="followLink($event, link.href)">{{ link.label }}</a>
   </nav>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { sourceBadge } from './readingEvidence'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { DemandResponsePage } from './asyncPages'
+import DemandResponsePage from './DemandResponsePage.vue'
 import { Download, RefreshCw, SquarePen } from 'lucide-vue-next'
 import LoadAnalysisTabs from './LoadAnalysisTabs.vue'
 import LoadPlanEditor from './LoadPlanEditor.vue'
@@ -229,7 +229,6 @@ function exportCsv() {
     <header class="energy-header">
       <div class="energy-heading">
         <h1 id="projection-title">{{ title }}</h1>
-        <LoadAnalysisTabs :active="planning ? 'plan' : 'forecast'" :point="circuit.id" :date="date" :slot="index" />
       </div>
       <div class="energy-actions">
         <button class="energy-button" :disabled="!requested.length || pending || reading || saving" @click="refreshAll"><RefreshCw :size="15" />刷新</button>
@@ -239,6 +238,7 @@ function exportCsv() {
           @click="openPlan"><SquarePen :size="15" />{{ action }}</button>
       </div>
     </header>
+    <LoadAnalysisTabs :active="planning ? 'plan' : 'forecast'" :point="circuit.id" :date="date" :slot="index" />
     <div class="energy-toolbar">
       <div class="energy-filters">
         <label class="energy-field">回路<select :value="circuit.id" @change="updateRouteQuery({ point: ($event.target as HTMLSelectElement).value, slot: index })">

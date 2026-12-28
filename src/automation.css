@@ -1,5 +1,8 @@
 .automation-page {
   display: grid;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
   gap: var(--business-section-gap);
   align-content: start;
 }
@@ -14,17 +17,6 @@
 }
 
 .automation-heading p { margin: 4px 0 0; color: var(--theme-text-muted); font-size: 13px; }
-.automation-tabs { display: flex; align-items: center; gap: 8px; border-block-end: 1px solid var(--theme-border); }
-.automation-tabs button {
-  min-height: 36px;
-  padding: 8px 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--theme-text-muted);
-}
-.automation-tabs button[aria-current] { border-bottom-color: var(--theme-link); color: var(--theme-link); font-weight: 640; }
-.automation-tabs button:hover { background: var(--theme-accent-soft); }
 .automation-info { margin: 0; padding: 8px 12px; background: var(--theme-surface); color: var(--theme-text-muted); }
 .automation-info.failed { color: var(--theme-danger); background: var(--theme-danger-soft); }
 

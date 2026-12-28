@@ -1,5 +1,5 @@
 import type { ObjectDirective } from 'vue'
-import type { Route } from './navigation'
+import type { readLocation } from './navigation'
 import { prefersReducedMotion, subscribeReducedMotion } from './motionPreference'
 
 const easing = 'cubic-bezier(.22, .68, .28, 1)'
@@ -52,34 +52,21 @@ function visibleTargets(page: Element, selector: string, limit: number) {
 
 function enterContent(host: HTMLElement, entry: Entry) {
   const page = host.firstElementChild
-  if (!page) return false
+  if (!page || page.matches('.async-page-status')) return false
   if (page.matches(optOut)) return true
 
+  // Keep the header and table geometry steady. Do not wait for a later poll to animate rows.
   const panels = visibleTargets(page, surfaces, 8).filter(panel => !panel.parentElement?.closest(surfaces)).slice(0, 4)
-  panels.forEach((panel, index) => {
-    const shadow = getComputedStyle(panel).boxShadow
-    const existing = shadow === 'none' ? '' : `${shadow}, `
-    play(entry, panel, 'route-panel', [
-      { boxShadow: `${existing}inset 0 2px 0 transparent` },
-      { boxShadow: `${existing}inset 0 2px 0 var(--theme-accent-border)`, offset: .25 },
-      { boxShadow: `${existing}inset 0 2px 0 transparent` },
-    ], 260, 28 + index * 24)
-  })
-
-  const enterRows = () => {
-    const table = visibleTargets(page, dataRows, 5)
-    const rows = table.length ? table : visibleTargets(page, listRows, 4)
-    rows.forEach((row, index) => play(entry, row, 'route-row', [
-      { opacity: .62 }, { opacity: 1 },
-    ], 172, 66 + index * 17))
-    return rows.length > 0
-  }
-
-  if (!enterRows()) watchForContent(entry, page, enterRows, 160, true)
+  for (const panel of panels) play(entry, panel, 'route-panel', [{ opacity: .95 }, { opacity: 1 }], 160, 0)
+  const table = visibleTargets(page, dataRows, 5)
+  const rows = table.length ? table : visibleTargets(page, listRows, 4)
+  rows.forEach((row, index) => play(entry, row, 'route-row', [
+    { opacity: .9 }, { opacity: 1 },
+  ], 190, index * 12))
   return true
 }
 
-function watchForContent(entry: Entry, root: Element, ready: () => boolean, milliseconds: number, subtree = false) {
+function watchForContent(entry: Entry, root: Element, ready: () => boolean, milliseconds: number) {
   const observer = new MutationObserver(() => {
     if (!ready()) return
     observer.disconnect()
@@ -88,17 +75,64 @@ function watchForContent(entry: Entry, root: Element, ready: () => boolean, mill
   const deadline = window.setTimeout(() => observer.disconnect(), milliseconds)
   entry.observer = observer
   entry.deadline = deadline
-  observer.observe(root, { childList: true, subtree })
+  observer.observe(root, { childList: true })
 }
 
-export const pageMotion: ObjectDirective<HTMLElement, Route> = {
+type TabPosition = { group: string | null; index: number; x: number; y: number; width: number }
+const previousTabs = new WeakMap<HTMLElement, TabPosition>()
+const activeTab = '.section-tabs > [aria-current="page"]'
+
+function tabPosition(tab: HTMLElement, moving = false): TabPosition {
+  const nav = tab.parentElement!
+  const box = tab.getBoundingClientRect()
+  const transform = moving ? getComputedStyle(tab, '::after').transform : 'none'
+  const matrix = transform === 'none' ? null : new DOMMatrixReadOnly(transform)
+  return {
+    group: nav.getAttribute('aria-label'), index: Array.prototype.indexOf.call(nav.children, tab),
+    x: box.x + (matrix?.e ?? 0), y: box.y, width: box.width * (matrix?.a ?? 1),
+  }
+}
+
+function switchSection(host: HTMLElement, previous: TabPosition) {
+  const tab = host.querySelector<HTMLElement>(activeTab)
+  if (!tab) return
+  const current = tabPosition(tab)
+  if (current.group !== previous.group || current.index === previous.index || !current.width) return
+  cancelEntry(host)
+  const entry: Entry = { animations: [] }
+  entries.set(host, entry)
+  if (typeof KeyframeEffect !== 'undefined' && 'pseudoElement' in KeyframeEffect.prototype) {
+    const from = Math.abs(previous.y - current.y) < 2
+      ? 'translateX(' + (previous.x - current.x) + 'px) scaleX(' + (previous.width / current.width) + ')'
+      : 'scaleX(.25)'
+    entry.animations.push(tab.animate([{ transform: from }, { transform: 'none' }], {
+      id: 'section-indicator', pseudoElement: '::after', duration: 210, easing,
+    }))
+  }
+  const page = tab.parentElement!.parentElement!
+  const content = visibleTargets(page, ':scope > .section-tabs ~ :is(section, article, div, form, aside, p)', 8)
+  for (const part of content) play(entry, part, 'section-body', [{ opacity: .86 }, { opacity: 1 }], 170, 0)
+}
+
+export const pageMotion: ObjectDirective<HTMLElement, ReturnType<typeof readLocation>> = {
   mounted(element) {
     stopListeners.set(element, subscribeReducedMotion(() => cancelEntry(element)))
   },
+  beforeUpdate(element, { value, oldValue }) {
+    if (value === oldValue || value.route !== oldValue?.route || prefersReducedMotion()) return
+    const tab = element.querySelector<HTMLElement>(activeTab)
+    if (tab) previousTabs.set(element, tabPosition(tab, true))
+  },
   updated(element, { value, oldValue }) {
     if (value === oldValue) return
+    const previous = previousTabs.get(element)
+    previousTabs.delete(element)
+    if (value.route === oldValue?.route) {
+      if (previous && !prefersReducedMotion()) switchSection(element, previous)
+      return
+    }
     cancelEntry(element)
-    if (prefersReducedMotion() || value === 'screen' || oldValue === 'screen') return
+    if (prefersReducedMotion() || value.route === 'screen' || oldValue?.route === 'screen') return
 
     const entry: Entry = { animations: [] }
     entries.set(element, entry)
@@ -106,6 +140,7 @@ export const pageMotion: ObjectDirective<HTMLElement, Route> = {
   },
   beforeUnmount(element) {
     cancelEntry(element)
+    previousTabs.delete(element)
     stopListeners.get(element)?.()
     stopListeners.delete(element)
   },

@@ -175,7 +175,7 @@ function closeAlarmDetail() {
       </div>
     </header>
 
-    <nav v-if="analysisEnabled" class="alarm-analysis-tabs" aria-label="告警中心视图">
+    <nav v-if="analysisEnabled" class="alarm-analysis-tabs section-tabs" aria-label="告警中心视图">
       <a v-for="item in views" :key="item.id" :href="viewHref(item.id)" :aria-current="view === item.id ? 'page' : undefined"
         @click="followLink($event, viewHref(item.id))">{{ item.label }}</a>
     </nav>
@@ -282,13 +282,6 @@ function closeAlarmDetail() {
 .repeat-list { max-height:165px; overflow:auto; padding:4px 8px }
 .repeat-list button { width:100%; display:grid; grid-template-columns:64px 1fr auto auto; gap:16px; border:none; border-bottom:1px solid var(--ops-rule); text-align:left; padding:8px; overflow-wrap:anywhere; font:inherit }
 .repeat-list button span:last-child { color:var(--ops-muted) }
-@media (max-width: 560px) {
-  .alarms-view .alarm-analysis-tabs:has(a:nth-child(6)) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
-  .alarm-analysis-tabs:has(a:nth-child(6)) a { justify-content:center; padding-inline:3px; }
-}
-@media (max-width: 395px) {
-  .alarm-analysis-tabs a { flex: 1 0 auto; justify-content: center; padding-inline: 3px; font-size: 12px; }
-}
 @media (max-width:950px) {
   .repeat-list button { grid-template-columns:56px 1fr; gap:4px }
   .repeat-list button span:not(:first-of-type) { grid-column:2; font-size:12px }

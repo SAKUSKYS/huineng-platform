@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import './business-page.css'
 import { computed, nextTick, ref } from 'vue'
-import { StationReports } from './asyncPages'
+import StationReports from './StationReports.vue'
 import { isEnergyProject } from './projectProfile'
 import { Clock3, Download, FileText, Printer, RefreshCw } from 'lucide-vue-next'
 import CustomReportPanel from './CustomReportPanel.vue'
@@ -260,8 +260,6 @@ function printReport() {
 @media screen and (max-width: 570px) {
   .energy-actions { gap: 4px; }
   .energy-actions .energy-button { padding-inline: 8px; }
-  .energy-report .report-view-tabs { gap: 2px; justify-content: space-between; }
-  .energy-report .report-view-tabs :deep(a) { padding-inline: 2px; }
 }
 @media screen {
   .report-table-scroll { max-height: max(228px, 36dvh); }

@@ -253,7 +253,6 @@ function exportCsv() {
     <header class="energy-header">
       <div class="energy-heading">
         <h1 id="response-title">需求响应</h1>
-        <LoadAnalysisTabs active="response" :point="circuit.id" :date="active.date" :slot="index" />
       </div>
       <div class="energy-actions">
         <button class="energy-button" :disabled="pending || reading || saving" @click="refreshAll"><RefreshCw :size="15" />刷新</button>
@@ -261,6 +260,7 @@ function exportCsv() {
         <button v-if="!statistics && !opened && editable" class="energy-button energy-primary" :disabled="!canSave || !result || pending || error" @click="beginSave"><Save :size="15" />保存方案</button>
       </div>
     </header>
+    <LoadAnalysisTabs active="response" :point="circuit.id" :date="active.date" :slot="index" />
     <div class="energy-toolbar">
       <div class="energy-filters">
         <div class="business-segments">

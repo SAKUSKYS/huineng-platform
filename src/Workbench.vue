@@ -5,7 +5,7 @@ import {
   MyDashboardPage, SitesPage, ProductModelsPage, PowerQualityPage, PlatformAuthorizationPage,
   AccountsPage, PermissionGroupsPage, OrganizationPage, AuditRecordsPage, AssetManagementPage,
   EnterpriseOverview, ProjectHub, RenewableDisplay, SolarMonitoringPage, SolarAnalysisPage,
-  StoragePage, MicrogridPage, DataQueryPage, CarbonAnalysisPage, DemandAnalysisPage,
+  StoragePage, MicrogridPage, DataQueryPage, CarbonAnalysisPage, EnergyPage, LoadAnalysisPage, ReportPage,
   OperationsHandoverPage, SparePartsPage, DeviceTopologyPage, StationMonitoringPage, MeteringPage,
   SettingsPage, FireMonitoringPage, VideoMonitoringPage,
 } from './asyncPages'
@@ -18,7 +18,6 @@ import Canvas from './Canvas.vue'
 import ComparePage from './ComparePage.vue'
 import DailyPage from './DailyPage.vue'
 import DevicesPage from './DevicesPage.vue'
-import EnergyPage from './EnergyPage.vue'
 import EventNotices from './EventNotices.vue'
 import HistoryPage from './HistoryPage.vue'
 import Inspector from './Inspector.vue'
@@ -26,12 +25,10 @@ import IndustrialReadings from './IndustrialReadings.vue'
 import InspectionRecordsPage from './InspectionRecordsPage.vue'
 import InspectionsPage from './InspectionsPage.vue'
 import MessageInbox from './MessageInbox.vue'
-import LoadAnalysisPage from './LoadAnalysisPage.vue'
 import Overview from './Overview.vue'
 import PlatformNav from './PlatformNav.vue'
 import PointsPage from './PointsPage.vue'
 import { isLivePoint, sourceBadge, sourceLabel } from './readingEvidence'
-import ReportPage from './ReportPage.vue'
 import TariffsPage from './TariffsPage.vue'
 import WorkOrdersPage from './WorkOrdersPage.vue'
 import { useEventNotices, type EventNotice } from './eventFeed'
@@ -419,7 +416,7 @@ onBeforeUnmount(() => {
       <PlatformNav v-show="navOpen" :class="{ 'navigation-drawer': drawer }" :inert="!navOpen" :route="route" :current-href="location.href" @navigate="closeDrawer(true)" />
     </Transition>
 
-    <div v-if="!drawingPage" v-motion-page="route" class="platform-content" :inert="drawerActive">
+    <div v-if="!drawingPage" v-motion-page="location" class="platform-content" :inert="drawerActive">
       <main v-if="startupPending" class="route-missing" aria-busy="true" aria-label="正在打开首页" />
       <main v-else-if="!projectRouteEnabled(route)" class="route-missing">
         <h1>没有此页面的访问权限</h1>
@@ -456,7 +453,6 @@ onBeforeUnmount(() => {
       <StoragePage v-else-if="route === 'storage' || route === 'storage-analysis'" :key="route" :analysis="route === 'storage-analysis'" />
       <MicrogridPage v-else-if="route === 'microgrid' || route === 'microgrid-analysis'" :key="route" :analysis="route === 'microgrid-analysis'" />
       <CarbonAnalysisPage v-else-if="route === 'carbon-analysis'" />
-      <DemandAnalysisPage v-else-if="route === 'load-analysis' && location.query.get('tab') === 'demand'" :points="points" :timestamp="telemetry?.timestamp" :telemetry-error="telemetryError" />
       <OperationsHandoverPage v-else-if="route === 'defects' || route === 'shift-handover' || route === 'workload'" :key="route" :mode="route" />
       <SparePartsPage v-else-if="route === 'spare-parts'" />
       <DeviceTopologyPage v-else-if="route === 'device-topology'" :points="points" />

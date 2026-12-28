@@ -4,7 +4,8 @@ const preferredCircuit = readPreferences().circuit
 import './business-page.css'
 import './energy.css'
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
-import { LoadPlanningPage } from './asyncPages'
+import LoadPlanningPage from './LoadPlanningPage.vue'
+import DemandAnalysisPage from './DemandAnalysisPage.vue'
 import { Activity, CircleAlert, Download, RefreshCw } from 'lucide-vue-next'
 import ChartTraceReveal from './ChartTraceReveal.vue'
 import LoadAnalysisTabs from './LoadAnalysisTabs.vue'
@@ -19,6 +20,7 @@ import { useMonitorQuery } from './useMonitoringFeed'
 
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean }>()
 const params = useMonitorQuery('load-analysis')
+const demand = computed(() => params.value.get('tab') === 'demand')
 const planning = computed(() => ['forecast', 'plan', 'response'].includes(params.value.get('tab') ?? ''))
 const received = inject<Ref<Telemetry | undefined>>('receivedTelemetry')
 const siteKey = computed(() => {
@@ -27,7 +29,7 @@ const siteKey = computed(() => {
 })
 const circuits = computed(() => circuitList(props.points))
 const circuit = computed(() => circuits.value.find(item => item.id === (params.value.get('point') || preferredCircuit)) ?? circuits.value[0]!)
-const requested = computed(() => !planning.value && (props.timestamp || props.points.length || props.telemetryError) ? [circuit.value] : [])
+const requested = computed(() => !demand.value && !planning.value && (props.timestamp || props.points.length || props.telemetryError) ? [circuit.value] : [])
 const hours = ref<EnergyHours>(168)
 const { snapshot, pending, failures, stale, refresh } = useEnergyHistory(requested, hours)
 const loading = computed(() => !requested.value.length || pending.value)
@@ -153,17 +155,19 @@ function exportCsv() {
 </script>
 
 <template>
-  <LoadPlanningPage v-if="planning" :key="siteKey" :site-key="siteKey" :circuits="circuits" :circuit="circuit"
+  <DemandAnalysisPage v-if="demand" :points="points" :timestamp="timestamp" :telemetry-error="telemetryError" />
+  <LoadPlanningPage v-else-if="planning" :key="siteKey" :site-key="siteKey" :circuits="circuits" :circuit="circuit"
     :timestamp="timestamp" :telemetry-error="telemetryError" :site-name="received?.site?.name" />
   <main v-else class="business-page energy-view load-analysis" aria-labelledby="load-title">
     <header class="energy-header">
-      <div class="energy-heading"><h1 id="load-title">负荷分析</h1><LoadAnalysisTabs active="load" :point="circuit.id" :date="day" /></div>
+      <div class="energy-heading"><h1 id="load-title">负荷分析</h1></div>
       <div class="energy-actions">
         <span class="energy-status" :class="{ warn: failures.length || telemetryError }" role="status"><i />{{ syncedLabel }}</span>
         <button class="energy-button" type="button" :disabled="pending || !requested.length" @click="refresh"><RefreshCw :size="15" />刷新</button>
         <button class="energy-button energy-primary" type="button" :disabled="!profile" @click="exportCsv"><Download :size="15" />导出 CSV</button>
       </div>
     </header>
+    <LoadAnalysisTabs active="load" :point="circuit.id" :date="day" />
 
     <div class="energy-toolbar">
       <div class="energy-filters">

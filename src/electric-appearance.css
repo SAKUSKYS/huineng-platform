@@ -177,6 +177,7 @@
     background:transparent;
   }
   :root[data-shape="electric-v1"] .business-page > header h1,
+  :root[data-shape="electric-v1"] :is(.points-header, .twin-header) h1,
   :root[data-shape="electric-v1"] .run-overview h1 {
     color:var(--theme-text); font-weight:700; letter-spacing:.035em;
     text-shadow:0 0 12px var(--electric-glow);

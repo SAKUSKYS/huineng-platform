@@ -196,7 +196,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
       <button v-if="tab !== 'station' && store.editable.value" class="button primary" type="button" @click="newRule()"><Plus :size="16" />新建规则</button>
     </header>
 
-    <nav class="automation-tabs" aria-label="联动规则导航">
+    <nav class="automation-tabs section-tabs" aria-label="联动规则导航">
       <button type="button" aria-label="规则" :aria-current="tab === 'rules' ? 'page' : undefined" @click="selectTab('rules')">本机规则</button>
       <button type="button" :aria-current="tab === 'history' ? 'page' : undefined" @click="selectTab('history')">执行记录</button>
       <button type="button" :aria-current="tab === 'station' ? 'page' : undefined" @click="selectTab('station')">站端值守</button>

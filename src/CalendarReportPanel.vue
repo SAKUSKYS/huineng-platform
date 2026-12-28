@@ -236,8 +236,6 @@ function exportCsv() {
   .calendar-report .energy-actions .energy-period { flex-basis: 100%; }
   .calendar-report .energy-button { padding-inline: 9px; }
   .calendar-report .energy-filters { min-width: 0; }
-  .calendar-report .report-view-tabs { gap: 2px; justify-content: space-between; }
-  .calendar-report .report-view-tabs :deep(a) { padding-inline: 2px; }
   .calendar-report .calendar-empty { padding-inline: 12px; }
 }
 </style>

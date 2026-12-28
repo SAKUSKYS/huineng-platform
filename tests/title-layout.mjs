@@ -5,7 +5,8 @@ import { accounts, customers } from './svg-layout.mjs'
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))
-const clickedRoutes = new Set(['workorders', 'automation', 'alarms', 'notifications'])
+// Notifications is a legacy deep link. The sidebar now opens the settings route.
+const clickedRoutes = new Set(['workorders', 'automation', 'alarms', 'settings'])
 const demoRoutes = customers.filter(([route, title]) => title && !route.includes('workorders?'))
 const typographyExceptions = new Set(['overview', 'screen', 'invalid-layout-route'])
 
@@ -54,13 +55,17 @@ async function record(page, key, action) {
   return page.evaluate(() => window.titleAudit.stop())
 }
 
-async function navigateByScrolledSidebar(page, label) {
+async function navigateByScrolledSidebar(page, route, label) {
   const bar = page.getByRole('navigation', { name: '业务导航' })
   if (await page.locator('.topbar-toggle').getAttribute('aria-expanded') === 'false') await button(page, '展开导航').click()
+  const entry = page.locator(`a[href="#/${route}"]`)
+  const group = bar.locator('.nav-group').filter({ has: entry })
+  const collapsed = group.locator('.nav-group-toggle[aria-expanded="false"]')
+  if (await collapsed.count()) await collapsed.click()
   const scroll = bar.locator('.nav-scroll')
   await scroll.evaluate(area => { area.scrollTop = area.scrollHeight })
   assert.ok(await scroll.evaluate(area => area.scrollTop > 0), '应从已滚动的侧栏切换页面')
-  await bar.getByRole('link', { name: label, exact: true }).click()
+  await bar.getByRole('link', { name: label, exact: true }).and(entry).click()
 }
 
 async function setupPage(context, url) {
@@ -86,7 +91,7 @@ async function viewportChecks(browser, url, viewport, shots, adminState) {
     for (const item of adminState ? accounts : demoRoutes) {
       const [route, label] = item
       const action = !adminState && clickedRoutes.has(route)
-        ? () => navigateByScrolledSidebar(page, label)
+        ? () => navigateByScrolledSidebar(page, route, label)
         : () => page.evaluate(route => { location.hash = `/${route}` }, route)
       results.push(await record(page, item, action))
       if (!adminState && route === 'workorders') {

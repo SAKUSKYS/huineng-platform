@@ -1,0 +1,114 @@
+/* Section navigation sits outside the filters so controls can wrap independently. */
+@media screen {
+  .business-page:is(:has(> .section-tabs), .metering-page, .carbon-page, .station-monitoring, .solar-workspace:not(.solar-display), .microgrid-page:not(.ess-wall)) {
+    scrollbar-gutter: stable;
+  }
+  .business-page:has(> .section-tabs) > header:first-of-type {
+    min-height: 36px;
+    margin-block: 0 8px;
+  }
+  .business-page > .section-tabs {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 4px;
+    min-width: 0;
+    margin: 0 0 10px;
+    padding: 0;
+    box-shadow: inset 0 -1px var(--business-rule);
+  }
+  .business-page:is(.energy-benchmark, .custom-report, .automation-page):has(> .section-tabs) {
+    row-gap: 8px;
+  }
+  .business-page:is(.energy-benchmark, .custom-report, .automation-page):has(> .section-tabs) > :is(header:first-of-type, .section-tabs) {
+    margin-block-end: 0;
+  }
+  .business-page > .section-tabs > :is(a, button) {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 38px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--theme-text-muted);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    scale: none;
+  }
+  .business-page > .section-tabs > :is(a, button):hover {
+    background: var(--theme-accent-soft);
+    color: var(--theme-text);
+  }
+  .business-page > .section-tabs > [aria-current="page"] {
+    color: var(--theme-link);
+    background: color-mix(in srgb, var(--theme-link) 8%, transparent);
+  }
+  .section-tabs > [aria-current="page"]::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    transform-origin: left;
+    background: currentColor;
+    pointer-events: none;
+  }
+  .business-page > .section-tabs > :is(a, button):focus-visible {
+    outline: 2px solid var(--theme-focus);
+    outline-offset: -2px;
+  }
+}
+@media screen and (max-width: 1100px) {
+  .business-page:has(> .section-tabs) {
+    display: flex;
+    flex-direction: column;
+    row-gap: 8px;
+  }
+  .business-page:has(> .section-tabs) > * {
+    min-width: 0;
+    flex: none;
+  }
+  .business-page:has(> .section-tabs) > header:first-of-type { display: contents; }
+  .business-page:has(> .section-tabs) > header:first-of-type > :first-child {
+    order: -2;
+    display: flex;
+    align-items: flex-start;
+    min-height: 36px;
+    max-width: 100%;
+    flex-wrap: nowrap;
+  }
+  .business-page > .section-tabs { order: -1; margin-block-end: 0; }
+  .business-page.automation-page > .automation-heading > div:first-child { display: contents; }
+  .business-page.automation-page .automation-heading h1 { order: -2; min-height: 36px; }
+  .business-page.automation-page .automation-heading button { align-self: start; }
+  .business-page > header .energy-source { align-self: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .business-page > .section-tabs > :is(a, button) { padding-inline: 8px; }
+}
+@media screen and (max-width: 940px) {
+  .business-page > .section-tabs.benchmark-view-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+  }
+}
+@media screen and (max-width: 600px) {
+  .business-page > .section-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+  }
+  .business-page > .section-tabs.work-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .business-page > .section-tabs > :is(a, button) { padding: 0 2px; font-size: 13px; min-height: 40px; }
+}
+@media screen and (min-width: 390px) and (max-width: 600px) {
+  .business-page > .section-tabs.bill-nav { grid-template-columns: 1fr 1.2fr 1fr 1fr 1fr; }
+}

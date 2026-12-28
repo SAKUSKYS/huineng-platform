@@ -135,7 +135,7 @@ function saved(order: WorkDetails) {
       </div>
     </header>
 
-    <nav class="work-tabs" aria-label="工单类型">
+    <nav class="work-tabs section-tabs" aria-label="工单类型">
       <a :href="internalHref" :aria-current="!serviceTab ? 'page' : undefined" @click="followLink($event, internalHref)">内部工单</a>
       <a :href="serviceHref" :aria-current="serviceTab ? 'page' : undefined" @click="followLink($event, serviceHref)">汇能服务工单</a>
     </nav>
@@ -209,10 +209,6 @@ function saved(order: WorkDetails) {
 </template>
 
 <style scoped>
-.work-tabs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-block-end: var(--business-section-gap); border-block-end: 1px solid var(--business-rule); }
-.work-tabs a { display: inline-flex; align-items: center; min-height: 34px; padding-inline: 8px; border-block-end: 2px solid transparent; color: var(--theme-text-muted); }
-.work-tabs a[aria-current] { border-color: var(--theme-link); color: var(--theme-link); font-weight: 650; }
-.work-tabs a:hover { color: var(--theme-link); }
 .work-view .work-table { min-width:910px }
 .aged { color:var(--theme-warning) }
 .work-table td:nth-child(8) { white-space:nowrap; text-align:right }

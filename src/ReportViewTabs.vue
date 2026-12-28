@@ -31,7 +31,7 @@ const tabs = computed(() => {
 </script>
 
 <template>
-  <nav class="report-view-tabs" aria-label="运行报表视图">
+  <nav class="report-view-tabs section-tabs" aria-label="运行报表视图">
     <a v-for="tab in tabs" :key="tab.id" :href="tab.href" :aria-current="tab.current ? 'page' : undefined"
       @click="followLink($event, tab.href)">{{ tab.title }}</a>
     <a href="#/settings?tab=reports">报表管理</a>
