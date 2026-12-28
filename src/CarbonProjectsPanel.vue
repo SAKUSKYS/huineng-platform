@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import SearchHit from './SearchHit.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { Columns2, Plus, Table2 } from 'lucide-vue-next'
@@ -101,8 +102,8 @@ function save() {
       <div ref="tableScroll" class="carbon-table-scroll project-table-scroll" role="region" aria-label="减碳项目台账" tabindex="0">
         <table class="carbon-table carbon-project-table">
           <thead><tr><th>项目 / 排放源</th><th>责任人 / 权重</th><th>年度目标</th><th>同期基线</th><th>本期排放</th><th>减排估算</th><th>完成率</th><th>得分</th><th>操作</th></tr></thead>
-          <tbody><tr v-for="item in assessment.projects" :key="item.project.id" :aria-current="active === item">
-            <td><button class="carbon-link" @click="switchView(false,item.project.id)">{{ item.project.name }}</button><small>{{ item.source.source.name }}</small></td>
+          <tbody><tr v-row-selection v-for="item in assessment.projects" :key="item.project.id" :aria-current="active === item">
+            <td><button data-row-select class="carbon-link" @click="switchView(false,item.project.id)">{{ item.project.name }}</button><small>{{ item.source.source.name }}</small></td>
             <td>{{ item.project.owner }}<small>{{ item.project.weight }}%</small></td>
             <td>{{ displayTonnes(item.project.target) }}</td><td>{{ displayTonnes(item.baseline) }}</td>
             <td>{{ displayTonnes(item.actual) }}</td><td>{{ displayTonnes(item.reduction) }}</td>

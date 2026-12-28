@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import { computed, ref, watch } from 'vue'
 import { Download } from 'lucide-vue-next'
 import { siteDate, siteDateTime } from './energyCalendar'
@@ -107,8 +108,8 @@ function exportRows() {
       <div class="solar-table-scroll" tabindex="0">
         <table class="solar-table">
           <thead><tr><th>逆变器</th><th>来源</th><th>装机 (kWp)</th><th>发电 (kWh)</th><th>等效小时</th><th>PR (%)</th><th>偏离中位数 (百分点)</th></tr></thead>
-          <tbody><tr v-for="r in compare.rows" :key="r.device.code">
-            <th><button type="button" class="locate" @click="emit('select',r.device.code)">{{ r.device.name }}</button></th>
+          <tbody><tr v-row-selection v-for="r in compare.rows" :key="r.device.code">
+            <th><button data-row-select type="button" class="locate" @click="emit('select',r.device.code)">{{ r.device.name }}</button></th>
             <td>{{ r.device.gatewayId }}{{ r.recovered ? ' · 补传' : '' }}</td><td>{{ fmt(r.dc) }}</td><td>{{ fmt(r.energy) }}</td>
             <td>{{ fmt(r.specific,3) }}</td><td>{{ fmt(r.pr) }}</td><td>{{ fmt(r.delta) }}</td>
           </tr></tbody>

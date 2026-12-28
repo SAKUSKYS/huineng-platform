@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import SearchHit from './SearchHit.vue'
 import './business-page.css'
 import './site-inventory.css'
@@ -224,8 +225,8 @@ async function inspect(id: string) {
           <div v-if="filtered.length" class="inventory-table-scroll" role="region" aria-label="站内设备表" tabindex="0">
             <table class="inventory-table inventory-device-table">
               <thead><tr><th scope="col">设备</th><th scope="col">{{ areaLabel }}</th><th scope="col">型号</th><th scope="col">接入状态</th><th scope="col">关键测点</th></tr></thead>
-              <tbody><tr v-for="row in filtered" :key="row.id" :data-site-device="row.id">
-                <th scope="row"><button type="button" class="inventory-table-link" :aria-pressed="selected?.id === row.id" @click="inspect(row.id)"><SearchHit :text="row.name" :query="text" /></button><small v-if="row.role === 'gateway'">网关</small></th>
+              <tbody><tr v-row-selection v-for="row in filtered" :key="row.id" :data-site-device="row.id">
+                <th scope="row"><button data-row-select type="button" class="inventory-table-link" :aria-pressed="selected?.id === row.id" @click="inspect(row.id)"><SearchHit :text="row.name" :query="text" /></button><small v-if="row.role === 'gateway'">网关</small></th>
                 <td>{{ row.area ?? '—' }}</td><td><SearchHit :text="row.model?.id ?? row.modelId ?? '未登记'" :query="text" /></td>
                 <td><span class="inventory-status" :data-status="row.status">{{ statusLabels[row.status] }}</span></td>
                 <td><div v-if="row.highlighted.length" class="inventory-readings"><span v-for="reading in row.highlighted" :key="reading.id">{{ reading.name }} <b>{{ formatValue(reading) }}</b></span></div><span v-else>—</span></td>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import { computed, ref, watch } from 'vue'
 import { ArrowUpRight, Download } from 'lucide-vue-next'
 import { downloadReportCsv } from './energy'
@@ -138,8 +139,8 @@ function download() {
         <thead><tr><th scope="col">处理人</th><th v-for="source in sources" :key="source" scope="col">{{ workloadSources[source] }}</th><th scope="col">完成合计</th>
           <template v-if="orderView"><th>新建工单</th><th>其中未结</th><th>平均完工历时 h</th></template>
         </tr></thead>
-        <tbody><tr v-for="row in grouped" :key="row.person">
-          <th scope="row"><button v-if="!person" type="button" class="ops-transfer-detail detail-link" @click="person = row.person">
+        <tbody><tr v-row-selection v-for="row in grouped" :key="row.person">
+          <th scope="row"><button data-row-select v-if="!person" type="button" class="ops-transfer-detail detail-link" @click="person = row.person">
             {{ row.person }}<ArrowUpRight :size="13" aria-hidden="true" />
           </button><span v-else>{{ row.person }}</span></th>
           <td v-for="source in sources" :key="source" :data-field="workloadSources[source]">{{ row[source] }}</td><td data-field="完成合计"><strong>{{ row.total }}</strong></td>

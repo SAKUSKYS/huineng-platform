@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import { computed, ref, watch } from 'vue'
 import { Download, PencilLine, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
 import EnergyTabs from './EnergyTabs.vue'
@@ -270,8 +271,8 @@ function download() {
           <table class="benchmark-table">
             <thead><tr><th>项目名称</th><th>基准日</th><th>评估日</th><th>电价（元/kWh）</th><th v-if="writable">操作</th></tr></thead>
             <tbody>
-              <tr v-for="p in book.projects" :key="p.id" :class="{ chosen: p.id === selected }">
-                <th scope="row"><button type="button" class="detail-link" @click="selected = p.id">{{ p.name }}</button></th>
+              <tr v-row-selection v-for="p in book.projects" :key="p.id" :class="{ chosen: p.id === selected }">
+                <th scope="row"><button data-row-select type="button" class="detail-link" @click="selected = p.id">{{ p.name }}</button></th>
                 <td>{{ p.before }}</td><td>{{ p.after }}</td>
                 <td>{{ p.price ?? '—' }}</td>
                 <td v-if="writable">

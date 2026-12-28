@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import SearchHit from './SearchHit.vue'
 import './business-page.css'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
@@ -194,7 +195,7 @@ function setSort(key: typeof sortKey.value) {
           </template>
         </tr></thead>
         <tbody>
-          <tr v-for="device in visibleDevices" :key="device.code" :data-device="device.code" :class="{ focused: showing && current && deviceCode(current)===device.code }">
+          <tr v-row-selection v-for="device in visibleDevices" :key="device.code" :data-device="device.code" :class="{ focused: showing && current && deviceCode(current)===device.code }">
             <th scope="row">
               <div class="device-identity">
                 <button type="button" class="device-star" :aria-label="`星标设备 ${device.name}`" :aria-pressed="favorites.has(device.code)" @click="toggleFavorite(device.code)">
@@ -214,12 +215,12 @@ function setSort(key: typeof sortKey.value) {
             <td class="device-switch"><button v-if="device.statePoint" type="button" class="reading" :aria-label="'速览 ' + device.name + ' 开关状态'" @click="inspect(device.statePoint)">{{ isLivePoint(device.statePoint) ? formatValue(device.statePoint) : '—' }}</button><span v-else>—</span></td>
             <td class="device-values">
               <div v-if="device.readouts.length" class="quick-values">
-                <button v-for="point in device.readouts" :key="point.id" class="reading" type="button"
+                <button v-for="(point, index) in device.readouts" :key="point.id" :data-row-select="index === 0 ? '' : undefined" class="reading" type="button"
                   :aria-label="'速览 ' + device.name + ' ' + highlightName(point)" :aria-pressed="showing && current?.id===point.id" @click="inspect(point)">
                   <span>{{ highlightName(point) }}</span><b :class="point.quality">{{ isLivePoint(point) ? formatValue(point) : '—' }}</b>
                 </button>
               </div>
-              <span v-else>—</span>
+              <button v-else type="button" class="reading" data-row-select :aria-label="'速览 ' + device.name + ' ' + device.points[0].name" @click="inspect(device.points[0])">速览</button>
             </td>
             <td v-if="allows('alarms.view')" class="device-switch">
               <a v-if="alarmCounts && (alarmCounts.get(device.name)?.active || alarmCounts.get(device.name)?.ack)" class="detail-link" :href="detailHref(device.code, 'issues')" @click="followLink($event, detailHref(device.code, 'issues'), { returnTo: listHref })">{{ alarmCounts.get(device.name)?.active ?? 0 }} / {{ alarmCounts.get(device.name)?.ack ?? 0 }}</a>

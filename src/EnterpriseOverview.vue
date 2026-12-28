@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import './business-page.css'
 import { useMonitorQuery } from './navigation'
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
@@ -227,10 +228,10 @@ onUnmounted(() => {
         <div v-if="details === 'stations'" class="enterprise-table">
           <table>
             <thead><tr><th>项目名称</th><th>采集状态</th><th>计量项</th><th>今日 (kWh)</th><th>昨日同期 (kWh)</th><th title="两期覆盖均达 90%，基期大于零。储能按放电量比较">较昨日同期</th><th>今日 / 昨日覆盖</th><th>未恢复告警</th></tr></thead>
-            <tbody><tr v-for="s in sites" :key="s.id" :class="{ 'is-focus': focus.id === s.id }" :style="{ '--tone': meta[s.profile].tone }">
+            <tbody><tr v-row-selection v-for="s in sites" :key="s.id" :class="{ 'is-focus': focus.id === s.id }" :style="{ '--tone': meta[s.profile].tone }">
               <td><a v-if="siteUrl(s)" :href="siteUrl(s)" target="_blank" rel="noopener noreferrer">{{ siteName(s) }}<ArrowUpRight :size="14" /></a><b v-else>{{ siteName(s) }}</b></td>
               <td><span class="site-state" :class="{ abnormal: monitoringState(s) !== '正常' }">{{ monitoringState(s) }}</span></td>
-              <td><button class="select-site" :title="'巡视' + siteName(s)" @click="selectSite(s)">{{ meta[s.profile].energy }}</button></td><td><b>{{ quantity(s, 'today') }}</b></td><td>{{ quantity(s, 'yesterday') }}</td>
+              <td><button data-row-select class="select-site" :title="'巡视' + siteName(s)" @click="selectSite(s)">{{ meta[s.profile].energy }}</button></td><td><b>{{ quantity(s, 'today') }}</b></td><td>{{ quantity(s, 'yesterday') }}</td>
               <td :title="s.profile === 'storage' ? '放电量变化' : '两期覆盖均达 90% 时计算'">{{ dailyChange(s) }}</td>
               <td :class="{ partial: (s.today.coverage ?? 0) < .9 || (s.yesterday.coverage ?? 0) < .9 }">{{ pct(s.today.coverage) }} / {{ pct(s.yesterday.coverage) }}</td>
               <td><button v-if="s.alarms?.length" class="abnormal" @click="openEvents(s)">{{ s.alarms.length }}</button><span v-else>{{ s.alarms?.length ?? '—' }}</span></td>
@@ -241,8 +242,8 @@ onUnmounted(() => {
           <table>
             <thead><tr><th>项目名称</th><th>峰值 / 时刻</th><th>谷值 / 时刻</th><th>峰谷差</th><th>均值</th>
               <th v-if="hours < 168" title="按绝对值选取，保留正负方向">较昨日最大偏差</th><th>有效 / 已结束</th></tr></thead>
-            <tbody><tr v-for="s in series" :key="s.id" :class="{ 'is-focus': focus.id === s.id }" :style="{ '--tone':s.color }">
-              <td><button class="select-site" @click="selectSite(s.site)">{{ siteName(s.site) }}</button></td>
+            <tbody><tr v-row-selection v-for="s in series" :key="s.id" :class="{ 'is-focus': focus.id === s.id }" :style="{ '--tone':s.color }">
+              <td><button data-row-select class="select-site" @click="selectSite(s.site)">{{ siteName(s.site) }}</button></td>
               <td v-for="(v,i) in [s.peak,s.valley]" :key="i"><button v-if="v" @click="showTime(s.site, v.time)">
                 {{ fmt(v.value) }} <time>{{ clock(v.time,true).slice(0,11) }}</time></button><span v-else>—</span></td>
               <td>{{ s.peak && s.valley && s.valid > 1 ? fmt(s.peak.value - s.valley.value) : '—' }}</td><td>{{ fmt(s.mean) }}</td>

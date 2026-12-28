@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import { computed, ref } from 'vue'
 import { ArrowDownUp, Download } from 'lucide-vue-next'
 import { analyseSites, analysisDays, channelLabel, channels, checkPricing, examplePricing, modes, rankRows, splitBands, summarize,
@@ -128,9 +129,9 @@ function exportCsv() {
             <thead><tr><th>排名</th><th>站点 / 方向</th><th>有效区间</th><th>{{ modes[mode].name }}</th>
               <th v-for="day in days" :key="day">{{ siteDate(day).slice(5) }}</th>
             </tr></thead>
-            <tbody><tr v-for="{ row, rank } in ranking" :key="row.key" :style="{ '--ea-tone': meta[row.site.profile].tone }" :class="{ focused: focus.key === row.key }">
+            <tbody><tr v-row-selection v-for="{ row, rank } in ranking" :key="row.key" :style="{ '--ea-tone': meta[row.site.profile].tone }" :class="{ focused: focus.key === row.key }">
               <td>{{ rank ?? '—' }}</td>
-              <th><button type="button" class="ea-name" @click="choose(row)">{{ row.site.name || row.site.id }}
+              <th><button data-row-select type="button" class="ea-name" @click="choose(row)">{{ row.site.name || row.site.id }}
                 <small>{{ mode === 'cost' ? channels[row.channel].money : channels[row.channel].label }} {{ row.site.status !== 'online' ? '· ' + serviceState[row.site.status] : '' }}</small>
               </button></th>
               <td>{{ ratio(row) }}</td>

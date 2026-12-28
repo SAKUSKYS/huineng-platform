@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import SearchHit from './SearchHit.vue'
 import './business-page.css'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -319,9 +320,9 @@ async function submit() {
                 <thead><tr><th scope="col"><input type="checkbox" class="dg-check" aria-label="全选筛选结果" :checked="allSelected" :indeterminate="displayedSelected > 0 && !allSelected" @change="toggleVisible"></th>
                   <th scope="col">设备</th><th scope="col">采集 / 开关</th><th scope="col">有功功率</th><th scope="col">电流</th><th scope="col">电压</th>
                   <th scope="col">最近有效采样</th></tr></thead>
-                <tbody><tr v-for="device in displayed" :key="device.code" :class="{ 'dg-row-active': (inspectedCode || lastViewed) === device.code }" :data-device="device.code">
+                <tbody><tr v-row-selection v-for="device in displayed" :key="device.code" :class="{ 'dg-row-active': (inspectedCode || lastViewed) === device.code }" :data-device="device.code">
                   <td><input type="checkbox" class="dg-check" :aria-label="'选择' + device.name" :checked="selected.has(device.code)" @change="toggleDevice(device.code)"></td>
-                  <th scope="row"><button type="button" class="dg-device" :aria-haspopup="compact ? 'dialog' : undefined" @click="inspect(device, $event)"><span><SearchHit :text="device.name" :query="search" /></span></button>
+                  <th scope="row"><button type="button" data-row-select class="dg-device" :aria-haspopup="compact ? 'dialog' : undefined" @click="inspect(device, $event)"><span><SearchHit :text="device.name" :query="search" /></span></button>
                     <small><SearchHit :text="device.code" :query="search" /><template v-if="device.alarms.length"> · <span class="danger">越限 {{ device.alarms.length }}</span></template></small></th>
                   <td><span class="dg-online" :class="device.status"><i />{{ deviceStatusLabel[device.status] }}</span><small v-if="device.switchPoint">{{ readout(device.switchPoint) }}</small></td>
                   <td :class="{ danger: device.power?.quality === 'alarm' && !telemetryError }">{{ readout(device.power) }}</td>

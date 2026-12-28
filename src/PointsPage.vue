@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import './business-page.css'
 import GatewayScope from './GatewayScope.vue'
 import { defineAsyncPage } from './asyncPage'
@@ -269,8 +270,8 @@ function canLocate(point: Point) {
             <th scope="col" class="drawing">运行图</th>
           </tr></thead>
           <tbody>
-            <tr v-for="point in visiblePoints" :key="point.id" :data-runtime-point="point.id" :class="{focused:showing && current?.id===point.id}">
-              <th scope="row"><button type="button" class="pick-point" :aria-pressed="showing && current?.id===point.id" @click="chooseReading(point)"><strong><SearchHit :text="point.name" :query="query" /></strong><small><SearchHit :text="point.id" :query="query" /></small></button></th>
+            <tr v-row-selection v-for="point in visiblePoints" :key="point.id" :data-runtime-point="point.id" :class="{focused:showing && current?.id===point.id}">
+              <th scope="row"><button type="button" data-row-select class="pick-point" :aria-pressed="showing && current?.id===point.id" @click="chooseReading(point)"><strong><SearchHit :text="point.name" :query="query" /></strong><small><SearchHit :text="point.id" :query="query" /></small></button></th>
               <td class="point-device"><SearchHit :text="point.device" :query="query" /><small v-if="!gateway && point.gatewayId && delivery?.channels?.length"><SearchHit :text="point.gatewayId" :query="query" /></small></td>
               <td class="measure-value" :class="point.quality">{{ isValidPoint(point) ? formatValue(point) : '—' }}</td>
               <template v-if="snapshot">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import { computed, ref, watch } from 'vue'
 import { canOpen } from './permissions'
 import { intervalTrend } from './energyReview'
@@ -104,8 +105,8 @@ watch(() => props.day, () => {
           <template v-if="baseline"><th>对比日 (kWh)</th><th>差值 (kWh)</th></template>
           <th>均值 (kW)</th><th>峰值 (kW)</th><th>峰值时间</th><th>样本数</th><th>有效覆盖</th>
         </tr></thead>
-        <tbody><tr v-for="row in visible" :key="row.hour" :data-hour="row.hour" :class="{focused:focus?.hour===row.hour}" @mouseenter="hovering=row.hour" @mouseleave="hovering=undefined">
-          <th scope="row"><button :aria-pressed="pinned===row.hour" @click="pick(row.hour)">{{ period(row.hour) }}</button></th><td>{{ show(row.energyKwh) }}</td>
+        <tbody><tr v-row-selection v-for="row in visible" :key="row.hour" :data-hour="row.hour" :class="{focused:focus?.hour===row.hour}" @mouseenter="hovering=row.hour" @mouseleave="hovering=undefined">
+          <th scope="row"><button data-row-select :aria-pressed="pinned===row.hour" @click="pick(row.hour)">{{ period(row.hour) }}</button></th><td>{{ show(row.energyKwh) }}</td>
           <template v-if="battery"><td>{{ show(row.chargeKwh) }}</td><td>{{ show(row.dischargeKwh) }}</td></template>
           <template v-if="baseline"><td>{{ show(row.refHour?.energyKwh) }}</td><td>{{ show(difference(row, row.refHour)) }}</td></template>
           <td>{{ show(row.averageKw) }}</td><td>{{ show(row.peakKw) }}</td><td>{{ clock(row.peakAt) }}</td><td>{{ row.sampleCount }}</td>

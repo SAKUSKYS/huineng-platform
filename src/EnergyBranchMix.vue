@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import { coverageText, numberText } from './energy'
 import type { branchMix } from './energyReview'
 defineProps<{ mix: ReturnType<typeof branchMix>; active: string; period: string; interval?: string; single: boolean }>()
@@ -15,8 +16,8 @@ const emit = defineEmits<{ scope: [single: boolean]; select: [id: string] }>()
     </header>
     <table class="branch-table">
       <thead><tr><th>回路</th><th>用电量 kWh</th><th>占比</th></tr></thead>
-      <tbody><tr v-for="branch in mix.rows" :key="branch.id" :class="{ 'branch-selected': active === branch.id }">
-        <th><button type="button" class="energy-link branch" :aria-pressed="branch.id === active" @click="emit('select', branch.id)">{{ branch.name }}</button></th>
+      <tbody><tr v-row-selection v-for="branch in mix.rows" :key="branch.id" :class="{ 'branch-selected': active === branch.id }">
+        <th><button data-row-select type="button" class="energy-link branch" :aria-pressed="branch.id === active" @click="emit('select', branch.id)">{{ branch.name }}</button></th>
         <td>{{ numberText(branch.energy) }} <span class="branch-track" aria-hidden="true"><i v-if="branch.share !== null" :style="{ width: 100 * branch.share + '%' }" /></span></td>
         <td>{{ branch.share === null ? '—' : numberText(branch.share * 100) + '%' }}</td>
       </tr></tbody>

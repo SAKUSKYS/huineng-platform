@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { AlertTriangle, ChevronLeft, ChevronRight, Database, Download, RefreshCw, X } from 'lucide-vue-next'
 import CompareChart from './CompareChart.vue'
@@ -295,11 +296,11 @@ function download() {
         <table>
           <thead><tr><th>时段起点（北京）</th><th>平均值</th><th>最大值</th><th>最小值</th><th>有效样本</th><th>补传</th><th>最大值时间</th><th>最小值时间</th></tr></thead>
           <tbody>
-            <tr v-for="row in visible" :key="row.time" :class="{ missing: !row.count }" :aria-current="pinned === row ? 'time' : undefined">
+            <tr v-row-selection v-for="row in visible" :key="row.time" :class="{ missing: !row.count }" :aria-current="pinned === row ? 'time' : undefined">
               <th scope="row">
                 <button v-if="days > 1 && row.count && siteDate(row.time) >= earliest(1)" type="button" class="text-link"
                   :aria-label="bucketTime(row.time) + ' 查看当日分钟统计'" @click="choose(1, siteDate(row.time), true)">{{ bucketTime(row.time) }} <ChevronRight :size="13" /></button>
-                <button v-else-if="hour != null" type="button" class="text-link" :aria-label="'定位 ' + bucketTime(row.time)" @click="pin(row.time)">{{ bucketTime(row.time) }}</button>
+                <button data-row-select v-else-if="hour != null" type="button" class="text-link" :aria-label="'定位 ' + bucketTime(row.time)" @click="pin(row.time)">{{ bucketTime(row.time) }}</button>
                 <template v-else>{{ bucketTime(row.time) }}</template>
               </th>
               <td>{{ row.count ? number(row.avg) : '无记录' }}</td><td>{{ number(row.max) }}</td><td>{{ number(row.min) }}</td>

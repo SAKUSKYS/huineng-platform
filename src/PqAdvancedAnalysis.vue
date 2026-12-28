@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import { sourceBadge } from './readingEvidence'
 import './pq-reports.css'
 import { computed, ref } from 'vue'
@@ -160,8 +161,8 @@ function print() { window.print() }
           <div class="pq-advanced-table-scroll pq-advanced-tall" role="region" tabindex="0" aria-label="分次谐波统计">
             <table class="pq-advanced-table">
               <thead><tr><th scope="col">次数</th><th scope="col">均值（%）</th><th scope="col">P95（%）</th><th scope="col">最大（%）</th><th scope="col">有效点数</th></tr></thead>
-              <tbody><tr v-for="row in harmonics.rows" :key="row.order" :data-order="row.order">
-                <th scope="row"><button type="button" class="pq-order-choice" :aria-pressed="selectedOrder === row.order" @click="selectedOrder = row.order">{{ row.order }} 次</button></th>
+              <tbody><tr v-row-selection v-for="row in harmonics.rows" :key="row.order" :data-order="row.order">
+                <th scope="row"><button type="button" data-row-select class="pq-order-choice" :aria-pressed="selectedOrder === row.order" @click="selectedOrder = row.order">{{ row.order }} 次</button></th>
                 <td>{{ pqReportNumber(row.mean) }}</td><td>{{ pqReportNumber(row.p95) }}</td><td>{{ pqReportNumber(row.max) }}</td>
                 <td>{{ row.count }} / {{ reportWindow.expected }}</td>
               </tr></tbody>

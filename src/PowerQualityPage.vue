@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import { sourceBadge } from './readingEvidence'
 import SearchHit from './SearchHit.vue'
 import './business-page.css'
@@ -384,9 +385,9 @@ function exportEvents() {
         </div>
         <div v-if="visibleEvents.length" class="pq-table-scroll" role="region" tabindex="0" aria-label="电能质量事件表">
           <table class="pq-table pq-event-table"><thead><tr><th scope="col">发生时间</th><th scope="col">事件</th><th scope="col">相别</th><th scope="col">代表读数</th><th scope="col">说明</th></tr></thead>
-            <tbody><tr v-for="event in visibleEvents" :key="event.id" :data-pq-event="event.id" :class="{ 'pq-selected-event': selectedEvent === event.id }">
+            <tbody><tr v-row-selection v-for="event in visibleEvents" :key="event.id" :data-pq-event="event.id" :class="{ 'pq-selected-event': selectedEvent === event.id }">
               <td><time :datetime="new Date(event.time).toISOString()">{{ siteClock.format(event.time) }}</time></td>
-              <th scope="row"><button type="button" class="pq-event-choice" aria-controls="pq-panel-trend" :aria-current="selectedEvent === event.id ? 'true' : undefined" @click="openEvent(event.id, true)"><span><SearchHit :text="event.label" :query="eventSearch" /></span><ArrowRight :size="13" :stroke-width="1.5" aria-hidden="true" /></button></th>
+              <th scope="row"><button type="button" data-row-select class="pq-event-choice" aria-controls="pq-panel-trend" :aria-current="selectedEvent === event.id ? 'true' : undefined" @click="openEvent(event.id, true)"><span><SearchHit :text="event.label" :query="eventSearch" /></span><ArrowRight :size="13" :stroke-width="1.5" aria-hidden="true" /></button></th>
               <td><SearchHit :text="event.phase ? `${event.phase} 相` : '三相'" :query="eventSearch" /></td><td>{{ display(event.peak) }} {{ event.unit }}</td><td><SearchHit :text="event.detail" :query="eventSearch" /></td>
             </tr></tbody></table>
         </div>

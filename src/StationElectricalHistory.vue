@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { Download, RefreshCw } from 'lucide-vue-next'
 import CompareChart from './CompareChart.vue'
@@ -118,8 +119,8 @@ function download() {
   <div v-if="detail && valid" class="station-monitor-table-scroll eh-detail" role="region" aria-label="采样明细" tabindex="0">
     <table class="station-monitor-table">
       <thead><tr><th>北京时间</th><th v-for="line in stats" :key="line.id">{{ line.name }} {{ unit }}</th></tr></thead>
-      <tbody><tr v-for="[time, values] in rows" :key="time" :data-selected="time === pin?.time">
-        <th><button type="button" class="station-monitor-link" @click="mark(time, '采样')">{{ siteDateTime(time, true) }}</button></th>
+      <tbody><tr v-row-selection v-for="[time, values] in rows" :key="time" :data-selected="time === pin?.time">
+        <th><button type="button" data-row-select class="station-monitor-link" @click="mark(time, '采样')">{{ siteDateTime(time, true) }}</button></th>
         <td v-for="(value, index) in values" :key="index">{{ format(value) }}</td>
       </tr></tbody>
     </table>

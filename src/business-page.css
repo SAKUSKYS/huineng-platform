@@ -25,7 +25,9 @@
   outline-offset: -2px;
 }
 .business-option > input:focus-visible { outline: none; }
+:where(tr:has(button[data-row-select]:enabled)) { cursor: pointer; }
 @media (hover: hover) {
+  :where(tr:has(button[data-row-select]:enabled):hover) { background-color: var(--business-hover, var(--theme-surface-muted)); }
   .business-option:hover:not([aria-pressed="true"], :has(> input:is(:checked, :disabled))) {
     background: var(--theme-surface-muted);
   }

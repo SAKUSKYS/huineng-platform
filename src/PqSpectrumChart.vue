@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import './business-page.css'
 import './pq-charts.css'
 import { computed, nextTick, ref, useId, watch } from 'vue'
@@ -199,8 +200,8 @@ watch([orders, hasValues], () => {
         <table aria-label="逐阶谐波含有率（%）">
           <thead><tr><th scope="col">阶次</th><th v-for="phase in visiblePhases" :key="phase" scope="col">{{ phase }} 相（%）</th></tr></thead>
           <tbody>
-            <tr v-for="order in orders" :key="order" :class="{ 'is-selected': order === picked }">
-              <th scope="row"><button type="button" class="pq-order-table-link" :aria-pressed="order === picked" @click="choose(order, true)">{{ order }}{{ order === 1 ? ' · 基波' : '' }}</button></th>
+            <tr v-row-selection v-for="order in orders" :key="order" :class="{ 'is-selected': order === picked }">
+              <th scope="row"><button type="button" data-row-select class="pq-order-table-link" :aria-pressed="order === picked" @click="choose(order, true)">{{ order }}{{ order === 1 ? ' · 基波' : '' }}</button></th>
               <td v-for="phase in visiblePhases" :key="phase">{{ readingText(value(order, phase)) }}</td>
             </tr>
           </tbody>

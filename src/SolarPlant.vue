@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import { sourceBadge } from './readingEvidence'
 import { computed, ref, watch } from 'vue'
 import { Activity, Download, Gauge, RefreshCw, Sun, Zap } from 'lucide-vue-next'
@@ -314,8 +315,8 @@ function exportRows() {
           <thead><tr><th>设备 / 编号</th><th>网关 / 地址</th><th>状态</th><th>有效测点</th><th>有功 (kW)</th><th>交流额定 (kW)</th>
             <th>今日发电 (kWh)</th><th>今日覆盖</th><th>最近上报</th></tr></thead>
           <tbody>
-            <tr v-for="{item,status,day,recovered} in inverterRows" :key="item.code" :data-inverter="item.code">
-              <th><button type="button" class="pv-zoom" :aria-pressed="device?.code === item.code" @click="selectDevice(item.code)">{{ item.name }}</button><small>{{ item.code }}</small></th>
+            <tr v-row-selection v-for="{item,status,day,recovered} in inverterRows" :key="item.code" :data-inverter="item.code">
+              <th><button data-row-select type="button" class="pv-zoom" :aria-pressed="device?.code === item.code" @click="selectDevice(item.code)">{{ item.name }}</button><small>{{ item.code }}</small></th>
               <td>{{ item.gatewayId }}<small v-if="item.binding">地址 {{ item.binding.address }}</small></td>
               <td :class="{ 'pv-warning': status !== '在线' }">{{ status }}<small v-if="recovered">含离线补传</small></td>
               <td>{{ item.points.size }} / {{ item.keys.size }}</td><td>{{ gatewayReading(item,'p') }}</td><td>{{ fmt(item.binding?.ratedKw) }}</td>

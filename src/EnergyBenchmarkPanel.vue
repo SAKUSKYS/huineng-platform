@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import './energy-benchmark.css'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ChartColumnIncreasing, Download, Plus, RefreshCw } from 'lucide-vue-next'
@@ -383,7 +384,7 @@ onBeforeUnmount(() => window.removeEventListener('storage', storageChanged))
             <button type="button" class="button outline" :disabled="pending || !daily.length" @click="exportBenchmark"><Download :size="15" aria-hidden="true" />导出 CSV</button></header>
           <div class="benchmark-scroll" role="region" aria-label="同日产品对标表" tabindex="0"><table class="benchmark-table">
             <thead><tr><th scope="col">产品</th><th scope="col">产量 / 产值（元）</th><th scope="col">用电量（kWh）</th><th scope="col">单位产品电耗 / 目标差</th><th scope="col">万元产值电耗 / 目标差</th><th scope="col">来源与状态</th></tr></thead>
-            <tbody><tr v-for="row in latest" :key="row.product.id" :class="{ 'benchmark-selected': row.product.id === selected.id }"><th scope="row"><button type="button" class="detail-link" :aria-pressed="row.product.id === selected.id" @click="selectedId = row.product.id">{{ row.product.name }}</button><small>单位：{{ row.product.unit }}</small></th>
+            <tbody><tr v-row-selection v-for="row in latest" :key="row.product.id" :class="{ 'benchmark-selected': row.product.id === selected.id }"><th scope="row"><button data-row-select type="button" class="detail-link" :aria-pressed="row.product.id === selected.id" @click="selectedId = row.product.id">{{ row.product.name }}</button><small>单位：{{ row.product.unit }}</small></th>
               <td>{{ row.output ? fixedText(row.output.quantity, 3) : '—' }} / {{ row.output ? fixedText(row.output.cents, 2) : '—' }}</td>
               <td>{{ display(row.energy) }}</td><td>{{ display(row.byUnit) }} / {{ difference(row.unitGap) }} kWh/{{ row.product.unit }}</td>
               <td>{{ display(row.byValue) }} / {{ difference(row.valueGap) }} kWh/万元</td>

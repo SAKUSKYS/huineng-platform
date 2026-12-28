@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import './business-page.css'
 import './station-monitoring.css'
 import { computed, inject, nextTick, ref, type Ref } from 'vue'
@@ -338,8 +339,8 @@ function viewTrend(event: MonitoringEvent) {
             <div v-if="visibleDevices.length" class="station-monitor-table-scroll" role="region" aria-label="站房设备列表" tabindex="0">
               <table class="station-monitor-table">
                 <thead><tr><th scope="col">设备 / 位置</th><th scope="col">主指标</th><th scope="col">状态</th></tr></thead>
-                <tbody><tr v-for="device in visibleDevices" :key="device.id" :data-monitor-device="device.id" :data-selected="selectedDevice?.id === device.id">
-                  <th scope="row"><button type="button" class="station-monitor-choice" :aria-pressed="selectedDevice?.id === device.id"
+                <tbody><tr v-row-selection v-for="device in visibleDevices" :key="device.id" :data-monitor-device="device.id" :data-selected="selectedDevice?.id === device.id">
+                  <th scope="row"><button type="button" data-row-select class="station-monitor-choice" :aria-pressed="selectedDevice?.id === device.id"
                     @click="chooseDevice(device.id)">{{ device.name }}</button>
                     <small>{{ device.location }}</small></th>
                   <td>{{ labelWithUnit(device, device.metrics[0]) }}<small>{{ device.metrics[0].label }}</small></td>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vRowSelection } from './rowSelection'
 import { computed, nextTick, ref } from 'vue'
 import { ArrowUpRight, ChevronRight, Download, PanelsTopLeft, Table2 } from 'lucide-vue-next'
 import { historyLimit, parseQueryTime, queryLocalTime } from './dataQuery'
@@ -155,17 +156,17 @@ function snapshot() {
         <div v-if="visible.length" class="station-monitor-table-scroll se-scroll" tabindex="0" role="region" aria-label="配电设备目录">
           <table v-if="wide" class="station-monitor-table se-wide-table">
             <thead><tr><th v-for="title in titles" :key="title" scope="col">{{ title }}</th></tr></thead>
-            <tbody><tr v-for="device in visible" :key="device.id" :data-selected="device.id === selected?.id">
-              <th scope="row"><button class="station-monitor-link" type="button" @click="select(device)">{{ device.name }}<ChevronRight :size="14" /></button></th>
+            <tbody><tr v-row-selection v-for="device in visible" :key="device.id" :data-selected="device.id === selected?.id">
+              <th scope="row"><button data-row-select class="station-monitor-link" type="button" @click="select(device)">{{ device.name }}<ChevronRight :size="14" /></button></th>
               <td>{{ device.position }}</td><td :class="{ 'se-warning': device.status !== '在线' }">{{ device.status }}</td>
               <td v-for="key in columns" :key="key">{{ valueText(key, cell(device, key)) }}</td>
             </tr></tbody>
           </table>
           <table v-else class="station-monitor-table se-list">
             <thead><tr><th>设备 / 开关</th><th>有功 / 线电压</th><th>温度 ℃</th></tr></thead>
-            <tbody><tr v-for="device in visible" :key="device.id" :data-selected="device.id === selected?.id" :data-cabinet="device.id" @click="select(device)">
+            <tbody><tr v-row-selection v-for="device in visible" :key="device.id" :data-selected="device.id === selected?.id" :data-cabinet="device.id">
               <th scope="row">
-                <button class="station-monitor-choice" type="button" :aria-pressed="device.id === selected?.id">{{ device.name }}</button>
+                <button data-row-select class="station-monitor-choice" type="button" @click="select(device)" :aria-pressed="device.id === selected?.id">{{ device.name }}</button>
                 <small>{{ isDistributionProject ? device.code : device.id }} ·
                   <span :class="{ 'se-warning': device.status !== '在线' }">{{ device.status !== '在线' || !device.points.has('s') ? device.status : device.position }}</span>
                 </small>
