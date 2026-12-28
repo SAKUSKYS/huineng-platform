@@ -401,17 +401,17 @@ function exportCsv() {
       </section>
       <p class="energy-note">试算规则 · 同期均值取响应日前第 2 至 6 天，至少两天完整。削减量按基线减实绩，反送按零用电。净响应电量达到目标后按目标电量 × 单价试算，未达标为零。仅供复盘。</p>
     </template>
-    <OpsDialog v-if="naming" title="保存响应方案" :subtitle="circuit.name + ' · ' + settings.date + ' · ' + responsePeriod(settings)" :busy="saving" @close="closeEditors">
+    <OpsDialog v-if="naming" title="保存响应方案" :subtitle="circuit.name + ' · ' + settings.date + ' · ' + responsePeriod(settings)" :busy="saving" v-slot="{ close: dismissDialog }" @close="closeEditors">
       <form @submit.prevent="save">
         <label class="energy-field">方案名称<input v-model="name" required maxlength="48" :disabled="saving"></label>
         <p>{{ project ? '项目库 · 当前账号' : '本机 · 当前账号' }} · 保留基线、实绩和试算参数，不申报、不下发。</p>
         <p v-if="failure || (!project && storageError)" class="warn" role="alert">{{ failure || storageError }}</p>
-        <footer><button class="energy-button" type="button" :disabled="saving" @click="closeEditors">取消</button>
+        <footer><button class="energy-button" type="button" :disabled="saving" @click="dismissDialog">取消</button>
           <button v-if="failure" type="button" class="energy-button" @click="reload">重新载入</button>
           <button v-else class="energy-button energy-primary" :disabled="!name.trim() || !canSave">{{ saving ? '保存中…' : '保存快照' }}</button></footer>
       </form>
     </OpsDialog>
-    <OpsDialog v-if="importing && selectedCase" title="迁入响应方案" :subtitle="circuit.name" :busy="saving" @close="closeEditors">
+    <OpsDialog v-if="importing && selectedCase" title="迁入响应方案" :subtitle="circuit.name" :busy="saving" v-slot="{ close: dismissDialog }" @close="closeEditors">
       <form @submit.prevent="canSave && selectedCase && append(selectedCase)">
         <label class="energy-field">本机方案<select v-model="selectedLocal" :disabled="saving || !!failure">
           <option v-for="(item, i) in candidates" :key="i" :value="i">{{ item.date }} · {{ item.name }}</option>
@@ -420,7 +420,7 @@ function exportCsv() {
         <p>历史截至 {{ siteDateTime(selectedCase.capturedAt, true) }} · 基线 {{ basisText(selectedCase) }}</p>
         <p>保留本机原件。迁入后按新记录参与统计，时段重叠时优先计入最新有效方案。</p>
         <p v-if="failure" class="warn" role="alert">{{ failure }}</p>
-        <footer><button type="button" class="energy-button" :disabled="saving" @click="closeEditors">取消</button>
+        <footer><button type="button" class="energy-button" :disabled="saving" @click="dismissDialog">取消</button>
           <button v-if="failure" type="button" class="energy-button" @click="reload">重新载入</button>
           <button v-else class="energy-button energy-primary" :disabled="!canSave">{{ saving ? '迁入中…' : '确认迁入' }}</button>
         </footer>

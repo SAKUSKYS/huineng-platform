@@ -141,7 +141,7 @@ async function apply() {
         <span v-else-if="error && error !== problem" class="ss-message" role="alert">{{ error }}</span>
         <button v-if="!readOnly" class="ss-save" type="button" :disabled="!canSave" @click="confirm = 'save'">保存储能参数</button>
       </footer>
-      <OpsDialog v-if="confirm" :title="confirm === 'reset' ? '恢复储能默认值' : '确认储能参数'" :subtitle="name" @close="confirm = undefined">
+      <OpsDialog v-if="confirm" :title="confirm === 'reset' ? '恢复储能默认值' : '确认储能参数'" :subtitle="name" v-slot="{ close: dismissDialog }" @close="confirm = undefined">
         <p v-if="dirty">其他页面已更改设置，请关闭并重新读取。</p>
         <p v-else-if="confirm === 'reset'">将移除当前账号的{{ remote ? '项目库参数' : '本机参数' }}，关闭 SOC 提示并恢复原试算单价。{{ simulation ? '循环分析恢复默认参数。' : '循环分析需重新填写现场参数。' }}</p>
         <template v-else>
@@ -149,7 +149,7 @@ async function apply() {
           <p>{{ draft.customPrice ? '储能专用单价' : stationPrice.label }} · {{ tariffKinds.map(k => k + ' ' + plan.rates[k]).join(' / ') }} 元/kWh</p>
         </template>
         <div class="ops-form-actions">
-          <button type="button" class="ops-button" @click="confirm = undefined">取消</button>
+          <button type="button" class="ops-button" @click="dismissDialog">取消</button>
           <button type="button" class="ops-button ops-primary" :disabled="dirty || unavailable || busy" @click="apply">{{ confirm === 'reset' ? '确认恢复' : '确认保存' }}</button>
         </div>
       </OpsDialog>

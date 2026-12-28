@@ -287,12 +287,12 @@ onBeforeUnmount(() => active?.abort())
           <td><span :class="{ 'custom-report-warning': row.state !== '可用' }">{{ row.state }}</span><small v-if="row.source">{{ row.source }}</small></td></tr></tbody>
       </table></div>
     </section>
-    <OpsDialog v-if="dialog" :title="dialog === 'save' ? '另存报表模板' : dialog === 'rename' ? '重命名模板' : '删除报表模板'" @close="state !== 'saving' && (dialog = undefined)">
+    <OpsDialog v-if="dialog" :title="dialog === 'save' ? '另存报表模板' : dialog === 'rename' ? '重命名模板' : '删除报表模板'" :busy="state === 'saving'" v-slot="{ close: dismissDialog }" @close="state !== 'saving' && (dialog = undefined)">
       <form class="ops-form" @submit.prevent="saveTemplate">
         <p v-if="dialog === 'delete'" class="ops-full">删除「{{ selected?.name }}」？</p>
         <label v-else class="ops-field ops-full"><span>模板名称</span><input v-model="name" required maxlength="40" /></label>
         <p v-if="editError" class="ops-error ops-full" role="alert">{{ editError }}</p>
-        <div class="ops-form-actions ops-full"><button type="button" class="ops-button" :disabled="state === 'saving'" @click="dialog = undefined">取消</button>
+        <div class="ops-form-actions ops-full"><button type="button" class="ops-button" :disabled="state === 'saving'" @click="dismissDialog">取消</button>
           <button type="submit" class="ops-button ops-primary" :disabled="!writable">{{ dialog === 'delete' ? '删除模板' : '保存模板' }}</button></div>
       </form>
     </OpsDialog>

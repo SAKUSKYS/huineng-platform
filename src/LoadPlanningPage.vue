@@ -338,12 +338,12 @@ function exportCsv() {
         :forecast="forecast.map(s => s.forecast)" :index="index" :error="failure || saveError" :project="project" :busy="saving"
         :needs-reload="!!failure" @reload="reloadPlan" @close="editing = false" @save="savePlan" />
       <OpsDialog v-if="importing && importable" title="迁入用电计划" :subtitle="circuit.name + ' · ' + date"
-        :busy="saving" @close="closeEditors">
+        :busy="saving" v-slot="{ close: dismissDialog }" @close="closeEditors">
         <div class="import-plan">
           <strong>{{ importable.values.filter(v => v !== null).length }}/48 段 · {{ numberText(importEnergy) }} kWh · 阈值 ±{{ importable.threshold }}%</strong>
           <p>仅迁入当前草案，保留本机原件。项目库按当前时间记录，已进入执行日的计划将标为历史试编。</p>
           <p v-if="failure" class="warn" role="alert">{{ failure }}</p>
-          <footer><button class="energy-button" :disabled="saving" @click="closeEditors">取消</button>
+          <footer><button class="energy-button" :disabled="saving" @click="dismissDialog">取消</button>
             <button v-if="failure" class="energy-button" @click="reloadPlan">重新载入</button>
             <button v-else class="energy-button energy-primary" :disabled="!available" @click="savePlan(importable)">{{ saving ? '迁入中…' : '确认迁入' }}</button>
           </footer>

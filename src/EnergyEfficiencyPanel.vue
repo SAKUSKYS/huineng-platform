@@ -286,7 +286,7 @@ function download() {
         <p v-else class="benchmark-message">本回路暂无节能项目</p>
       </section>
     </template>
-    <OpsDialog v-if="dialog" :title="dialogTitle" :subtitle="point?.name" :busy="busy" @close="dialog = undefined">
+    <OpsDialog v-if="dialog" :title="dialogTitle" :subtitle="point?.name" :busy="busy" v-slot="{ close: dismissDialog }" @close="dialog = undefined">
       <form class="ops-form" @submit.prevent="submit">
         <template v-if="dialog === 'budget'">
           <label class="ops-field"><span>24 小时预算（kWh）</span><input v-model="targetDay" inputmode="decimal" maxlength="16" placeholder="留空取消" /></label>
@@ -301,7 +301,7 @@ function download() {
         <p v-else class="ops-full">确认删除项目「{{ draft.name }}」？</p>
         <p v-if="message" class="ops-error ops-full" role="alert">{{ message }}</p>
         <div class="ops-form-actions ops-full">
-          <button type="button" class="ops-button" :disabled="busy" @click="dialog = undefined">取消</button>
+          <button type="button" class="ops-button" :disabled="busy" @click="dismissDialog">取消</button>
           <button type="submit" class="ops-button ops-primary" :disabled="busy || !writable">{{ dialog === 'remove' ? '确认删除' : '保存' }}</button>
         </div>
       </form>

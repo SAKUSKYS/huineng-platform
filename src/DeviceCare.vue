@@ -151,7 +151,7 @@ onBeforeUnmount(()=>controller.abort())
         </div>
       </article>
     </div>
-    <OpsDialog v-if="editing" :title="titles[editing]" :busy="busy" @close="editing=undefined">
+    <OpsDialog v-if="editing" :title="titles[editing]" :busy="busy" v-slot="{ close: dismissDialog }" @close="editing=undefined">
       <form @submit.prevent="save">
         <label v-if="primary" class="whole">名称<input required maxlength="80" v-model.trim="draft.title"></label>
         <template v-if="editing==='contract'">
@@ -172,7 +172,7 @@ onBeforeUnmount(()=>controller.abort())
         <label class="whole">说明<textarea v-model.trim="draft.note" maxlength="600" :required="!primary" rows="3"/></label>
         <label class="whole">PDF 附件 · 1 MiB 以内<input type="file" accept=".pdf" @change="attach" :required="editing==='document'"/></label>
         <p v-if="formError" class="whole warn" role="alert">{{formError}}</p>
-        <footer class="whole actions"><button type="button" class="ops-button" :disabled="busy" @click="editing=undefined">取消</button><button type="submit" class="ops-button" :disabled="busy">保存登记</button></footer>
+        <footer class="whole actions"><button type="button" class="ops-button" :disabled="busy" @click="dismissDialog">取消</button><button type="submit" class="ops-button" :disabled="busy">保存登记</button></footer>
       </form>
     </OpsDialog>
   </section>

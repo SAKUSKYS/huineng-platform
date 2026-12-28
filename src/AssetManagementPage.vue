@@ -475,7 +475,7 @@ onBeforeUnmount(() => controller.abort())
     </section>
 
     <OpsDialog v-if="dialogMode" :key="dialogMode" :title="dialogMode === 'view' ? '资产详情' : dialogMode === 'edit' ? '编辑资产' : '登记资产'"
-      :subtitle="selectedAsset ? selectedAsset.code + ' · ' + selectedAsset.name : undefined" @close="closeRecord">
+      :subtitle="selectedAsset ? selectedAsset.code + ' · ' + selectedAsset.name : undefined" v-slot="{ close: dismissDialog }" @close="closeRecord">
       <template v-if="dialogMode === 'view' && selectedAsset">
         <dl class="ops-grid asset-record-details">
           <div><dt>资产类别</dt><dd>{{ selectedAsset.category }}</dd></div>
@@ -522,7 +522,7 @@ onBeforeUnmount(() => controller.abort())
         <p v-if="formError" class="ops-error ops-full" role="alert">{{ formError }}</p>
         <div class="ops-form-actions ops-full">
           <button v-if="formError && selectedAsset" type="button" class="ops-button asset-reload-button" :disabled="loading || saving" @click="reloadDraft">载入最新版本</button>
-          <button class="ops-button" type="button" :disabled="saving" @click="closeRecord">取消</button>
+          <button class="ops-button" type="button" :disabled="saving" @click="dismissDialog">取消</button>
           <button class="ops-button ops-primary" type="submit" :disabled="saving">{{ saving ? '正在保存…' : '保存资产' }}</button>
         </div>
       </form>

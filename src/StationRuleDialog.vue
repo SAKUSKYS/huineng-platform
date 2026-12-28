@@ -101,7 +101,7 @@ function submit() {
 </script>
 
 <template>
-  <OpsDialog :title="title" :subtitle="action === 'save' ? undefined : form.name" :busy="busy" @close="emit('close')">
+  <OpsDialog :title="title" :subtitle="action === 'save' ? undefined : form.name" :busy="busy" v-slot="{ close: dismissDialog }" @close="emit('close')">
     <form ref="fields" class="ops-form automation-form station-rule-form" @submit.prevent="submit">
       <template v-if="action === 'save'">
         <label class="ops-field"><span>规则名称</span><input v-model="form.name" required maxlength="60" /></label>
@@ -184,7 +184,7 @@ function submit() {
       <p v-else class="automation-dialog-copy ops-full">删除后停止值守，保留已有事件记录。</p>
       <p v-if="issue || error" class="ops-error ops-full" role="alert">{{ issue || error }}</p>
       <div class="ops-form-actions ops-full">
-        <button type="button" class="ops-button" :disabled="busy" @click="emit('close')">{{ conflict ? '关闭' : '取消' }}</button>
+        <button type="button" class="ops-button" :disabled="busy" @click="dismissDialog">{{ conflict ? '关闭' : '取消' }}</button>
         <button type="submit" class="ops-button" :class="action === 'save' ? 'ops-primary' : 'automation-delete'" :disabled="busy || conflict">
           {{ action === 'save' ? '保存规则' : action === 'delete' ? '确认删除' : '确认强制停用' }}
         </button>

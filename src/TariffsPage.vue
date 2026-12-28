@@ -197,7 +197,7 @@ function exportCsv() {
       <button class="tariff-text-button" @click="openImport">选择迁入</button>
     </div>
     <p v-if="feedback" class="business-success" role="status">{{ feedback }}</p>
-    <OpsDialog v-if="editing === 'import'" title="迁入本机电价" subtitle="仅填入本人账户的空缺项，保留本机原件" :busy="saving" @close="close">
+    <OpsDialog v-if="editing === 'import'" title="迁入本机电价" subtitle="仅填入本人账户的空缺项，保留本机原件" :busy="saving" v-slot="{ close: dismissDialog }" @close="close">
       <label v-if="candidates.plan" class="tariff-import-item">
         <input v-model="importPlan" type="checkbox" aria-label="迁入基础价" :disabled="blocked || saving" />
         <span><strong>本机共享基础价</strong> · {{ candidates.plan.bands.length }} 个时段
@@ -216,7 +216,7 @@ function exportCsv() {
       </label>
       <p v-if="error || warning" class="business-warning" role="alert">{{ error || warning }}</p>
       <footer class="tariff-editor-actions">
-        <button class="energy-button" :disabled="saving" @click="close">取消</button>
+        <button class="energy-button" :disabled="saving" @click="dismissDialog">取消</button>
         <button v-if="blocked" class="energy-button energy-primary" @click="reload">重新读取</button>
         <button v-else class="energy-button energy-primary" :disabled="!canImport || !(importPlan || importBook)" @click="confirmImport">{{ saving ? '正在迁入…' : '确认迁入' }}</button>
       </footer>

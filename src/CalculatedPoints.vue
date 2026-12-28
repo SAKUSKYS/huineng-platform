@@ -366,11 +366,11 @@ async function submit(action: 'preview' | 'save' | 'delete') {
         </template>
       </section>
     </div>
-    <OpsDialog v-if="deleting" title="删除虚拟测点" :subtitle="deleting.name" :busy="busy" @close="cancel">
+    <OpsDialog v-if="deleting" title="删除虚拟测点" :subtitle="deleting.name" :busy="busy" v-slot="{ close: dismissDialog }" @close="cancel">
       <p class="expression">{{ deleting.formula }}</p>
       <p class="warn" v-if="error" role="alert">{{ error }}</p>
       <div class="form-actions">
-        <button class="btn" type="button" :disabled="busy" @click="cancel">{{ conflict ? '重新读取' : '取消' }}</button>
+        <button class="btn" type="button" :disabled="busy" @click="conflict ? cancel() : dismissDialog()">{{ conflict ? '重新读取' : '取消' }}</button>
         <button class="btn danger" type="button" :disabled="busy || conflict" @click="submit('delete')">确认删除</button>
       </div>
     </OpsDialog>

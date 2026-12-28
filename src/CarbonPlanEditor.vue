@@ -165,7 +165,7 @@ onBeforeUnmount(() => importRequest?.abort())
 </script>
 
 <template>
-  <OpsDialog :title="heading" @close="emit('close')">
+  <OpsDialog :title="heading" v-slot="{ close: dismissDialog }" @close="emit('close')">
     <form class="ops-form carbon-editor" @submit.prevent="submit">
       <template v-if="deleteMode">
         <p class="ops-full">{{ removalName }}</p>
@@ -214,7 +214,7 @@ onBeforeUnmount(() => importRequest?.abort())
       </template>
       <p v-if="error || storageError" class="ops-full ops-error" role="alert">{{ error || storageError }}</p>
       <div class="ops-form-actions ops-full">
-        <button type="button" class="ops-button" @click="emit('close')">取消</button>
+        <button type="button" class="ops-button" @click="dismissDialog">取消</button>
         <button v-if="!blocked" type="submit" class="ops-button ops-primary" :disabled="pending">{{ deleteMode ? '确认移除' : '保存' }}</button>
       </div>
     </form>

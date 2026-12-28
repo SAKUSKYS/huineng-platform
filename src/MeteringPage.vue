@@ -429,7 +429,7 @@ function exportTable() {
       </section>
     </template>
 
-    <OpsDialog v-if="form" :busy="saving" :title="form === 'meter' ? (meters.length ? '新增分项表' : '登记总表') : form === 'bill' ? '确认归档账单' : form === 'replacement' ? '登记换表' : '录入抄表'" @close="form = undefined">
+    <OpsDialog v-if="form" :busy="saving" :title="form === 'meter' ? (meters.length ? '新增分项表' : '登记总表') : form === 'bill' ? '确认归档账单' : form === 'replacement' ? '登记换表' : '录入抄表'" v-slot="{ close: dismissDialog }" @close="form = undefined">
       <form v-if="form === 'meter'" class="ops-form" @submit.prevent="registerMeter">
         <p class="ops-full metering-note">{{ station?.name }} · {{ meterMedia[medium].label }} · {{ meters.length ? '分项表' : '总表' }}</p>
         <label class="ops-field"><span>表计名称</span><input v-model="meterName" required maxlength="48" /></label>
@@ -438,7 +438,7 @@ function exportTable() {
         <label class="ops-field"><span>日用量上限（{{ meterMedia[medium].unit }}）</span><input v-model="limit" type="text" inputmode="numeric" required maxlength="9" /></label>
         <p v-if="formError" class="ops-error ops-full" role="alert">{{ formError }}</p>
         <div class="ops-form-actions ops-full">
-          <button type="button" class="ops-button" :disabled="saving" @click="form = undefined">取消</button>
+          <button type="button" class="ops-button" :disabled="saving" @click="dismissDialog">取消</button>
           <button type="submit" class="ops-button ops-primary" :disabled="saving">登记表计</button>
         </div>
       </form>
@@ -447,7 +447,7 @@ function exportTable() {
         <label class="ops-field"><span>单价（元/{{ meterMedia[medium].unit }}）</span><input v-model="price" type="text" inputmode="decimal" required maxlength="16" /></label>
         <p class="ops-full metering-bill-preview">账单金额 <strong>{{ billPreview === undefined ? '—' : `${money(billPreview)} 元` }}</strong></p>
         <p v-if="formError" class="ops-error ops-full" role="alert">{{ formError }}</p>
-        <div class="ops-form-actions ops-full"><button type="button" class="ops-button" @click="form = undefined">取消</button>
+        <div class="ops-form-actions ops-full"><button type="button" class="ops-button" @click="dismissDialog">取消</button>
           <button type="submit" class="ops-button ops-primary" :disabled="saving || billPreview === undefined">归档账单</button></div>
       </form>
       <form v-else-if="meter" class="ops-form" @submit.prevent="submitReading">
@@ -462,7 +462,7 @@ function exportTable() {
         <label class="ops-field ops-full"><span>{{ form === 'replacement' ? '换表说明' : '备注' }}</span><textarea v-model="note" rows="2" maxlength="200" :required="form === 'replacement' || warning" /></label>
         <label v-if="warning" class="ops-full metering-check"><input v-model="confirmed" type="checkbox" />已核对异常读数</label>
         <p v-if="formError" class="ops-error ops-full" role="alert">{{ formError }}</p>
-        <div class="ops-form-actions ops-full"><button type="button" class="ops-button" @click="form = undefined">取消</button>
+        <div class="ops-form-actions ops-full"><button type="button" class="ops-button" @click="dismissDialog">取消</button>
           <button type="submit" class="ops-button ops-primary" :disabled="saving">保存记录</button></div>
       </form>
     </OpsDialog>

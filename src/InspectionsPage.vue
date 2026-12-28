@@ -207,7 +207,7 @@ async function execute() {
       </footer>
     </section>
 
-    <OpsDialog v-if="dialog === 'edit'" :title="selected ? '编辑计划' : '新建计划'" @close="close">
+    <OpsDialog v-if="dialog === 'edit'" :title="selected ? '编辑计划' : '新建计划'" :busy="busy" v-slot="{ close: dismissDialog }" @close="close">
       <form class="ops-form" @submit.prevent="save">
         <label class="ops-field"><span>设备</span><select v-model="formDevice" aria-label="设备" required><option value="">选择设备</option><option v-for="name in devices" :key="name" :value="name">{{ name }}</option></select></label>
         <label class="ops-field"><span>计划名称</span><input v-model="planName" aria-label="计划名称" maxlength="100" required></label>
@@ -216,13 +216,13 @@ async function execute() {
         <label class="ops-field ops-full"><span>检查内容</span><textarea v-model="checklist" aria-label="检查内容" maxlength="1000" rows="4" required /></label>
         <p v-if="mutationError" class="ops-error ops-full" role="alert">{{ mutationError }}</p>
         <div class="ops-form-actions ops-full">
-          <button type="button" class="ops-button" :disabled="busy" @click="close">取消</button>
+          <button type="button" class="ops-button" :disabled="busy" @click="dismissDialog">取消</button>
           <button type="submit" class="ops-button ops-primary" :disabled="busy">保存计划</button>
         </div>
       </form>
     </OpsDialog>
 
-    <OpsDialog v-else-if="dialog === 'execute' && selected" title="执行巡检" :subtitle="selected.id" @close="close">
+    <OpsDialog v-else-if="dialog === 'execute' && selected" title="执行巡检" :subtitle="selected.id" :busy="busy" v-slot="{ close: dismissDialog }" @close="close">
       <section class="ops-section execution-summary">
         <h3>{{ selected.name }}</h3>
         <dl class="ops-grid">
@@ -236,7 +236,7 @@ async function execute() {
         <label class="ops-field ops-full"><span>巡检说明</span><textarea v-model="note" aria-label="巡检说明" maxlength="1000" rows="4" :required="result === 'abnormal'" /></label>
         <p v-if="mutationError" class="ops-error ops-full" role="alert">{{ mutationError }}</p>
         <div class="ops-form-actions ops-full">
-          <button type="button" class="ops-button" :disabled="busy" @click="close">取消</button>
+          <button type="button" class="ops-button" :disabled="busy" @click="dismissDialog">取消</button>
           <button type="submit" class="ops-button ops-primary" :disabled="busy">保存巡检记录</button>
         </div>
       </form>

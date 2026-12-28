@@ -280,7 +280,7 @@ function download() {
       <p v-if="!total.valid && total.energy != null && policy.basis === 'previous'" class="shift-hint">暂无可判定的前日同期时段。<button class="shift-link" type="button" @click="editPolicy">改用前一小时或目标负荷对照</button></p>
 
     </template>
-    <OpsDialog v-if="draft" title="排班与基准" :subtitle="selected?.name + ' · 本机按回路保存，历史按当前规则重算'" @close="draft = undefined">
+    <OpsDialog v-if="draft" title="排班与基准" :subtitle="selected?.name + ' · 本机按回路保存，历史按当前规则重算'" v-slot="{ close: dismissDialog }" @close="draft = undefined">
       <form class="shift-form" @submit.prevent="applyPolicy">
         <div class="energy-toolbar">
           <strong>每日排班 · 北京时间</strong>
@@ -300,7 +300,7 @@ function download() {
         <p v-if="editingError" class="warn" role="alert">{{ editingError }}</p>
         <div class="energy-actions">
           <button type="button" class="shift-link" @click="draft = defaultPolicy()">恢复默认</button>
-          <button type="button" class="energy-button" @click="draft = undefined">取消</button>
+          <button type="button" class="energy-button" @click="dismissDialog">取消</button>
           <button type="submit" class="energy-button energy-primary">应用设置</button>
         </div>
       </form>

@@ -148,7 +148,7 @@ onBeforeUnmount(() => controller.abort())
       <CustomerAccessMatrix v-if="directory" :groups="filtered" :permissions="directory.permissions" />
     </section>
 
-    <OpsDialog v-if="mode" :title="titles[mode]" :subtitle="selected?.name" @close="close">
+    <OpsDialog v-if="mode" :title="titles[mode]" :subtitle="selected?.name" v-slot="{ close: dismissDialog }" @close="close">
       <form class="ops-form customer-access-form" @submit.prevent="submit">
         <label v-if="mode === 'create' || mode === 'edit'" class="ops-field ops-full"><span>权限组名称</span><input v-model="name" required maxlength="48" autocomplete="off" /></label>
         <CustomerPermissionSummary v-if="mode === 'view'" class="ops-full" :permissions="directory?.permissions ?? []" :configured="effective" />
@@ -179,7 +179,7 @@ onBeforeUnmount(() => controller.abort())
 
         <p v-if="error" class="ops-error ops-full" role="alert">{{ error }}</p>
         <div class="ops-form-actions ops-full">
-          <button class="ops-button" type="button" :disabled="busy" @click="close">{{ mode === 'view' ? '关闭' : '取消' }}</button>
+          <button class="ops-button" type="button" :disabled="busy" @click="dismissDialog">{{ mode === 'view' ? '关闭' : '取消' }}</button>
           <button v-if="mode !== 'view'" class="ops-button" :class="mode === 'delete' ? 'customer-access-danger' : 'ops-primary'" type="submit" :disabled="busy">
             {{ busy ? '正在处理…' : mode === 'delete' ? '确认删除' : '保存权限组' }}
           </button>

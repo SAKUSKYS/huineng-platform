@@ -32,7 +32,7 @@ function save() {
 </script>
 
 <template>
-  <OpsDialog :title="previous ? '编辑缺陷' : '登记缺陷'" @close="emit('close')">
+  <OpsDialog :title="previous ? '编辑缺陷' : '登记缺陷'" v-slot="{ close: dismissDialog }" @close="emit('close')">
     <form class="ops-form" @submit.prevent="save">
       <label class="ops-field ops-full"><span>缺陷标题</span><input v-model="title" maxlength="100" required /></label>
       <label class="ops-field"><span>缺陷设备</span><select v-model="device" required>
@@ -51,7 +51,7 @@ function save() {
       </select></label>
       <p v-if="validation || error" class="ops-full ops-error" role="alert">{{ validation || error }}</p>
       <div class="ops-form-actions ops-full">
-        <button class="ops-button" type="button" @click="emit('close')">取消</button>
+        <button class="ops-button" type="button" @click="dismissDialog">取消</button>
         <button class="ops-button ops-primary" type="submit">保存缺陷</button>
       </div>
     </form>

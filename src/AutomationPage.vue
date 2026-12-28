@@ -278,7 +278,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
       </section>
     </div>
 
-    <OpsDialog v-if="edit && store.editable.value" :title="edit.version ? '编辑联动规则' : '新建联动规则'" @close="closeEdit">
+    <OpsDialog v-if="edit && store.editable.value" :title="edit.version ? '编辑联动规则' : '新建联动规则'" :busy="busy" v-slot="{ close: dismissDialog }" @close="closeEdit">
       <form class="ops-form automation-form" @submit.prevent="saveRule">
         <label class="ops-field"><span>规则名称</span><input v-model="edit.name" maxlength="48" required /></label>
         <label class="ops-field"><span>提醒等级</span><select v-model.number="edit.level" aria-label="提醒等级"><option v-for="(label, level) in alarmLevelNames" :key="level" :value="level">{{ label }}</option></select></label>
@@ -329,14 +329,14 @@ onBeforeUnmount(() => window.clearInterval(timer))
           </ul>
         </section>
         <p v-if="formError" class="ops-error ops-full" role="alert">{{ formError }}</p>
-        <div class="ops-form-actions ops-full"><button class="ops-button" type="button" :disabled="busy" @click="closeEdit">取消</button><button class="ops-button ops-primary" type="submit" :disabled="busy">保存规则</button></div>
+        <div class="ops-form-actions ops-full"><button class="ops-button" type="button" :disabled="busy" @click="dismissDialog">取消</button><button class="ops-button ops-primary" type="submit" :disabled="busy">保存规则</button></div>
       </form>
     </OpsDialog>
 
-    <OpsDialog v-if="deleting && store.editable.value" title="删除联动规则" :subtitle="deleting.name" @close="!busy && (deleting = undefined)">
+    <OpsDialog v-if="deleting && store.editable.value" title="删除联动规则" :subtitle="deleting.name" :busy="busy" v-slot="{ close: dismissDialog }" @close="!busy && (deleting = undefined)">
       <p class="automation-dialog-copy">停用后保留联动记录。</p>
       <p v-if="formError" class="ops-error" role="alert">{{ formError }}</p>
-      <div class="ops-line-actions"><button class="ops-button" type="button" :disabled="busy" @click="deleting = undefined">取消</button><button class="ops-button automation-delete" type="button" :disabled="busy" @click="deleteRule">确认删除</button></div>
+      <div class="ops-line-actions"><button class="ops-button" type="button" :disabled="busy" @click="dismissDialog">取消</button><button class="ops-button automation-delete" type="button" :disabled="busy" @click="deleteRule">确认删除</button></div>
     </OpsDialog>
     </template>
   </main>

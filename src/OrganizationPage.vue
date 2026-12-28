@@ -230,7 +230,7 @@ onBeforeUnmount(() => controller.abort())
       </div>
     </section>
 
-    <OpsDialog v-if="action" :title="title" :subtitle="action.item?.name ?? (action.kind === 'position' ? selected?.name : undefined)" @close="action = undefined">
+    <OpsDialog v-if="action" :title="title" :subtitle="action.item?.name ?? (action.kind === 'position' ? selected?.name : undefined)" v-slot="{ close: dismissDialog }" @close="action = undefined">
       <form class="ops-form customer-access-form" @submit.prevent="submit">
         <template v-if="action.mode === 'save'">
           <label class="ops-field ops-full"><span>{{ kindLabel }}名称</span><input v-model="name" required maxlength="48" /></label>
@@ -245,7 +245,7 @@ onBeforeUnmount(() => controller.abort())
         <p v-else class="customer-access-confirm ops-full">确认删除{{ kindLabel }}「{{ action.item?.name }}」？</p>
         <p v-if="error" role="alert" class="ops-error ops-full">{{ error }}</p>
         <div class="ops-form-actions ops-full">
-          <button class="ops-button" type="button" @click="action = undefined">取消</button>
+          <button class="ops-button" type="button" @click="dismissDialog">取消</button>
           <button class="ops-button" :class="action.mode === 'delete' ? 'customer-access-danger' : 'ops-primary'" type="submit" :disabled="busy">
             {{ busy ? '正在处理…' : action.mode === 'delete' ? '确认删除' : '保存' + kindLabel }}
           </button>

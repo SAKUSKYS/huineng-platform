@@ -257,9 +257,9 @@ function moveWidget(id: string, direction: -1 | 1) {
     <DashboardWidgetEditor v-if="activeEditor" :initial="activeEditor.initial" :points="editorPoints" :existing="activeEditor.existing"
       :can-read-history="allows('analysis.view')" @save="saveWidget" @close="activeEditor = undefined" />
 
-    <OpsDialog v-if="deleting" title="删除看板" :subtitle="deleting.name" @close="deleteId = ''">
+    <OpsDialog v-if="deleting" title="删除看板" :subtitle="deleting.name" v-slot="{ close: dismissDialog }" @close="deleteId = ''">
       <p class="ops-muted">确认删除这个看板及其中的测点排列？</p>
-      <div class="ops-form-actions"><button type="button" class="ops-button" @click="deleteId = ''">取消</button><button type="button" class="ops-button ops-primary" @click="removeBoard">确认删除</button></div>
+      <div class="ops-form-actions"><button type="button" class="ops-button" @click="dismissDialog">取消</button><button type="button" class="ops-button ops-primary" @click="removeBoard">确认删除</button></div>
     </OpsDialog>
     </template>
   </main>

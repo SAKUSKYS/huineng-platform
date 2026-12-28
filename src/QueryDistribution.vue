@@ -147,7 +147,7 @@ function csv() {
     </div>
     <p>{{ note }}</p>
     <OpsDialog v-if="draft" :title="removing ? '删除区间方案' : draft.id ? '编辑区间方案' : '新增区间方案'"
-      :subtitle="pointLabel + ' · ' + unit" @close="draft = undefined">
+      :subtitle="pointLabel + ' · ' + unit" v-slot="{ close: dismissDialog }" @close="draft = undefined">
       <form class="ops-form" @submit.prevent="save">
         <p v-if="removing" class="ops-full">删除“{{ draft.name }}”后恢复默认分段。</p>
         <template v-else>
@@ -168,7 +168,7 @@ function csv() {
         </template>
         <p v-if="error" class="ops-full ops-error" role="alert">{{ error }}</p>
         <div class="ops-full ops-form-actions">
-          <button type="button" class="ops-button" @click="draft = undefined">取消</button>
+          <button type="button" class="ops-button" @click="dismissDialog">取消</button>
           <button type="submit" class="ops-button ops-primary">{{ removing ? '确认删除' : '保存方案' }}</button>
         </div>
       </form>

@@ -154,7 +154,7 @@ async function createOrder(entry: InspectionRecord) {
       </footer>
     </section>
 
-    <OpsDialog v-if="recordId" :key="recordId" title="巡检记录详情" :subtitle="recordId" @close="close">
+    <OpsDialog v-if="recordId" :key="recordId" title="巡检记录详情" :subtitle="recordId" :busy="busy" @close="close">
       <p v-if="!record" class="ops-loading" role="status">{{ detailError ? '无法读取此巡检记录' : '正在读取巡检记录' }}</p>
       <section v-else class="ops-section">
         <h3>{{ record.planName }}</h3>

@@ -197,7 +197,7 @@ function save() {
     </section>
    </div>
   </div>
-  <OpsDialog v-if="draft" :title="remove ? '移除减碳项目' : draft.id ? '编辑减碳项目' : '新增减碳项目'" @close="draft = undefined">
+  <OpsDialog v-if="draft" :title="remove ? '移除减碳项目' : draft.id ? '编辑减碳项目' : '新增减碳项目'" v-slot="{ close: dismissDialog }" @close="draft = undefined">
     <form class="ops-form" @submit.prevent="save">
       <p v-if="remove" class="ops-full">{{ draft.year }} 年 · {{ draft.name }}，移除后将重新计算考核结果。</p>
       <template v-else>
@@ -210,7 +210,7 @@ function save() {
         <p class="ops-full carbon-editor-note">每个排放源每年限一个项目，年度总权重上限为 100%。</p>
       </template>
       <p v-if="error || storageError" role="alert" class="ops-full ops-error">{{ error || storageError }}</p>
-      <div class="ops-full ops-form-actions"><button type="button" class="ops-button" @click="draft = undefined">取消</button>
+      <div class="ops-full ops-form-actions"><button type="button" class="ops-button" @click="dismissDialog">取消</button>
         <button type="submit" class="ops-button ops-primary">{{ remove ? '确认移除' : '保存' }}</button></div>
     </form>
   </OpsDialog>

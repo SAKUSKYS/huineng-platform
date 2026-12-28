@@ -428,7 +428,7 @@ onBeforeUnmount(() => window.removeEventListener('storage', storageChanged))
       </div>
     </template>
 
-    <OpsDialog v-if="modal" :title="modal === 'output' ? '录入产量产值' : modal === 'process' ? (editing ? '编辑工序' : '新增工序') : (editing ? '编辑产品' : '新增产品')" @close="modal = undefined">
+    <OpsDialog v-if="modal" :title="modal === 'output' ? '录入产量产值' : modal === 'process' ? (editing ? '编辑工序' : '新增工序') : (editing ? '编辑产品' : '新增产品')" v-slot="{ close: dismissDialog }" @close="modal = undefined">
       <form class="ops-form" @submit.prevent="modal === 'output' ? saveOutput() : modal === 'process' ? saveProcess() : saveProduct()">
         <template v-if="modal === 'output'">
           <label class="ops-field"><span>产品</span><select v-model="recordProduct" required @change="loadOutputFields"><option v-for="product in products" :key="product.id" :value="product.id">{{ product.name }}</option></select></label>
@@ -450,7 +450,7 @@ onBeforeUnmount(() => window.removeEventListener('storage', storageChanged))
           <label class="ops-field"><span>万元目标（kWh/万元）</span><input v-model="formValueTarget" type="text" inputmode="decimal" maxlength="15" required /></label>
         </template>
         <p v-if="formError" class="ops-error ops-full" role="alert">{{ formError }}</p>
-        <div class="ops-form-actions ops-full"><button type="button" class="ops-button" @click="modal = undefined">取消</button>
+        <div class="ops-form-actions ops-full"><button type="button" class="ops-button" @click="dismissDialog">取消</button>
           <button type="submit" class="ops-button ops-primary" :disabled="busy || !editable">保存</button></div>
       </form>
     </OpsDialog>

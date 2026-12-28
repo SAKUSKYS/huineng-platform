@@ -89,7 +89,7 @@ function submit() {
       </div>
     </div>
     <p v-else class="carbon-empty">请先登记本站排放源。</p>
-    <OpsDialog v-if="open" title="登记核查意见" :subtitle="section.source.name + ' · 截至 ' + section.through" @close="open = false">
+    <OpsDialog v-if="open" title="登记核查意见" :subtitle="section.source.name + ' · 截至 ' + section.through" v-slot="{ close: dismissDialog }" @close="open = false">
       <form class="ops-form" @submit.prevent="submit">
         <label class="ops-field"><span>核查人</span><input v-model="reviewer" required maxlength="40" /></label>
         <label class="ops-field"><span>核查结论</span><select v-model="approve">
@@ -99,7 +99,7 @@ function submit() {
         <label class="ops-field ops-full"><span>证据索引</span><input v-model="evidence" required maxlength="150" placeholder="账单编号、凭证位置或缺失清单" /></label>
         <label class="ops-field ops-full"><span>核查意见</span><textarea v-model="note" rows="3" maxlength="400" required /></label>
         <p v-if="error || storageError" class="ops-full ops-error" role="alert">{{ error || storageError }}</p>
-        <div class="ops-full ops-form-actions"><button type="button" class="ops-button" @click="open = false">取消</button>
+        <div class="ops-full ops-form-actions"><button type="button" class="ops-button" @click="dismissDialog">取消</button>
           <button class="ops-button ops-primary" type="submit">保存意见</button></div>
       </form>
     </OpsDialog>

@@ -25,7 +25,7 @@ const preview = computed(() => {
 })
 </script>
 <template>
-  <OpsDialog :title="current ? '调整用电计划' : '按预测编制计划'" :subtitle="title" :busy="busy" @close="$emit('close')">
+  <OpsDialog :title="current ? '调整用电计划' : '按预测编制计划'" :subtitle="title" :busy="busy" v-slot="{ close: dismissDialog }" @close="$emit('close')">
     <form @submit.prevent="!busy && !needsReload && preview.plan && $emit('save', preview.plan)">
       <fieldset :disabled="busy || needsReload">
       <div class="edit-row">
@@ -53,7 +53,7 @@ const preview = computed(() => {
       <p class="warn" v-if="error || preview.error" role="alert">{{ error || preview.error }}</p>
       <footer>
         <span>{{ project ? '保存至项目库 · 当前账号' : '仅保存在本机' }}，不下发控制</span>
-        <button class="energy-button" type="button" :disabled="busy" @click="$emit('close')">取消</button>
+        <button class="energy-button" type="button" :disabled="busy" @click="dismissDialog">取消</button>
         <button v-if="needsReload" class="energy-button" type="button" @click="$emit('reload')">放弃修改并重载</button>
         <button v-else class="energy-button energy-primary" :disabled="!preview.plan || busy">{{ busy ? '保存中…' : '保存草案' }}</button>
       </footer>

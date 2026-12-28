@@ -275,7 +275,7 @@ async function send() {
 
 <template>
   <OpsDialog v-if="selected" :title="selected === switchList ? '开关列表' : '开关操作'" :subtitle="stationName + ' · 网关 ' + delivery?.gatewayId"
-    :busy="submitting || requestingCode" @close="selected = ''">
+    :busy="submitting || requestingCode" v-slot="{ close: dismissDialog }" @close="selected = ''">
     <div v-if="selected === switchList" class="sim-switch-dialog">
       <p v-if="readError" class="ops-error" role="alert">{{ readError }}</p>
       <button v-for="p in candidates" :key="p.pointId" class="switch-option" type="button" :data-switch-option="p.pointId"
@@ -326,7 +326,7 @@ async function send() {
         </section>
         <p v-if="readError" class="ops-error" role="alert">{{ readError }}</p>
         <div class="ops-line-actions">
-          <button type="button" class="ops-button" @click="selected = ''">关闭</button>
+          <button type="button" class="ops-button" @click="dismissDialog">关闭</button>
           <button v-if="!waiting && writable" type="button" class="ops-button" @click="record = undefined; reason = ''; failure = ''; refresh()">新操作</button>
         </div>
       </template>
@@ -370,7 +370,7 @@ async function send() {
             <input v-model="reason" maxlength="120" required :disabled="!!blocked || confirming" autocomplete="off" placeholder="填写本次操作原因" />
           </label>
           <div class="ops-line-actions">
-            <button class="ops-button" type="button" @click="selected = ''">取消</button>
+            <button class="ops-button" type="button" @click="dismissDialog">取消</button>
             <button class="ops-button ops-primary" type="button" :disabled="!reason.trim() || !!blocked || loading || confirming" @click="prepare">核对操作</button>
           </div>
         </template>

@@ -299,7 +299,7 @@ onBeforeUnmount(() => controller.abort())
         @select="permissionFilter = $event" @inspect="open('inspect', $event)" />
     </section>
 
-    <OpsDialog v-if="action" :key="action" :title="titles[action]" :subtitle="selected ? accountDisplayName(selected) + ' · ' + selected.username : (demo ? '本机账号' : undefined)" @close="close">
+    <OpsDialog v-if="action" :key="action" :title="titles[action]" :subtitle="selected ? accountDisplayName(selected) + ' · ' + selected.username : (demo ? '本机账号' : undefined)" v-slot="{ close: dismissDialog }" @close="close">
       <form class="ops-form customer-access-form" @submit.prevent="submit">
         <template v-if="action === 'create' || action === 'edit'">
           <label class="ops-field"><span>姓名</span><input v-model="name" required maxlength="48" autocomplete="off" /></label>
@@ -383,7 +383,7 @@ onBeforeUnmount(() => controller.abort())
             预览站点范围<ArrowRight :size="14" :stroke-width="1.5" aria-hidden="true" />
           </a>
           <button v-if="action === 'inspect' && selected && !selected.administrator && !demo" class="ops-button" type="button" @click="open('reset', selected)">重置密码</button>
-          <button class="ops-button" type="button" :disabled="busy" @click="close">{{ action === 'inspect' ? '关闭' : '取消' }}</button>
+          <button class="ops-button" type="button" :disabled="busy" @click="dismissDialog">{{ action === 'inspect' ? '关闭' : '取消' }}</button>
           <button v-if="action !== 'inspect'" class="ops-button" :class="selected?.enabled && action === 'toggle' ? 'customer-access-danger' : 'ops-primary'" type="submit" :disabled="busy">
             <KeyRound v-if="action === 'reset'" :size="15" />
             {{ busy ? '正在处理…' : action === 'toggle' ? (selected?.enabled ? '确认停用' : '确认启用') : action === 'reset' ? '确认重置' : '保存账号' }}

@@ -41,7 +41,7 @@ function save() {
 </script>
 
 <template>
-  <OpsDialog :title="previous ? '更正交班' : '发起交班'" @close="emit('close')">
+  <OpsDialog :title="previous ? '更正交班' : '发起交班'" v-slot="{ close: dismissDialog }" @close="emit('close')">
     <form class="ops-form" @submit.prevent="save">
       <label class="ops-field"><span>交接班次</span><select v-model="shift">
         <option v-for="(label, value) in dutyShifts" :key="value" :value="value">{{ label }}</option>
@@ -69,7 +69,7 @@ function save() {
       </fieldset>
       <p v-if="validation || error" class="ops-full ops-error" role="alert">{{ validation || error }}</p>
       <div class="ops-form-actions ops-full">
-        <button type="button" class="ops-button" @click="emit('close')">取消</button>
+        <button type="button" class="ops-button" @click="dismissDialog">取消</button>
         <button type="submit" class="ops-button ops-primary">保存交班</button>
       </div>
     </form>

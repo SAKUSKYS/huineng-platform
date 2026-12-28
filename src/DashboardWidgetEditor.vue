@@ -47,7 +47,7 @@ function submit() {
 </script>
 
 <template>
-  <OpsDialog :title="existing ? '编辑看板组件' : '添加看板组件'" @close="emit('close')">
+  <OpsDialog :title="existing ? '编辑看板组件' : '添加看板组件'" v-slot="{ close: dismissDialog }" @close="emit('close')">
     <form class="ops-form dashboard-widget-form" @submit.prevent="submit">
       <label class="ops-field">组件类型<select v-model="form.kind" aria-label="组件类型">
         <option v-for="(text, kind) in widgetLabels" :key="kind" :value="kind" :disabled="kind === 'history' && !canReadHistory">{{ text }}</option>
@@ -81,7 +81,7 @@ function submit() {
         <option v-for="hours in historyOptions" :key="hours" :value="hours">近 {{ hours }} 小时</option>
       </select></label>
       <p v-if="error" class="ops-error ops-full" role="alert">{{ error }}</p>
-      <div class="ops-form-actions ops-full"><button class="ops-button" type="button" @click="emit('close')">取消</button><button class="ops-button ops-primary" type="submit">保存组件</button></div>
+      <div class="ops-form-actions ops-full"><button class="ops-button" type="button" @click="dismissDialog">取消</button><button class="ops-button ops-primary" type="submit">保存组件</button></div>
     </form>
   </OpsDialog>
 </template>

@@ -216,12 +216,12 @@ function csv() {
     </template>
     <StationReportPlan v-if="editing && index?.canManage" :catalogue="index" :point="point"
       @close="editing=false" @reload="refreshPlan()" @saved="refreshPlan" />
-    <OpsDialog v-if="confirming" title="确认归档" :busy="writing" @close="confirming=false">
+    <OpsDialog v-if="confirming" title="确认归档" :busy="writing" v-slot="{ close: dismissDialog }" @close="confirming=false">
       <form class="station-report-settings" @submit.prevent="submit">
         <strong>{{ current?.date }}　{{ report?.pointName }} · {{ point }}</strong>
         <p>日报将保存到本站。成功归档后，同一日期和测点的记录不再覆盖。</p>
         <p role="alert" v-if="modifyError">{{ modifyError }}</p>
-        <div class="energy-actions"><button type="button" class="ops-button" @click="confirming=false" :disabled="writing">取消</button>
+        <div class="energy-actions"><button type="button" class="ops-button" @click="dismissDialog" :disabled="writing">取消</button>
           <button class="ops-button ops-primary" type="submit" :disabled="writing">{{ writing ? '提交中…' : '确认归档' }}</button>
         </div>
       </form>

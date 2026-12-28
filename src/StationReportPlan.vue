@@ -36,7 +36,7 @@ async function save() {
 
 <template>
   <OpsDialog title="归档计划" :subtitle="[catalogue.stationName, origin(catalogue), '站点服务执行'].filter(Boolean).join(' · ')"
-    :busy="pending" @close="emit('close')">
+    :busy="pending" v-slot="{ close: dismissDialog }" @close="emit('close')">
     <form class="plan-editor" @submit.prevent="save">
       <label class="ops-field">功率测点
         <select v-model="pointId" required :disabled="pending || stale" aria-label="计划功率测点">
@@ -54,7 +54,7 @@ async function save() {
       <p v-if="error" role="alert">{{ error }}</p>
       <div class="controls">
         <span role="status">{{ pending ? '正在提交计划' : changed ? '有未保存的更改' : '当前版本 ' + initial.revision }}</span>
-        <button type="button" class="ops-button" @click="emit('close')" :disabled="pending">取消</button>
+        <button type="button" class="ops-button" @click="dismissDialog" :disabled="pending">取消</button>
         <button v-if="stale" type="button" class="ops-button ops-primary" @click="emit('reload')">放弃修改并刷新</button>
         <button v-else type="submit" class="ops-button ops-primary" :disabled="pending || !changed || !valid">{{ pending ? '提交中…' : '保存计划' }}</button>
       </div>
