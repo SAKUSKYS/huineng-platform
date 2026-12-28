@@ -131,7 +131,7 @@ const changed = (n:bigint|null) => n == null || n === 0n ? '' : n > 0n ? 'higher
 </script>
 
 <template>
-  <section class="bill" aria-label="月度电费复核">
+  <section class="bill" aria-label="月度电费复核" :aria-busy="state === 'reading' || prior.state.value === 'reading'">
     <div class="bill-bar">
       <div class="period">
         <button aria-label="上一账期" :disabled="busy || !validMonth(previous)" @click="selectMonth(previous)"><ChevronLeft :size="16"/></button>

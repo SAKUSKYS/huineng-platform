@@ -72,7 +72,7 @@ function exportBook() {
 </script>
 
 <template>
-  <section class="year" aria-label="年度电费台账">
+  <section class="year" aria-label="年度电费台账" :aria-busy="busy">
     <div class="tools">
       <button aria-label="上年" :disabled="year==='2000'" @click="updateRouteQuery({month:(Number(year)-1)+'-01'})"><ChevronLeft :size="16"/></button>
       <strong>{{ year }} 年</strong>

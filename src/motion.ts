@@ -1,5 +1,6 @@
 import type { ObjectDirective } from 'vue'
 import type { readLocation } from './navigation'
+import { stopSectionTransition } from './sectionTransition'
 import { prefersReducedMotion, subscribeReducedMotion } from './motionPreference'
 
 const easing = 'cubic-bezier(.22, .68, .28, 1)'
@@ -93,6 +94,40 @@ function tabPosition(tab: HTMLElement, moving = false): TabPosition {
   }
 }
 
+function revealSection(entry: Entry, page: HTMLElement, backwards: boolean) {
+  const seen = new WeakSet<HTMLElement>()
+  const selector = ':scope > .section-tabs ~ :not(nav, header, dialog, iframe, script, style, .energy-toolbar, [role="alert"], [role="status"], [aria-busy="true"])'
+  const reveal = () => {
+    const frame = page.getBoundingClientRect()
+    for (const part of page.querySelectorAll<HTMLElement>(selector)) {
+      if (seen.has(part) || part.matches(optOut) || part.closest('[inert]')) continue
+      const box = part.getBoundingClientRect()
+      if (!box.height || !box.width || box.bottom <= frame.top || box.top >= frame.bottom) continue
+      seen.add(part)
+      // The outgoing layer covers the start of this motion in browsers with View Transitions.
+      // Older browsers only animate the incoming content. No horizontal scroll or layout shift.
+      const covered = document.documentElement.hasAttribute('data-section-transition')
+      play(entry, part, 'section-body', [
+        { opacity: covered ? .68 : .32, translate: '0 ' + (backwards ? '-6px' : '6px') },
+        { opacity: 1, translate: '0 0' },
+      ], 235, 0)
+    }
+  }
+  reveal()
+  // Some sections replace a single loading message with several siblings once history arrives.
+  const busy = () => page.matches('[aria-busy="true"]') || !!page.querySelector(':scope > [aria-busy="true"]')
+  const waiting = busy()
+  entry.observer = new MutationObserver(() => {
+    reveal()
+    if (waiting && !busy()) endObservation(entry)
+  })
+  const attributes = { attributes: true, attributeFilter: ['aria-busy'] }
+  entry.observer.observe(page, { childList: true, ...attributes })
+  // Billing sections keep their root and only change aria-busy when the values arrive.
+  for (const child of page.querySelectorAll(':scope > [aria-busy="true"]')) entry.observer.observe(child, attributes)
+  entry.deadline = window.setTimeout(() => endObservation(entry), waiting ? 3000 : 420)
+}
+
 function switchSection(host: HTMLElement, previous: TabPosition) {
   const tab = host.querySelector<HTMLElement>(activeTab)
   if (!tab) return
@@ -109,14 +144,15 @@ function switchSection(host: HTMLElement, previous: TabPosition) {
       id: 'section-indicator', pseudoElement: '::after', duration: 210, easing,
     }))
   }
-  const page = tab.parentElement!.parentElement!
-  const content = visibleTargets(page, ':scope > .section-tabs ~ :is(section, article, div, form, aside, p)', 8)
-  for (const part of content) play(entry, part, 'section-body', [{ opacity: .86 }, { opacity: 1 }], 170, 0)
+  revealSection(entry, tab.parentElement!.parentElement!, current.index < previous.index)
 }
 
 export const pageMotion: ObjectDirective<HTMLElement, ReturnType<typeof readLocation>> = {
   mounted(element) {
-    stopListeners.set(element, subscribeReducedMotion(() => cancelEntry(element)))
+    stopListeners.set(element, subscribeReducedMotion(() => {
+      stopSectionTransition()
+      cancelEntry(element)
+    }))
   },
   beforeUpdate(element, { value, oldValue }) {
     if (value === oldValue || value.route !== oldValue?.route || prefersReducedMotion()) return
@@ -139,6 +175,7 @@ export const pageMotion: ObjectDirective<HTMLElement, ReturnType<typeof readLoca
     if (!enterContent(element, entry)) watchForContent(entry, element, () => enterContent(element, entry), 240)
   },
   beforeUnmount(element) {
+    stopSectionTransition()
     cancelEntry(element)
     previousTabs.delete(element)
     stopListeners.get(element)?.()

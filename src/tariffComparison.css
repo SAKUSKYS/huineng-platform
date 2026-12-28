@@ -3,6 +3,8 @@
   font-family:Inter,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
   --business-section-gap:8px;
 }
+.tariffs-view .energy-period:empty { min-inline-size: min(100%, 25em); min-block-size: 1lh }
+.tariffs-view[aria-busy="true"] > .energy-empty { min-block-size: clamp(180px, 45vh, 480px) }
 .tariffs-view :is(.energy-heading,.energy-actions,.energy-filters) { min-width:0 }
 .tariffs-view :is(.energy-panel-head,.energy-chart-footer) { padding:8px 16px }
 .tariffs-view :is(.energy-button,.business-segments button) { font-variant-numeric:tabular-nums }

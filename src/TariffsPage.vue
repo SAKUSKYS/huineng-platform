@@ -154,7 +154,8 @@ function exportCsv() {
 </script>
 
 <template>
-  <main class="business-page energy-view tariffs-view" aria-labelledby="tariffs-title">
+  <main class="business-page energy-view tariffs-view" aria-labelledby="tariffs-title"
+    :aria-busy="historical && pending && !snapshot">
     <header class="energy-header">
       <div class="energy-heading"><h1 id="tariffs-title">分时电费</h1>
         <span v-if="historical" class="energy-source">{{ source }} · {{ recordLabel }}</span>
@@ -179,7 +180,9 @@ function exportCsv() {
           <option v-for="c in circuits" :key="c.id" :value="c.id">{{ c.name }}</option></select>
         </label>
       </div>
-      <span v-if="snapshot" class="energy-period">{{ siteDateTime(snapshot.window.start) }} 至 {{ siteDateTime(snapshot.window.end) }} · UTC+8</span>
+      <span v-if="historical" class="energy-period">
+        <template v-if="snapshot">{{ siteDateTime(snapshot.window.start) }} 至 {{ siteDateTime(snapshot.window.end) }} · UTC+8</template>
+      </span>
     </div>
     <ElectricityBill v-if="view === 'bill'" ref="bill" :point="selected.id" :name="selected.name" />
     <ElectricityYear v-else-if="view === 'year'" :point="selected.id" :name="selected.name" />

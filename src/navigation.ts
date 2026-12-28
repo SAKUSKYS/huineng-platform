@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { changeSection } from './sectionTransition'
 
 const routes = [
   'project-hub', 'overview', 'screen', 'live', 'points', 'twin', 'my-dashboard', 'power-quality', 'history', 'compare', 'energy', 'load-analysis', 'reports', 'daily', 'tariffs',
@@ -45,7 +46,11 @@ export function readLocation(hash = window.location.hash) {
 const currentLocation = shallowRef(readLocation())
 
 function syncLocation() {
-  if (currentLocation.value.hash !== window.location.hash) currentLocation.value = readLocation()
+  if (currentLocation.value.hash === window.location.hash) return
+  const next = readLocation()
+  changeSection(currentLocation.value, next, () => {
+    if (currentLocation.value.hash !== next.hash) currentLocation.value = next
+  })
 }
 
 export function useNavigation() {
