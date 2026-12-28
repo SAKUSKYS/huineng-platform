@@ -125,8 +125,18 @@
     clip-path: inset(var(--section-clip));
     z-index: 1;
     mix-blend-mode: normal;
-    animation: section-out 255ms cubic-bezier(.36, 0, .18, 1) both;
+    /* Limit the overlap to a soft edge. Two full screens of superimposed
+       labels are hard to follow, especially on a transparent theme. */
+    mask-image: linear-gradient(transparent 47%, black 53%);
+    mask-size: 100% 215%;
+    mask-repeat: no-repeat;
+    animation: section-out 285ms cubic-bezier(.25, 0, .22, 1) both;
+  }
+  :root[data-section-back]::view-transition-old(root) {
+    mask-image: linear-gradient(to top, transparent 47%, black 53%);
+    animation-direction: reverse;
+    animation-timing-function: cubic-bezier(.78, 0, .75, 1);
   }
   :root[data-section-transition="loading"]::view-transition-old(root) { animation-delay: 160ms; }
-  @keyframes section-out { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes section-out { from { mask-position: 0 100%; } to { mask-position: 0 0; } }
 }

@@ -30,6 +30,7 @@ export function stopSectionTransition() {
 function clearSnapshot() {
   const root = document.documentElement
   root.removeAttribute('data-section-transition')
+  root.removeAttribute('data-section-back')
   root.style.removeProperty('--section-clip')
   window.removeEventListener('pointerdown', stopSectionTransition, true)
   window.removeEventListener('keydown', stopSectionTransition, true)
@@ -85,7 +86,7 @@ export function changeSection(from: Location, to: Location, update: () => void) 
     const panel = document.querySelector(to.route === 'settings' ? '.platform-content .settings-body' : '.platform-content > :first-child')
     if (!panel || !Array.from(panel.children).some(child => child.getClientRects().length) ||
         panel.matches('[aria-busy="true"]') ||
-        panel?.querySelector(':scope > :is([aria-busy="true"], .energy-empty, .flow-empty, .custom-report-message, .message[role=status])')) {
+        panel.querySelector(':scope > :is([aria-busy="true"], .energy-empty, .flow-empty, .custom-report-message, .message[role=status])')) {
       root.dataset.sectionTransition = 'loading'
     }
   }

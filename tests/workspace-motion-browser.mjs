@@ -34,7 +34,9 @@ try {
       return result
     }
     document.addEventListener('animationstart', e => {
-      if (e.animationName === 'section-out') window.fades.push(getComputedStyle(document.documentElement, e.pseudoElement).clipPath)
+      if (e.animationName !== 'section-out') return
+      const style = getComputedStyle(document.documentElement, e.pseudoElement)
+      window.fades.push({ clip: style.clipPath, mask: style.maskImage, direction: style.animationDirection })
     })
     function inspect() {
       const body = document.querySelector('.settings-body')
@@ -59,7 +61,12 @@ try {
     const { fades, moves, gaps } = await page.evaluate(() => ({ fades: window.fades, moves: window.moves, gaps: window.gaps }))
     assert.deepEqual(gaps, [])
     assert.equal(fades.length, captured ? 1 : 0, title)
-    if (captured) assert.ok(parseFloat(fades[0].split(' ').at(-1)) >= rect.x + rect.width, fades[0])
+    if (captured) {
+      assert.ok(parseFloat(fades[0].clip.split(' ').at(-1)) >= rect.x + rect.width, fades[0].clip)
+      assert.match(fades[0].mask, /linear-gradient/)
+      assert.equal(fades[0].direction, direction < 0 ? 'reverse' : 'normal')
+      assert.ok(await page.evaluate(() => !document.documentElement.hasAttribute('data-section-back')))
+    }
     assert.equal(moves.length, 1)
     assert.ok(moves[0].duration >= 200 && moves[0].duration <= 360)
     assert.equal(Math.sign(parseFloat(moves[0].frames[0].translate.split(' ')[1])), direction)

@@ -137,7 +137,10 @@ function switchSettings(host: HTMLElement, from: string, to: string) {
   const links = Array.from(host.querySelectorAll<HTMLAnchorElement>('.settings-sections a'))
   const position = (key: string) => links.findIndex(link =>
     (new URLSearchParams(link.hash.split('?')[1]).get('tab') || 'appearance') === key)
-  const offset = position(to) < position(from) ? '-12px' : '12px'
+  const backwards = position(to) < position(from)
+  const offset = backwards ? '-12px' : '12px'
+  const root = document.documentElement
+  if (root.hasAttribute('data-section-transition')) root.toggleAttribute('data-section-back', backwards)
   const entry: Entry = { animations: [] }
   entries.set(host, entry)
   const reveal = () => {
