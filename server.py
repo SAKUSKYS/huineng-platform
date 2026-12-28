@@ -25,7 +25,7 @@ from project_probes import push_observation
 from project_runtime import ProjectRuntime, project_info
 from station_dispatch import StationDispatch
 from station_rules import RuleError, change_rule, read_rules
-from station_control import StationControl, ControlError, control_available
+from station_control import RECEIPTS_PATH, OperationReceipts, StationControl, ControlError, control_available
 from operation_security import OperationSecurity, SECURITY
 from station_models import ModelError, model_available, station_models
 from gateway.local_controls import CONTROL_PATH as SIMULATOR_CONTROL_PATH
@@ -626,7 +626,15 @@ class Handler(health.LocalHandler):
             url = urlsplit(self.path)
             path = unquote(url.path)
             self._api_path = path
-            if path in (STATION_SUMMARY, STATION_POLICY):
+            if path == RECEIPTS_PATH:
+                if self.path != path or not self.server.receipts_available():
+                    raise RequestError(404, "接口不存在。")
+                if self.command != "POST":
+                    self.send_json({"error": "仅接受打印终端查询。"}, 405, allow=("POST",))
+                    return
+                body, signed = self.server.operation_receipts.receive(self, project_info(self.server)["name"])
+                self.send_json_bytes(body, 200, signed=signed)
+            elif path in (STATION_SUMMARY, STATION_POLICY):
                 key = self.server.summary_key if path == STATION_SUMMARY else self.server.notification_key
                 if not key or self.path != path:
                     raise RequestError(404, "接口不存在。")
@@ -2039,7 +2047,7 @@ class HuinengServer(health.LocalServer):
         self.watch = station_watch.StationWatch(self)
         self.api_usage = ApiUsage({**API_METHODS, station_watch.WATCH_PUSH: ("POST",),
                                    PUSH_PATH: ("POST",), BACKFILL_PATH: ("POST",), PROBE_PATH: ("POST",),
-                                   STATION_SUMMARY: ("POST",),
+                                   STATION_SUMMARY: ("POST",), RECEIPTS_PATH: ("POST",),
                                    STATION_POLICY: ("POST",)})
         self.project_directory = None
         self.enterprise_operations = None
@@ -2061,6 +2069,7 @@ class HuinengServer(health.LocalServer):
             raise ValueError("网关推送标志无效。")
         self.receiver = None
         self.station_dispatch = None
+        self.operation_receipts = None
         self.cookie_prefix = "" if instance_id == "customer" else f"hn.{instance_id}."
         self.started = time.monotonic()
         self.dist = Path(dist).resolve()
@@ -2108,6 +2117,7 @@ class HuinengServer(health.LocalServer):
                     self.station_dispatch = StationDispatch(self.store, self.monitoring, identity=self.identity)
                     if not self.receiver.ingest:
                         self.station_control = StationControl(self)
+                        self.operation_receipts = OperationReceipts.configured(client)
                 self.telemetry = self.receiver
             elif gateway_only and client is None:
                 with self.store.write() as db:
@@ -2335,6 +2345,12 @@ class HuinengServer(health.LocalServer):
             return False
         return control_available(self) if path == STATION_CONTROL else model_available(self)
 
+    def receipts_available(self):
+        # Enterprise channel keys and the project point scope are installed
+        # by the launcher after construction.
+        return bool(self.operation_receipts and self.demo_tool_available(STATION_CONTROL)
+                    and self.operation_receipts.key not in (self.summary_key, self.notification_key))
+
     def calculations_available(self):
         modules = (self.project_release or {}).get("modules")
         return bool(self.receiver and not self.legacy_inventory and (modules is None or "points" in modules))
@@ -2388,7 +2404,8 @@ class HuinengServer(health.LocalServer):
                 continue
             routes[path] = tuple(method for method in methods if not self.project_inventory or
                                  self.project_readable(path, method))
-        for path, enabled in ((PUSH_PATH, self.receiver), (STATION_SUMMARY, self.summary_key),
+        for path, enabled in ((PUSH_PATH, self.receiver), (RECEIPTS_PATH, self.receipts_available()),
+                              (STATION_SUMMARY, self.summary_key),
                               (STATION_POLICY, self.notification_key)):
             if enabled:
                 routes[path] = ("POST",)

@@ -1,19 +1,25 @@
 """Local demonstration switch commands. The signed reply is not a position reading."""
 
+from datetime import datetime, timedelta, timezone
+import os
 import re
 import sqlite3
+from threading import Lock
 
 from customer_accounts import CURRENT_SITE_ID, CustomerAccounts
 from gateway.client import GatewayUnavailable
 from gateway.local_controls import SWITCH_POINTS
 from gateway.model import DEVICE_NAMES
-from gateway.protocol import now_ms, valid_reading
-from gateway_receiver import STALE_MS
+from gateway.protocol import FRESH_MS, MAX_BATCH_BYTES, decode, encode, key_bytes, now_ms, signature, valid_reading
+from gateway_receiver import GatewayReceiver, ReceiverError, STALE_MS
 
 
 ACK_MS = 5_000
 READBACK_MS = 12_000
 FIELDS = {"requestId", "pointId", "expected", "target", "sampleTime", "reason"}
+RECEIPTS_PATH = "/internal/operation-receipts"
+RECEIPT_STATUS = {"verified": "回读已确认", "mismatch": "回读不符", "timeout": "确认超时", "rejected": "网关拒绝"}
+BEIJING = timezone(timedelta(hours=8))
 
 
 class ControlError(Exception):
@@ -85,6 +91,114 @@ def _audit(db, row):
                            result="failure" if status in ("rejected", "timeout", "mismatch") else "success",
                            target_id=row["request_id"], target_label=row["point"],
                            detail=("合闸" if row["target"] else "分闸") + " · " + row["detail"])
+
+
+def _print_text(value):
+    # Free text can contain pasted credentials even though the authentication
+    # fields are never selected. Withhold the entire field in that case.
+    text = "".join(c for c in value if c.isprintable()).strip()
+    if re.search(r"密码|口令|密钥|凭证|验证码|动态码|安全码|授权码|令牌|password|passcode|secret|token|"
+                 r"bearer|cookie|challenge|otp|(?:\d[ -]*){6}|[a-z0-9_-]{24,}", text, re.I):
+        return "敏感内容已隐藏"
+    return text[:128] or "未填写"
+
+
+def _receipt(row, site, gateway_id):
+    if (not re.fullmatch("[0-9a-f]{32}", row["request_id"]) or {row["expected"], row["target"]} != {0, 1}):
+        raise ReceiverError(409, "请核对开关操作记录。")
+    at = datetime.fromisoformat(row["occurred_at"].replace("Z", "+00:00"))
+    position = ("分闸", "合闸")
+    return dict(seq=row["id"], site=_print_text(site), gatewayId=gateway_id, requestId=row["request_id"],
+                pointId=row["point"], device=_device(row["point"]), operator=_print_text(row["actor"]),
+                reason=_print_text(row["reason"]), expected=position[row["expected"]], target=position[row["target"]],
+                status=RECEIPT_STATUS[row["status"]], time=at.astimezone(BEIJING).isoformat(" ", timespec="seconds"),
+                detail=("网关模型 · " + _print_text(row["detail"]))[:128])
+
+
+class OperationReceipts:
+    """A separately signed, read-only feed of committed terminal audits."""
+
+    @classmethod
+    def configured(cls, gateway):
+        # Several stations may share a launcher and inherit the same environment.
+        scope = f"{gateway.customer_id}/{gateway.gateway_id}"
+        if os.environ.get("HUINENG_OPERATION_PRINT_SCOPE") != scope:
+            return None
+        try:
+            key = key_bytes(os.environ.get("HUINENG_OPERATION_PRINT_KEY"))
+        except ValueError:
+            return None
+        if key != gateway.key:
+            return cls(key)
+
+    def __init__(self, key):
+        self.key = key
+        self.lock = Lock()
+        self.nonces = {}
+
+    def _request(self, raw, gateway):
+        try:
+            data = decode(raw)
+            if (data.keys() != {"customerId", "gatewayId", "purpose", "sentAt", "nonce", "after"}
+                    or data["purpose"] != "operation-receipts" or data["customerId"] != gateway.customer_id
+                    or data["gatewayId"] != gateway.gateway_id or type(data["sentAt"]) is not int
+                    or not isinstance(data["nonce"], str) or not re.fullmatch("[0-9a-f]{32}", data["nonce"])
+                    or data["after"] is not None and (type(data["after"]) is not int or not 0 <= data["after"] < 2**63)):
+                raise ValueError
+        except (ValueError, RecursionError, OverflowError):
+            raise ReceiverError(400, "请核对打印请求、站点和网关。") from None
+        with self.lock:
+            now = now_ms()
+            if abs(now - data["sentAt"]) > FRESH_MS:
+                raise ReceiverError(400, "请核对打印终端与本站时钟。")
+            self.nonces = {n: expiry for n, expiry in self.nonces.items() if expiry >= now}
+            if data["nonce"] in self.nonces:
+                raise ReceiverError(409, "打印请求已使用，请重新签名。")
+            if len(self.nonces) >= 2048:
+                raise ReceiverError(429, "打印请求过于频繁。")
+            self.nonces[data["nonce"]] = data["sentAt"] + FRESH_MS
+        return data
+
+    @staticmethod
+    def _page(server, after):
+        points = sorted(_points(server))
+        scope = f"""
+            FROM customer_audit_event a JOIN station_control c ON c.request_id=a.target_id
+            WHERE a.type='operation' AND a.action='switch.' || c.status
+              AND c.status IN ('verified','mismatch','timeout','rejected') AND c.precondition=0
+              AND c.stream=? AND c.point IN ({','.join('?' for _ in points)})
+        """
+        params = (server.monitoring.stream, *points)
+        with server.monitoring.read() as db:
+            db.row_factory = sqlite3.Row
+            if after is None:
+                latest = db.execute("SELECT a.id" + scope + " ORDER BY a.id DESC LIMIT 1", params).fetchone()
+                return latest["id"] if latest else 0, []
+            # Include the cursor itself to detect a restored or replaced database
+            # without a second query racing against an operation's completion.
+            rows = db.execute("""
+                SELECT a.id, a.occurred_at, c.request_id, c.point, c.actor, c.reason,
+                       c.expected, c.target, c.status, c.detail
+            """ + scope + " AND a.id>=? ORDER BY a.id LIMIT 21", (*params, after)).fetchall()
+            if after and not rows:
+                raise ReceiverError(409, "操作记录序号回退，请核对本站数据库和打印进度。")
+            return after, [r for r in rows if r["id"] > after][:20]
+
+    def receive(self, handler, site):
+        raw = GatewayReceiver.signed_request(handler, self.key, limit=1024)
+        server = handler.server
+        gateway = server.receiver.gateway
+        request = self._request(raw, gateway)
+        cursor, rows = self._page(server, request["after"])
+        records = [_receipt(row, site, gateway.gateway_id) for row in rows]
+        # The standard signed client also caps the encoded response at 16 KiB.
+        while True:
+            body = encode(dict(customerId=gateway.customer_id, gatewayId=gateway.gateway_id,
+                               nonce=request["nonce"], sentAt=request["sentAt"],
+                               next=records[-1]["seq"] if records else cursor, records=records))
+            if len(body) <= MAX_BATCH_BYTES:
+                return body, signature(self.key, raw, body)
+            records.pop()
 
 
 def _get(db, key):

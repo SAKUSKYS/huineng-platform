@@ -64,6 +64,7 @@ NAMES = {
     "organization": "组织架构", "departments": "部门", "positions": "岗位", "audit": "审计日志",
     "draft": "组态草稿", "publish": "发布组态", "live": "运行组态", "example": "组态示例",
     "internal/simulation-switch": "网关端 · 网关模型开关指令",
+    "internal/operation-receipts": "网关模型分合闸打印回执",
     "internal/point-table": "网关端 · 点表版本",
     "internal/demo-history": "网关端 · 接入前网关历史", "ingest": "网关端 · 设备采集上报",
     "internal/telemetry": "网关测点推送", "internal/station-summary": "子站运行摘要",
@@ -130,7 +131,8 @@ DETAIL_FIELDS = {
 }
 DATA_ROUTES = {"feeder-review", "circuit-diagnostics", "calculated-points", "alarm-scene", "alarm-capture",
                "alarm-captures", "fire-monitoring", "equipment-monitoring", "vision-monitoring", "internal/watch-source", "internal/watch-feed",
-               "internal/simulation-switch", "internal/point-table", "point-window", "internal/telemetry-probe", "edge-collection", "internal/edge-link", "internal/telemetry-backfill",
+               "internal/simulation-switch", "internal/operation-receipts", "internal/point-table", "point-window",
+               "internal/telemetry-probe", "edge-collection", "internal/edge-link", "internal/telemetry-backfill",
                "internal/demo-history", "ingest", "telemetry", "history", "history-statistics", "history-quality", "energy-history", "alarms", "alarm", "scenario", "internal/telemetry",
                "site-weather", "site-solar", "report-archive", "enterprise-operations", "internal/station-summary"}
 SERVICE_ROUTES = {"health", "service-health", "service-inventory", "management/v1/manifest", "project-runtime",
@@ -265,6 +267,9 @@ def describe(path, method, points, provider=False):
         item.update(target="gateway", access="网关签名", note="采集网关管理通道，可查询队列、暂停或恢复上报。")
     elif key == "internal/simulation-switch":
         item.update(target="gateway", access="网关签名", note="仅本站配对的本机采集网关。签名应答标记受理结果，位置由实时采样确认。")
+    elif key == "internal/operation-receipts":
+        item.update(access="打印专用签名", note="只读本站网关模型的分合闸终态。首次 after 传 null 仅返回最新序号。"
+                    "以后传上次的 next，按审计序号升序返回最多 20 条，不含未下发的操作。")
     elif key == "internal/point-table":
         item.update(target="gateway", access="网关签名", note="本机点表查询、发布与回退。每次变更核对预期版本并冻结调整设备的模型结构指纹。")
     elif key == "internal/telemetry":
