@@ -77,7 +77,7 @@
 }
 .ops-list-page :is(.alarm-link, .work-link, .inspection-link):hover, .ops-dialog a:not(.ops-button):hover { text-decoration: underline; }
 .ops-list-page :is(.alarm-detail-trigger, button.inspection-link) { padding: 0; border: 0; background: transparent; font: inherit; }
-.ops-list-page :is(.alarm-row-actions, .inspection-row-actions) { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.ops-list-page td > .inspection-row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .ops-list-page :is(.alarms-footer, .work-footer, .inspection-footer) { justify-content: space-between; color: var(--ops-muted); }
 .ops-list-page :is(.alarm-pagination, .work-pagination, .inspection-pagination) { display: flex; align-items: center; gap: 8px; }
 .ops-list-page :is(.alarm-pagination, .work-pagination, .inspection-pagination) :is(.alarm-button, .ops-button) { width: 32px; min-height: 32px; padding: 0; }
