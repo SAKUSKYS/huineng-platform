@@ -165,9 +165,8 @@ watch([pointId, deviceName], () => {
 .trend-button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--theme-border); border-radius: var(--business-control-radius); color: var(--business-blue); background: var(--theme-surface); }
 .trend-button:hover:not(:disabled) { background: var(--business-hover); }
 .trend-button:disabled { opacity: .56; }
-.trend-workspace { display: grid; grid-template-columns: minmax(168px, 216px) minmax(0, 1fr); gap: var(--business-section-gap); align-items: start; }
-.trend-directory { min-width: 0; }
-.trend-directory { display: flex; flex-direction: column; max-height: max(195px, calc(100dvh - 118px)); }
+.trend-workspace { display: grid; grid-template-columns: clamp(216px, 14vw, 320px) minmax(0, 1fr); gap: var(--business-section-gap); align-items: start; }
+.trend-directory { min-width: 0; display: flex; flex-direction: column; max-height: max(195px, calc(100dvh - 118px)); }
 .directory-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 40px; padding: 0 12px; }
 .directory-title h2, .chart-title-group h2 { margin: 0; font-size: 15px; }
 .directory-title small, .directory-empty, .device-toggle small, .directory-point small { color: var(--business-muted); font-size: 13px; }

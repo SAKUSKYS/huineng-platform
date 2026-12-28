@@ -47,11 +47,16 @@ try {
   const focused = () => search.evaluate(input => input === document.activeElement)
   const params = () => new URLSearchParams(new URL(page.url()).hash.split('?')[1])
   await mkdir('.qa/history-directory', { recursive: true })
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  for (const viewport of [{ width: 1893, height: 910 }, { width: 2560, height: 1440 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport)
     await page.goto(base + '#/history?point=in1.p&hours=24')
     await page.evaluate(() => document.fonts.ready)
     await directory.getByText('9 项', { exact: true }).waitFor()
+    assert.equal(await page.locator('html').getAttribute('data-shape'), 'electric-v1')
+    if (viewport.width >= 1800) {
+      const width = (await directory.boundingBox()).width
+      assert.ok(width >= 260 && width <= 320)
+    }
     const box = directory.locator('.directory-search')
     const bounds = await box.evaluate(el => {
       const rect = el.getBoundingClientRect()

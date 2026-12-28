@@ -158,7 +158,7 @@ function setSort(key: typeof sortKey.value) {
         <span v-for="s of summary" :key="s.id"><i :class="s.id + '-dot'" />{{ healthLabel[s.id] }} <b>{{ s.count }}</b></span>
         <span v-if="alarmCount"><i class="alarm-dot" />越限测点 <b>{{ alarmCount }}</b></span>
         <span v-if="sourceBadge(origin)" :title="gateway?.gatewayId ?? (delivery?.channels?.length ? undefined : delivery?.gatewayId)">{{ origin }}</span>
-        <button class="ops-button" :disabled="!visibleDevices.length" @click="labelsOpen = true"><QrCode :size="15"/>设备标签</button>
+        <button type="button" class="device-action" aria-haspopup="dialog" :disabled="!visibleDevices.length" @click="labelsOpen = true"><QrCode :size="15" aria-hidden="true" />设备标签</button>
       </div>
     </header>
 
@@ -174,11 +174,11 @@ function setSort(key: typeof sortKey.value) {
           <label v-if="allows('alarms.view')" class="device-filter"><select v-model="focus" aria-label="告警进度筛选">
             <option value="">全部告警进度</option><option value="ack">有待确认</option><option value="active">有未恢复</option>
           </select></label>
-          <button type="button" class="device-star-filter"  :aria-pressed="favoritesOnly" @click="updateRouteQuery({ starred: favoritesOnly ? null : 1 })">
+          <button type="button" class="device-action device-star-filter" :aria-pressed="favoritesOnly" @click="updateRouteQuery({ starred: favoritesOnly ? null : 1 })">
             <Star :size="15" aria-hidden="true" />仅看星标
           </button>
         </div>
-        <button v-if="current && !showing" type="button" class="device-star-filter" @click="inspect(current)">测点速览</button>
+        <button v-if="current && !showing" type="button" class="device-action" @click="inspect(current)">测点速览</button>
         <span class="device-update">{{ telemetryError ? '采集连接中断' : gateway && !gateway.sentAt ? '等待首帧' : timestamp ? '快照 ' + siteDateTime(gateway?.sentAt ?? timestamp,true).slice(11) : '正在连接采集服务' }}</span>
       </header>
 
@@ -309,7 +309,9 @@ function setSort(key: typeof sortKey.value) {
 .device-search svg { color: var(--business-muted); }
 .device-search input { min-width: 0; width: clamp(125px, 17vw, 215px); border: 0; background: transparent; color: inherit; outline: 0; }
 .device-filter select { font: inherit; }
-.device-star-filter { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 9px; border: 1px solid var(--theme-border); border-radius: var(--business-control-radius); background: var(--theme-row); color: var(--business-ink); font: inherit; white-space: nowrap; }
+.device-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 9px; border: 1px solid var(--theme-border); border-radius: var(--business-control-radius); background: var(--theme-row); color: var(--business-ink); font: inherit; white-space: nowrap; }
+.device-action:enabled:is(:hover, :focus-visible) { background: var(--theme-accent-soft); border-color: var(--business-blue); color: var(--business-blue); }
+.device-action:disabled { opacity: .55; }
 .device-star-filter[aria-pressed="true"] { border-color: var(--business-blue); color: var(--business-blue); }
 .device-star-filter[aria-pressed="true"] svg, .device-star[aria-pressed="true"] svg { fill: currentColor; }
 .device-table-scroll { overflow: auto; }
@@ -343,7 +345,7 @@ function setSort(key: typeof sortKey.value) {
   .device-filters { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
   .device-filters .device-search { grid-column:1/-1; min-height:40px }
   .device-search input,.device-filter :deep(.select-enhancer-trigger),.device-filter select { width:100%; min-width:0; min-height:38px }
-  .device-star-filter { min-height:40px; justify-content:center }
+  .device-action { min-height:40px }
   .device-table,.device-table thead,.device-table tbody { display:block; min-width:0 }
   .device-table thead tr { display:flex; align-items:center; justify-content:space-between }
   .device-table thead th:not(:has(button)) { display:none }
