@@ -36,7 +36,7 @@ html:is([data-shape="square"], [data-shape="flat"]) .ops-dialog .ops-field :is(i
     border-block-end: 1px solid var(--business-rule);
   }
 
-  html:is([data-shape="square"], [data-shape="flat"]) .business-page :is(.picker-filters, .directory-search) { margin-block-start: 8px; }
+  html:is([data-shape="square"], [data-shape="flat"]) .business-page .picker-filters { margin-block-start: 8px; }
   html:is([data-shape="square"], [data-shape="flat"]) .business-page :is(.series-title, .energy-panel-head, .detail-card-head, .trend-chart-heading) {
     background: var(--theme-surface-muted);
   }

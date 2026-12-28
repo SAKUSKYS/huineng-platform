@@ -2,7 +2,7 @@
 import SearchHit from './SearchHit.vue'
 import './business-page.css'
 import { computed, ref, watch } from 'vue'
-import { ChevronDown, ChevronRight, RefreshCw, Search } from 'lucide-vue-next'
+import { ChevronDown, ChevronRight, RefreshCw, Search, X } from 'lucide-vue-next'
 import type { Point } from './model'
 import { deviceCode } from './deviceData'
 import { isEnergyProject } from './projectProfile'
@@ -21,6 +21,11 @@ import { useMonitoringFeed, useMonitorQuery, type HistoryFeed } from './useMonit
 const props = defineProps<{ points: Point[]; timestamp?: number; telemetryError: boolean; screen?: boolean }>()
 const query = useMonitorQuery()
 const search = computed({ get: () => query.value.get('q') ?? '', set: value => updateRouteQuery({ q: value || null }) })
+const searchField = ref<HTMLInputElement>()
+function clearSearch() {
+  search.value = ''
+  searchField.value?.focus({ preventScroll: true })
+}
 const expanded = ref(new Set([primaryDeviceName]))
 const pointId = computed(() => {
   const requested = query.value.get('point')
@@ -70,6 +75,7 @@ const groups = computed(() => {
   }
   return [...devices.entries()]
 })
+const matchCount = computed(() => groups.value.reduce((sum, [, entries]) => sum + entries.length, 0))
 const emptyMessage = computed(() => {
   if (error.value && !data.value) return '历史数据加载失败'
   return samples.value.length ? '当前时段无有效样本' : '当前时段暂无样本'
@@ -113,11 +119,13 @@ watch([pointId, deviceName], () => {
     <CalculatedHistory v-else-if="calculated" :points="points" :telemetry-error="telemetryError" />
     <div v-else class="trend-workspace">
       <aside class="business-surface trend-directory" aria-label="趋势测点目录">
-        <div class="directory-title"><h2>测点目录</h2><small>{{ points.length }} 项</small></div>
-        <label class="directory-search">
-          <Search :size="15" />
-          <input v-model="search" type="search" placeholder="搜索设备或测点" aria-label="搜索设备或测点">
-        </label>
+        <div class="directory-title"><h2>测点目录</h2><small>{{ search.trim() ? matchCount + ' / ' : '' }}{{ points.length }} 项</small></div>
+        <div class="directory-search" @click.self="searchField?.focus()">
+          <Search :size="15" aria-hidden="true" />
+          <input ref="searchField" v-model="search" type="search" placeholder="搜索设备或测点" aria-label="搜索设备或测点"
+            @keydown.esc="clearSearch">
+          <button v-if="search" type="button" aria-label="清空测点搜索" @click="clearSearch"><X :size="15" aria-hidden="true" /></button>
+        </div>
         <div class="directory-list">
           <p v-if="!groups.length" class="directory-empty">{{ directoryMessage }}</p>
           <div v-for="[device, entries] in groups" :key="device" class="directory-device">
@@ -163,9 +171,18 @@ watch([pointId, deviceName], () => {
 .directory-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 40px; padding: 0 12px; }
 .directory-title h2, .chart-title-group h2 { margin: 0; font-size: 15px; }
 .directory-title small, .directory-empty, .device-toggle small, .directory-point small { color: var(--business-muted); font-size: 13px; }
-.directory-search { display: flex; align-items: center; gap: 6px; margin: 0 8px 8px; padding: 0 8px; border: 1px solid var(--theme-border); border-radius: var(--business-control-radius); background: var(--theme-row); color: var(--business-muted); }
-.directory-search:focus-within { outline: 2px solid var(--theme-focus); outline-offset: 1px; }
-.directory-search input { width: 100%; min-width: 0; height: 34px; border: 0; outline: 0; background: none; color: var(--business-ink); }
+.directory-search {
+  display: flex; flex: none; align-items: center; gap: 8px;
+  margin: 10px 10px 8px; padding-inline: 10px 4px; min-height: 36px;
+  border: 1px solid var(--theme-input-border); border-radius: var(--shape-component-radius, 0);
+  color: var(--business-muted); background: var(--theme-surface-muted); cursor: text;
+}
+.directory-search > svg { flex: none; pointer-events: none; }
+.directory-search:focus-within { color: var(--business-blue); border-color: var(--theme-focus); outline: 1px solid var(--theme-focus); outline-offset: -1px; }
+.directory-search input { flex: 1; width: 0; height: 32px; padding: 0; min-width: 0; outline: none; border: 0; background: none; color: var(--business-ink); font: inherit; }
+.directory-search input::-webkit-search-cancel-button { appearance: none; }
+.directory-search button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; padding: 0; background: transparent; color: var(--business-muted); }
+.directory-search button:is(:hover, :focus-visible) { color: var(--business-ink); background: var(--business-hover); }
 .directory-list, .directory-device, .directory-points { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 4px; }
 .directory-list { padding: 0 8px 8px; overflow: auto; scrollbar-width: thin; }
 .directory-empty { padding: 7px; }
