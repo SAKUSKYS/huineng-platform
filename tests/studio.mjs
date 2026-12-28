@@ -883,7 +883,7 @@ async function testDeviceFavorites(browser, url) {
   }
   try {
     await page.goto(`${url}#/devices?status=online&q=in1`)
-    const name = row('in1').getByRole('link')
+    const name = row('in1').getByRole('rowheader').getByRole('link')
     await name.waitFor()
     for (const shape of ['square', 'round', 'flat']) {
       for (const mode of ['dark', 'light']) {
@@ -997,7 +997,7 @@ async function testMenuVisibility(browser, url) {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce' })
   const page = watchPage(await context.newPage())
   const sidebar = navigation(page)
-  const taste = name => sidebar.getByRole('link', { name, exact: true })
+  const taste = name => sidebar.getByRole('link', { name, exact: true, includeHidden: true })
   const menu = page.locator('.menu-settings')
   const search = menu.getByRole('searchbox', { name: '搜索菜单', exact: true })
   const choice = name => menu.getByRole('checkbox', { name, exact: true })
@@ -1007,6 +1007,7 @@ async function testMenuVisibility(browser, url) {
   }
   const apply = async () => {
     await button(menu, '应用菜单').click()
+    await menu.getByText('菜单设置已保存。', { exact: true }).waitFor()
     await page.goBack()
     await menu.waitFor({ state: 'hidden' })
   }
@@ -1014,6 +1015,10 @@ async function testMenuVisibility(browser, url) {
   try {
     await page.goto(`${url}#/devices`)
     await heading(page, '设备台账').waitFor()
+    // Exercise the visible links and count hidden entries independently of group collapse.
+    for (const toggle of await sidebar.locator('.nav-group-toggle').all()) {
+      if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
+    }
     await taste('站房监测').waitFor()
     await taste('用能计量').waitFor()
     await open()
@@ -1062,6 +1067,8 @@ async function testMenuVisibility(browser, url) {
     await command(context, url, '/api/session/logout', {}, active)
     const initial = await command(context, url, '/api/session/login', restricted)
     await command(context, url, '/api/session/password', { currentPassword: restricted.password, newPassword: 'Menu-Viewer-New_2026!' }, initial)
+    // The API login changed cookies outside the page. Load the restricted session before testing the link.
+    await page.reload()
     await page.goto(`${url}#/metering`)
     await heading(page, '没有此页面的访问权限').waitFor()
     await page.setViewportSize({ width: 390, height: 844 })

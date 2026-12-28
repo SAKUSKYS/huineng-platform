@@ -1,9 +1,9 @@
 import { computed, shallowRef, watch } from 'vue'
-import { menuVisible } from './menuPreferences'
+import { displayMenuGroups, displayMenuHome, menuVisible } from './menuPreferences'
 import type { PageRoute } from './navigation'
 import { canOpen } from './permissions'
 import { platformRouteRestriction } from './platformAuthorization'
-import { menuEntries, menuHome } from './platformMenu'
+import { menuHome } from './platformMenu'
 import { session } from './session'
 
 const safeRoutes = new Set<PageRoute>([
@@ -11,10 +11,11 @@ const safeRoutes = new Set<PageRoute>([
   'station-monitoring', 'fire-monitoring', 'equipment-monitoring', 'vision-monitoring',
   'history', 'energy', 'load-analysis', 'metering', 'alarms', 'sites', 'devices', 'asset-management',
 ])
-const groups = [{ label: '首页', links: [menuHome] }, ...menuEntries]
-export const startupOptions = computed(() => groups.map(group => ({
-  label: group.label,
-  links: group.links.filter(link => (link === menuHome || safeRoutes.has(link.route)) && canOpen(link.route) &&
+export const startupOptions = computed(() => [
+  { id: 'home', label: '首页', links: [displayMenuHome.value] }, ...displayMenuGroups.value,
+].map(group => ({
+  id: group.id, label: group.label,
+  links: group.links.filter(link => (link.route === menuHome.route || safeRoutes.has(link.route)) && canOpen(link.route) &&
     menuVisible(link.route) && !platformRouteRestriction(link.route)),
 })).filter(group => group.links.length))
 
@@ -29,7 +30,7 @@ const saved = shallowRef<PageRoute>()
 function reload() {
   let value: string | null = null
   try { if (storageKey.value) value = window.localStorage.getItem(storageKey.value) } catch { /* Use the default page. */ }
-  saved.value = value && safeRoutes.has(value as PageRoute) ? value as PageRoute : undefined
+  saved.value = value && (value === menuHome.route || safeRoutes.has(value as PageRoute)) ? value as PageRoute : undefined
 }
 
 watch(storageKey, reload, { immediate: true, flush: 'sync' })

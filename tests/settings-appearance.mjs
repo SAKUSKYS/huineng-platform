@@ -246,6 +246,7 @@ try {
 
   await tab(page, '菜单').click()
   await search.fill('')
+  await menu(page).getByRole('button', { name:'光储与微网', exact:true }).click()
   await button(page, '配电').click()
   assert.equal(await menu(page).getByRole('checkbox', { name: '储能监控', exact: true }).isChecked(), false)
   await button(page, '撤销更改').click()
@@ -300,6 +301,7 @@ try {
   assert.equal(await selectField(formal.page, '启动首页').locator('option[value="points"]').count(), 0)
   assert.equal(await selectField(formal.page, '启动首页').inputValue(), 'unavailable')
   await tab(formal.page, '菜单').click()
+  await menu(formal.page).getByText('当前没有可调整的菜单入口。').waitFor()
   assert.equal(await menu(formal.page).getByRole('checkbox', { name: '实时测点', exact: true }).count(), 0)
   await formal.context.close()
 
@@ -314,6 +316,7 @@ try {
   await appearance(local.page).waitFor()
   assert.equal(await selectField(local.page, '启动首页').locator('option[value="energy"]').count(), 0, '未授权的页面不可作为首页')
   await tab(local.page, '菜单').click()
+  await menu(local.page).getByRole('searchbox', { name:'搜索菜单' }).fill('光伏监控')
   assert.equal(await menu(local.page).getByRole('checkbox', { name: '光伏监控', exact: true }).isChecked(), true, '本地项目菜单仍可按个人偏好调整')
   await local.context.close()
   assert.deepEqual(errors, [])

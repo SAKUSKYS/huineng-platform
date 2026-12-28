@@ -254,7 +254,7 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
           :value="preferredStartRoute ?? (savedStartRouteUnavailable ? 'unavailable' : '')" @change="chooseStartup">
           <option value="">默认页面{{ defaultStart ? ' · ' + defaultStart.label : '' }}</option>
           <option v-if="savedStartRouteUnavailable" value="unavailable" disabled>已保存页面暂不可用</option>
-          <optgroup v-for="group in startupOptions" :key="group.label" :label="group.label">
+          <optgroup v-for="group in startupOptions" :key="group.id" :label="group.label">
             <option v-for="link in group.links" :key="link.route" :value="link.route">{{ link.label }}</option>
           </optgroup>
         </select>

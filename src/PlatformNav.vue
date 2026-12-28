@@ -5,13 +5,13 @@ import { ChevronRight, Boxes, LayoutDashboard, LockKeyhole, Search, X, Settings 
 import { followLink, isPlainClick, readNavPreference, routeHref, saveNavPreference, type PageRoute, type Route } from './navigation'
 import { canOpen } from './permissions'
 import { platformRouteRestriction } from './platformAuthorization'
-import { isEnterpriseHome, menuEntries, menuHome, type MenuEntry } from './platformMenu'
+import { isEnterpriseHome, menuEntries, type MenuEntry } from './platformMenu'
 import { menuMatches } from './menuSearch'
-import { menuVisible } from './menuPreferences'
+import { displayMenuGroups, displayMenuHome as menuHome, menuVisible } from './menuPreferences'
 
 const props = defineProps<{ route: Route; currentHref: string; inert?: boolean }>()
 const emit = defineEmits<{ navigate: [] }>()
-const allGroups = computed(() => menuEntries.map(group => ({ ...group, links: group.links.filter(link => canOpen(link.route) && menuVisible(link.route)).map(link => ({
+const allGroups = computed(() => displayMenuGroups.value.map(group => ({ ...group, links: group.links.filter(link => canOpen(link.route) && menuVisible(link.route)).map(link => ({
   ...link, restriction: platformRouteRestriction(link.route),
 })) })).filter(group => group.links.length))
 const scrollbox = ref<HTMLDivElement>()
@@ -28,9 +28,14 @@ function onSearchEscape(event: KeyboardEvent) {
   event.stopPropagation()
   clearSearch()
 }
+function matchesLink(item: MenuEntry & { originalLabel: string }, group?: { label: string; originalLabel: string }) {
+  return [group?.label, group?.originalLabel, item.label, item.originalLabel, item.route].join(' ').toLowerCase().includes(needle.value)
+}
+const showHome = computed(() => canOpen(menuHome.value.route) && menuVisible(menuHome.value.route) && matchesLink(menuHome.value))
 const groups = computed(() => !needle.value ? allGroups.value : allGroups.value.map(group => ({
-  ...group, links: group.links.filter(item => (group.label + item.label + item.route).toLowerCase().includes(needle.value)),
+  ...group, links: group.links.filter(item => matchesLink(item, group)),
 })).filter(group => group.links.length))
+// The existing collapse preference uses catalog labels. Keep those independent of user names.
 const preferencesKey = isEnterpriseHome ? 'huineng.enterpriseGroups' : 'huineng.navGroups'
 const initial = isEnterpriseHome ? menuEntries.map(g => g.label).join('|') : ''
 const preferredCollapsed = new Set((readNavPreference(preferencesKey) ?? initial).split('|').filter(Boolean))
@@ -90,7 +95,7 @@ watch([() => props.route, needle, () => props.inert], async ([route, filter, hid
   if (navigate) {
     const current = allGroups.value.find(group => group.links.some(selected))
     // The router uses overview provisionally until the user's start page is known.
-    if (current && isEnterpriseHome && window.location.hash && window.location.hash !== '#/') collapsed.value.delete(current.label)
+    if (current && isEnterpriseHome && window.location.hash && window.location.hash !== '#/') collapsed.value.delete(current.originalLabel)
     pendingReveal = true
     if (filter) query.value = ''
   }
@@ -112,21 +117,21 @@ watch([() => props.route, needle, () => props.inert], async ([route, filter, hid
       <button v-if="query" type="button" aria-label="清空搜索" @click="clearSearch"><X :size="15"/></button>
     </div>
     <div ref="scrollbox" class="nav-scroll" :class="{ 'animate-groups': animateGroups }">
-      <a v-if="(!needle || menuHome.label.includes(needle)) && canOpen(menuHome.route) && menuVisible(menuHome.route)" :href="routeHref(menuHome.route)" class="nav-home" :aria-current="route === menuHome.route ? 'page' : undefined" @click="choose($event, menuHome.route)">
-        <component :is="isEnterpriseHome ? LayoutDashboard : Boxes" :size="20" aria-hidden="true" />{{ menuHome.label }}
+      <a v-if="showHome" :href="routeHref(menuHome.route)" class="nav-home" :title="menuHome.label" :aria-current="route === menuHome.route ? 'page' : undefined" @click="choose($event, menuHome.route)">
+        <component :is="isEnterpriseHome ? LayoutDashboard : Boxes" :size="20" aria-hidden="true" /><span>{{ menuHome.label }}</span>
       </a>
       <div v-if="matches.length" class="nav-group">
         <div class="nav-group-links nav-matches"><a v-for="item in matches" :key="item.href" :href="item.href" @click="choose"><span><SearchHit :text="item.label" :query="query" /></span></a></div>
       </div>
-      <p v-if="needle && !matches.length && !groups.length && !menuHome.label.includes(needle)" class="nav-empty">没有匹配的菜单</p>
+      <p v-if="needle && !matches.length && !groups.length && !showHome" class="nav-empty">没有匹配的菜单</p>
       <div v-for="group in groups" :key="group.id" class="nav-group">
-        <button type="button" class="nav-group-toggle" :class="{ 'has-current': activeGroup === group.id }" :aria-expanded="!isCollapsed(group.label)" :disabled="!!needle" :aria-controls="'platform-group-' + group.id" @click="toggle(group.label)">
+        <button type="button" class="nav-group-toggle" :title="group.label" :class="{ 'has-current': activeGroup === group.id }" :aria-expanded="!isCollapsed(group.originalLabel)" :disabled="!!needle" :aria-controls="'platform-group-' + group.id" @click="toggle(group.originalLabel)">
           <component :is="group.icon" :size="20" aria-hidden="true" /><span>{{ group.label }}</span><ChevronRight :size="16" class="nav-chevron" aria-hidden="true" />
         </button>
-        <div :id="'platform-group-' + group.id" class="nav-group-body" :inert="isCollapsed(group.label)">
+        <div :id="'platform-group-' + group.id" class="nav-group-body" :inert="isCollapsed(group.originalLabel)">
           <div class="nav-group-links">
             <a v-for="link in group.links" :key="link.route" :href="linkHref(link.route)" :aria-current="selected(link) ? (route === link.route ? 'page' : 'location') : undefined"
-              :title="link.restriction?.reason || undefined" @click="choose($event, link.route)">{{ link.label }}<LockKeyhole v-if="link.restriction?.reason" :size="14" class="nav-feature-lock" aria-hidden="true" /></a>
+              :title="link.restriction?.reason || link.label" @click="choose($event, link.route)"><span>{{ link.label }}</span><LockKeyhole v-if="link.restriction?.reason" :size="14" class="nav-feature-lock" aria-hidden="true" /></a>
           </div>
         </div>
       </div>
@@ -199,6 +204,8 @@ watch([() => props.route, needle, () => props.inert], async ([route, filter, hid
 .nav-settings[aria-current] { color: var(--theme-nav-active); background: var(--theme-nav-active-bg); }
 .nav-settings:focus-visible { outline-color: var(--theme-nav-focus); outline-offset: -2px; }
 .nav-home, .nav-group-toggle { min-height: 44px; color: var(--theme-nav-heading); font-size: 16px; font-weight: 640; }
+.nav-scroll :is(a, button) > span { overflow: hidden; text-overflow: ellipsis; }
+.nav-scroll svg { flex: none; }
 .nav-group-toggle:active { scale: none; }
 .nav-group { margin-top: 8px; }
 .nav-group + .nav-group { padding-top: 8px; border-top: 1px solid var(--theme-nav-divider); }
