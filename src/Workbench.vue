@@ -174,7 +174,7 @@ async function toggleNavigation() {
       const current = menu?.querySelector<HTMLElement>('[aria-current]')
       const visibleCurrent = current?.closest('[inert]') ? menu?.querySelector<HTMLElement>('.nav-group-toggle.has-current') : current
       const target = visibleCurrent ?? menu?.querySelector<HTMLElement>('.nav-home, .nav-group-toggle')
-      target?.focus()
+      target?.focus({ preventScroll: true })
     }
     return
   }

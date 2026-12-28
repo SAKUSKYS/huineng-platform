@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import SearchHit from './SearchHit.vue'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { ChevronRight, Boxes, LayoutDashboard, LockKeyhole, Search, X, Settings } from 'lucide-vue-next'
 import { followLink, isPlainClick, readNavPreference, routeHref, saveNavPreference, type PageRoute, type Route } from './navigation'
 import { canOpen } from './permissions'
@@ -9,36 +9,46 @@ import { isEnterpriseHome, menuEntries, menuHome, type MenuEntry } from './platf
 import { menuMatches } from './menuSearch'
 import { menuVisible } from './menuPreferences'
 
-const props = defineProps<{ route: Route; currentHref: string }>()
+const props = defineProps<{ route: Route; currentHref: string; inert?: boolean }>()
 const emit = defineEmits<{ navigate: [] }>()
 const allGroups = computed(() => menuEntries.map(group => ({ ...group, links: group.links.filter(link => canOpen(link.route) && menuVisible(link.route)).map(link => ({
   ...link, restriction: platformRouteRestriction(link.route),
 })) })).filter(group => group.links.length))
 const scrollbox = ref<HTMLDivElement>()
+const searchInput = ref<HTMLInputElement>()
 const query = ref('')
 const needle = computed(() => query.value.trim().toLowerCase())
 const matches = computed(() => menuMatches(needle.value))
-function openMatch(event: MouseEvent, href: string) {
-  if (!isPlainClick(event)) return
+function clearSearch() {
   query.value = ''
-  followLink(event, href)
-  emit('navigate')
+  searchInput.value?.focus({ preventScroll: true })
+}
+function onSearchEscape(event: KeyboardEvent) {
+  if (!query.value) return
+  event.stopPropagation()
+  clearSearch()
 }
 const groups = computed(() => !needle.value ? allGroups.value : allGroups.value.map(group => ({
   ...group, links: group.links.filter(item => (group.label + item.label + item.route).toLowerCase().includes(needle.value)),
 })).filter(group => group.links.length))
 const preferencesKey = isEnterpriseHome ? 'huineng.enterpriseGroups' : 'huineng.navGroups'
 const initial = isEnterpriseHome ? menuEntries.map(g => g.label).join('|') : ''
-const collapsed = ref(new Set((readNavPreference(preferencesKey) ?? initial).split('|').filter(Boolean)))
+const preferredCollapsed = new Set((readNavPreference(preferencesKey) ?? initial).split('|').filter(Boolean))
+const collapsed = ref(new Set(preferredCollapsed))
+const animateGroups = ref(false)
 function isCollapsed(label: string) {
   return !needle.value && collapsed.value.has(label)
 }
 const activeGroup = computed(() => groups.value.find(group => group.links.some(selected))?.id)
 
 function toggle(label: string) {
-  if (collapsed.value.has(label)) collapsed.value.delete(label)
-  else collapsed.value.add(label)
-  saveNavPreference(preferencesKey, [...collapsed.value].join('|'))
+  animateGroups.value = true
+  const expand = collapsed.value.has(label)
+  for (const labels of [collapsed.value, preferredCollapsed]) {
+    if (expand) labels.delete(label)
+    else labels.add(label)
+  }
+  saveNavPreference(preferencesKey, [...preferredCollapsed].join('|'))
 }
 
 function selected(entry: MenuEntry) {
@@ -49,46 +59,64 @@ function linkHref(route: PageRoute) {
   return routeHref(route, route === 'screen' && props.currentHref !== '#/overview' && props.route !== 'not-found' ? { from: props.currentHref } : undefined)
 }
 
-function choose(event: MouseEvent, route: PageRoute) {
+let selectingResult = false
+function choose(event: MouseEvent, route?: PageRoute) {
   if (!isPlainClick(event)) return
+  const href = (event.currentTarget as HTMLAnchorElement).hash
+  selectingResult = !!needle.value
   query.value = ''
-  followLink(event, linkHref(route), route === 'screen' ? { returnTo: props.currentHref } : undefined)
+  followLink(event, href, route === 'screen' ? { returnTo: props.currentHref } : undefined)
   emit('navigate')
 }
 
-async function revealSelected() {
-  await nextTick()
-  const box = scrollbox.value
-  const current = box?.querySelector<HTMLElement>('[aria-current]')
-  const target = current?.closest('[inert]') ? box?.querySelector<HTMLElement>('.nav-group-toggle.has-current') : current
-  if (!box || !target || !box.clientHeight) return
+function revealSelected(box: HTMLElement) {
+  const current = box.querySelector<HTMLElement>('[aria-current]')
+  const target = current?.closest('[inert]') ? box.querySelector<HTMLElement>('.nav-group-toggle.has-current') : current
+  if (!target) return
   const container = box.getBoundingClientRect()
   const bounds = target.getBoundingClientRect()
-  if (bounds.bottom > container.bottom) box.scrollTop += bounds.bottom - container.bottom
-  else if (bounds.top < container.top) box.scrollTop -= container.top - bounds.top
+  if (bounds.bottom > container.bottom + 1) box.scrollTop += bounds.bottom - container.bottom
+  else if (bounds.top < container.top - 1) box.scrollTop -= container.top - bounds.top
 }
 
-watch(() => props.route, () => {
-  const current = allGroups.value.find(group => group.links.some(selected))
-  // The router uses overview provisionally until the user's start page is known.
-  if (current && isEnterpriseHome && window.location.hash && window.location.hash !== '#/') collapsed.value.delete(current.label)
-  void revealSelected()
+let unfilteredTop = 0
+let pendingReveal = false
+watch([() => props.route, needle, () => props.inert], async ([route, filter, hidden], [previousRoute, previousFilter]) => {
+  const navigate = route !== previousRoute || selectingResult
+  selectingResult = false
+  // A filtered tree or a deep link needs its final height before measuring the row.
+  if (navigate || filter !== previousFilter) animateGroups.value = false
+  if (filter && !previousFilter) unfilteredTop = scrollbox.value?.scrollTop ?? 0
+  if (navigate) {
+    const current = allGroups.value.find(group => group.links.some(selected))
+    // The router uses overview provisionally until the user's start page is known.
+    if (current && isEnterpriseHome && window.location.hash && window.location.hash !== '#/') collapsed.value.delete(current.label)
+    pendingReveal = true
+    if (filter) query.value = ''
+  }
+  await nextTick()
+  const box = scrollbox.value
+  if (!box) return
+  if (filter !== previousFilter) box.scrollTop = filter ? 0 : unfilteredTop
+  if (pendingReveal && !hidden && !filter) {
+    pendingReveal = false
+    revealSelected(box)
+  }
 }, { immediate: true })
-onMounted(revealSelected)
 </script>
 
 <template>
-  <nav id="platform-sidebar" class="platform-nav" aria-label="业务导航">
+  <nav id="platform-sidebar" class="platform-nav" aria-label="业务导航" :inert="inert" @keydown.esc="onSearchEscape">
     <div v-if="isEnterpriseHome" class="nav-lookup">
-      <Search :size="15" aria-hidden="true"/><input v-model="query" aria-label="搜索菜单" placeholder="搜索菜单" @keydown.esc.stop="query = ''" />
-      <button v-if="query" type="button" aria-label="清空搜索" @click="query = ''"><X :size="15"/></button>
+      <Search :size="15" aria-hidden="true"/><input ref="searchInput" v-model="query" aria-label="搜索菜单" placeholder="搜索菜单" />
+      <button v-if="query" type="button" aria-label="清空搜索" @click="clearSearch"><X :size="15"/></button>
     </div>
-    <div ref="scrollbox" class="nav-scroll">
+    <div ref="scrollbox" class="nav-scroll" :class="{ 'animate-groups': animateGroups }">
       <a v-if="(!needle || menuHome.label.includes(needle)) && canOpen(menuHome.route) && menuVisible(menuHome.route)" :href="routeHref(menuHome.route)" class="nav-home" :aria-current="route === menuHome.route ? 'page' : undefined" @click="choose($event, menuHome.route)">
         <component :is="isEnterpriseHome ? LayoutDashboard : Boxes" :size="20" aria-hidden="true" />{{ menuHome.label }}
       </a>
       <div v-if="matches.length" class="nav-group">
-        <div class="nav-group-links nav-matches"><a v-for="item in matches" :key="item.href" :href="item.href" @click="openMatch($event,item.href)"><span><SearchHit :text="item.label" :query="query" /></span></a></div>
+        <div class="nav-group-links nav-matches"><a v-for="item in matches" :key="item.href" :href="item.href" @click="choose"><span><SearchHit :text="item.label" :query="query" /></span></a></div>
       </div>
       <p v-if="needle && !matches.length && !groups.length && !menuHome.label.includes(needle)" class="nav-empty">没有匹配的菜单</p>
       <div v-for="group in groups" :key="group.id" class="nav-group">
@@ -105,7 +133,7 @@ onMounted(revealSelected)
     </div>
     <div class="nav-appearance">
       <a href="#/settings" class="nav-settings" :aria-current="route === 'settings' || route === 'notifications' || route === 'account' ? 'page' : undefined"
-        @click="choose($event, 'settings')"><Settings :size="20" aria-hidden="true" />设置<ChevronRight :size="16" class="nav-chevron" aria-hidden="true" /></a>
+        @click="choose"><Settings :size="20" aria-hidden="true" />设置<ChevronRight :size="16" class="nav-chevron" aria-hidden="true" /></a>
     </div>
   </nav>
 </template>
@@ -117,7 +145,9 @@ onMounted(revealSelected)
   --nav-icon-gap: 12px;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
+  font-size: 14px;
   color: var(--theme-nav-text);
   background: var(--theme-nav-bg);
   border-inline-end: 1px solid var(--theme-nav-border);
@@ -133,17 +163,23 @@ onMounted(revealSelected)
   min-height: 0;
   padding: 12px 8px 16px 12px;
   overflow: hidden auto;
+  overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--theme-scrollbar) transparent;
 }
-.nav-appearance { padding: 8px 16px 8px 12px; border-block-start: 1px solid var(--theme-nav-border); }
-.nav-settings { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border-radius: var(--shape-component-radius, 8px); color: var(--theme-nav-heading); font-weight: 650; }
-.nav-settings:hover { background: var(--theme-nav-surface); }
-.nav-settings[aria-current] { color: var(--theme-nav-active); background: var(--theme-nav-active-bg); }
-.nav-settings:focus-visible { outline-color: var(--theme-nav-focus); outline-offset: -2px; }
-.nav-home, .nav-group-toggle, .nav-group-links a {
+.nav-appearance {
+  padding: 8px 8px 8px 12px;
+  border-block-start: 1px solid var(--theme-nav-border);
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  flex: none;
+}
+:root:is([data-shape="flat"], [data-ui="industrial"]) .nav-appearance { padding-inline: 0; }
+:root:is([data-shape="glass"], [data-shape="glass-v2"], [data-shape="glass-v3"]) .nav-appearance { padding-inline: 8px; }
+.nav-home, .nav-group-toggle, .nav-group-links a, .nav-settings {
   position: relative;
   display: flex;
   align-items: center;
@@ -158,7 +194,12 @@ onMounted(revealSelected)
   text-align: start;
   white-space: nowrap;
 }
+.nav-settings { min-height: 40px; color: var(--theme-nav-heading); font-weight: 650; }
+.nav-settings:hover { background: var(--theme-nav-surface); }
+.nav-settings[aria-current] { color: var(--theme-nav-active); background: var(--theme-nav-active-bg); }
+.nav-settings:focus-visible { outline-color: var(--theme-nav-focus); outline-offset: -2px; }
 .nav-home, .nav-group-toggle { min-height: 44px; color: var(--theme-nav-heading); font-size: 16px; font-weight: 640; }
+.nav-group-toggle:active { scale: none; }
 .nav-group { margin-top: 8px; }
 .nav-group + .nav-group { padding-top: 8px; border-top: 1px solid var(--theme-nav-divider); }
 .nav-chevron { margin-inline-start: auto; color: var(--theme-nav-muted); }
@@ -166,6 +207,7 @@ onMounted(revealSelected)
 .nav-group-toggle[aria-expanded="true"] .nav-chevron { transform: rotate(90deg); }
 .nav-group-body { display: grid; grid-template-rows: minmax(0, 1fr); }
 .nav-group-body[inert] { grid-template-rows: minmax(0, 0fr); visibility: hidden; }
+.nav-scroll:not(.animate-groups) :is(.nav-group-body, .nav-group-links, .nav-chevron) { transition: none; }
 .nav-group-links { min-height: 0; overflow: clip; }
 .nav-group-links a {
   min-height: var(--nav-link-height);
@@ -192,6 +234,10 @@ onMounted(revealSelected)
 .nav-home svg, .nav-group-toggle > svg:first-child { color: var(--theme-nav-muted); }
 .nav-home[aria-current] svg { color: var(--theme-nav-accent); }
 .nav-group-links.nav-matches a { padding-inline:16px;color:var(--theme-nav-heading) }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .nav-lookup { transition: border-color var(--motion-fast) ease-out; }
+  .nav-home svg, .nav-group-toggle > svg:first-child { transition: color var(--motion-fast) ease-out; }
+}
 .navigation-drawer { --nav-link-height: 44px; }
 .navigation-drawer .nav-lookup input { height: 42px; font-size: 16px; }
 .navigation-drawer .nav-lookup button { padding: 12px; margin-inline-end: -8px; }

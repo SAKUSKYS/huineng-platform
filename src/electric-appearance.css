@@ -137,7 +137,26 @@
   :root[data-shape="electric-v1"] .platform-nav.navigation-drawer {
     background-color:var(--electric-overlay);
   }
-  :root[data-shape="electric-v1"] .platform-nav :is(.nav-home,.nav-settings,.nav-group-links a)[aria-current],
+  :root[data-shape="electric-v1"] .platform-nav :is(.nav-home,.nav-settings,.nav-group-links a) {
+    isolation:isolate;
+  }
+  :root[data-shape="electric-v1"] .platform-nav :is(.nav-home,.nav-settings,.nav-group-links a)[aria-current] {
+    background-color:var(--theme-nav-surface);
+  }
+  /* The gradient stays on its own layer so both ends of a selection change can fade. */
+  :root[data-shape="electric-v1"] .platform-nav :is(.nav-home,.nav-settings,.nav-group-links a)::before {
+    content:'';
+    position:absolute;
+    inset:0;
+    z-index:-1;
+    width:auto;
+    border-radius:inherit;
+    scale:none;
+    opacity:0;
+    transition:opacity var(--motion-fast) ease-out;
+  }
+  :root[data-shape="electric-v1"] .platform-nav :is(.nav-home,.nav-settings,.nav-group-links a)[aria-current]::before { opacity:1; }
+  :root[data-shape="electric-v1"] .platform-nav :is(.nav-home,.nav-settings,.nav-group-links a)::before,
   :root[data-shape="electric-v1"] .settings-group a[aria-current] {
     background:
       linear-gradient(115deg,transparent 82%,var(--electric-heading) 82% 85%,transparent 85% 87%,var(--electric-heading) 87% 90%,transparent 90%),
@@ -145,7 +164,6 @@
     color:var(--theme-nav-active);
     box-shadow:inset 3px 0 var(--theme-link),inset 0 -1px var(--theme-accent-border);
   }
-  :root[data-shape="electric-v1"] .platform-nav [aria-current]::before { display:none; }
 
   /* Keep the dedicated wallboard palette independent of the application theme. */
   :root[data-shape="electric-v1"] .workbench :is(.business-page,.run-overview):not(.renewable-wall *) {
