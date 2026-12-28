@@ -126,6 +126,8 @@ class ExportTests(unittest.TestCase):
                 if name.startswith("projects/"):
                     self.assertTrue(name.endswith(("/active.json", "/locks/1.0.0.json")))
             self.assertIn("gateway/publisher.py", archive.namelist())
+            self.assertIn("gateway/operation_log.py", archive.namelist())
+            self.assertIn("gateway/operation_printer.py", archive.namelist())
             self.assertIn("deploy/linux/huineng@.service", archive.namelist())
             archive.extractall(installed)
         for project in ("enterprise-demo", "power-room"):
