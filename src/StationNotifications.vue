@@ -182,6 +182,10 @@ onBeforeUnmount(() => controller.abort())
 .policy-diff { grid-template-columns: 1fr 1.3fr 1.5fr; }
 .policy-diff span,.policy-diff strong { display: block; }
 .problem { color: var(--theme-danger); }
+@media screen and (min-width:1151px) {
+  .station-policy:has(> .policy-sites) { display:flex; flex-direction:column; min-height:100%; }
+  .station-policy .policy-sites { flex:1 0 140px; height:0; max-height:none; }
+}
 @container notification-panel (max-width: 750px) {
   .policy-site { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .policy-editor,.policy-diff { grid-template-columns: minmax(0,1fr); }

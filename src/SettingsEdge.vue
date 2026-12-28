@@ -167,7 +167,8 @@ onBeforeUnmount(() => {
         :latest="data.backfill.pointReview" :gap="data.backfill.lastGapReview"
         :history-href="canOpen('history') ? historyHref : undefined" />
       <p v-if="records.length" class="delay-note">接收延迟按每批最后一帧的采集时间计算。</p>
-      <table v-if="records.length" aria-label="离线补传记录">
+      <div v-if="records.length" class="record-list">
+      <table aria-label="离线补传记录">
         <thead><tr>
           <th scope="col">采集时段</th><th scope="col">签收时间</th><th scope="col">接收延迟</th><th scope="col">签收帧数</th>
           <template v-if="hasCounts">
@@ -192,6 +193,7 @@ onBeforeUnmount(() => {
           </tr>
         </tbody>
       </table>
+      </div>
       <p v-else class="empty">{{ data.backfill.frames ? '暂无分批记录' : '暂无离线补传记录' }}</p>
     </template>
   </section>
@@ -241,6 +243,11 @@ tr > :last-child { padding-right:var(--pad) }
 tr > :nth-child(n+4) { text-align:right }
 td.gap { color:var(--theme-warning); background:var(--theme-warning-soft); font-weight:650 }
 .unknown { color:var(--theme-text-muted) }
+@media screen and (min-width:1151px) {
+  .edge { display:flex; flex-direction:column; min-height:100% }
+  .record-list { overflow:auto; height:0; flex:1 0 160px }
+  .record-list th { position:sticky; top:0; z-index:1; background:var(--theme-row) }
+}
 @container (max-width:680px) {
   .edge > * { --pad:16px }
   .metrics { grid-template-columns:repeat(2,minmax(0,1fr)) }

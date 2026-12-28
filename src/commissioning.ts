@@ -126,7 +126,7 @@ export function checkStation(frame: Telemetry | undefined, mappings: Mapping[], 
     if (!(delivery.intervalMs > 0 && delivery.staleMs > delivery.intervalMs)) channelErrors.push('上报周期或超时设置需核对')
   }
   if (frame?.scenario === 'offline') channelErrors.push('站点上报离线状态')
-  rows.push({ category: '通道', name: delivery?.gatewayId || '当前站点', detail: delivery ? '接收 ' + delivery.frames + ' 帧' : '未接入推送',
+  rows.push({ category: '通道', name: delivery?.gatewayId || '当前站点', detail: !delivery ? '未接入推送' : Number.isFinite(delivery.frames) ? '接收 ' + delivery.frames + ' 帧' : '未提供接收帧数',
     reason: channelErrors.join('；'), level: channelErrors.length ? '关键' : '正常',
     description: '站点须提供点表、有效的网关标识和连接状态，超时时间应大于上报周期。',
     advice: channelErrors.length ? '在接入调试核对网关标识、最近接收时间和采集周期。确认服务已接收新帧后再检查。' : '检查时网关连接正常，未验证外部 MQTT 代理。' })

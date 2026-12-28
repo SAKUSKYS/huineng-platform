@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import './business-page.css'
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import {
   SettingsAppearance as Appearance, SettingsAlerts as Alerts, SettingsDelivery as Delivery,
   SettingsReports, StationNotifications, SettingsInventory, SettingsApi, SettingsRuntime,
@@ -84,6 +84,8 @@ const available = computed(() => tabs.filter(tab => canConfigure(tab.id) &&
   (tab.id !== 'delivery' || maySubscribe.value) && (tab.id !== 'security' || signedIn.value)))
 const links = computed(() => available.value.map(tab => ({ ...tab, href:tabHref(tab.id) })))
 const userKey = computed(() => session.value?.user?.id ?? session.value?.mode)
+const body = ref<HTMLElement>()
+watch(active, () => body.value?.scrollTo(0, 0), { flush: 'post' })
 const visited = reactive(new Set<Section>())
 watch(active, value => { visited.add(value) }, { immediate: true })
 
@@ -96,7 +98,7 @@ function tabHref(tab: Section) {
   <main class="business-page settings-page" aria-labelledby="settings-title">
     <header class="settings-heading"><h1 id="settings-title">设置</h1></header>
     <SettingsDirectory :links="links" :active="active" />
-    <div class="settings-body" :key="userKey">
+    <div ref="body" class="settings-body" :key="userKey">
       <template v-if="canConfigure(active)">
         <SettingsRuntime v-if="active === 'runtime'" :component="query.get('component')" />
         <SettingsMobile v-else-if="active === 'mobile'" />
@@ -136,6 +138,11 @@ function tabHref(tab: Section) {
 .settings-page { display:grid; grid-template-columns:clamp(176px,13vw,222px) minmax(0,1fr); grid-template-rows:max-content max-content; align-items:start; align-content:start; gap:var(--business-section-gap); min-width:0; overflow:auto }
 .settings-heading { grid-column:1/-1; display:flex; align-items:center; min-height:36px }
 .settings-page > .settings-body { min-width:0; margin:0 }
+@media screen and (min-width:1151px) {
+  .settings-page { grid-template-rows:max-content minmax(0,1fr); overflow:clip; align-items:stretch }
+  .settings-page > .settings-sections { min-height:0; max-height:none }
+  .settings-page > .settings-body { min-height:0; overflow:auto; overscroll-behavior:contain }
+}
 @media(max-width:1150px) { .settings-page { grid-template-columns:minmax(0,1fr); grid-template-rows:max-content max-content max-content; } }
 .settings-status { margin: 0; padding: 12px; }
 .security-settings { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--business-section-gap); align-items:start }

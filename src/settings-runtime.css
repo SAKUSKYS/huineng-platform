@@ -73,6 +73,14 @@ dl,dd { margin:0 }
 .check :deep(.strip) { height:16px }
 .check :deep(.strip svg) { height:7px }
 .check :deep(.strip span) { font-size:12px; padding:4px 8px }
+@media screen and (min-width:1151px) {
+  .runtime { min-height:100%; grid-template-rows:minmax(440px,1fr) auto }
+  .runtime > section:first-child { display:flex; flex-direction:column }
+  .runtime > section:first-child > .workspace { flex:1 0 240px; height:0; grid-template-rows:minmax(0,1fr) }
+  .workspace .directory { display:flex; flex-direction:column; min-height:0 }
+  .directory .list, .workspace > .detail { overflow:auto }
+  .runtime > .records { max-height:clamp(190px,28dvh,380px); overflow:auto }
+}
 @media (max-height:812px) {
   .top { padding-block:8px }
   .metrics { padding-block:8px }

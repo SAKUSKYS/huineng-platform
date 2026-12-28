@@ -287,6 +287,10 @@ function marker(scope: string, id: string) {
 .home { min-height:52px; padding:4px 16px }
 .home > span { margin-right:8px }
 .menu-workspace { display:grid; grid-template-columns:clamp(220px,26%,320px) minmax(0,1fr) }
+@media screen and (min-width:1151px) {
+  .menu-settings { min-height:100%; display:flex; flex-direction:column }
+  .menu-workspace,.menu-settings > .empty { flex:1 }
+}
 .menu-workspace.searching { display:block }
 .directory { border-inline-end:1px solid var(--business-rule) }
 .caption,.heading { min-height:52px; padding:4px 16px; justify-content:space-between; background:var(--theme-surface-muted) }

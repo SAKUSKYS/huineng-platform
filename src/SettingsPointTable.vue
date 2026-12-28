@@ -281,6 +281,13 @@ dialog label { margin:16px 0 8px }
 .change div { display:inline-block; margin-right:16px; margin-top:4px }
 .change span { display:block }
 footer { justify-content:flex-end; margin-top:16px }
+@media screen and (min-width:1151px) {
+  .point-config { min-height:100%; display:flex; flex-direction:column }
+  .layout { flex:1 }
+  .layout aside { overflow:auto; height:0; min-height:100% }
+  .layout .body { display:flex; flex-direction:column; min-width:0 }
+  .sheet { flex:1 0 200px; height:0; max-height:none }
+}
 @container (max-width:840px) {
   .layout { grid-template-columns:minmax(0,1fr) }
   aside { display:flex; overflow-x:auto; border:0; gap:8px }

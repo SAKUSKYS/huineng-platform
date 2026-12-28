@@ -396,8 +396,8 @@ onBeforeUnmount(() => window.removeEventListener('storage', sync))
           </table>
           <p v-if="!ordered.length" class="notice">没有符合筛选条件的检查项。</p>
         </div>
+        <p class="foot check-note">离线检查 · MQTT 连通性未核验 · 例外按站点和账号保存在本机</p>
       </section>
-      <p class="foot">离线检查 · MQTT 连通性未核验 · 例外按站点和账号保存在本机</p>
       <OpsDialog v-if="detail" title="检查详情" :subtitle="station + ' · ' + detail.category + ' · ' + detail.level + ' · ' + detail.status" @close="closeDialog">
         <div class="check-detail">
           <h3>{{ detail.name }}</h3>

@@ -227,6 +227,12 @@ footer .issue { color:var(--theme-danger,#cf5b55) }
 .observing .commit { background:var(--theme-accent); color:var(--theme-on-accent,#fff); border-color:transparent }
 .observing button:hover { border-color:var(--theme-link) }
 .observing button:disabled { cursor:default; opacity:.55 }
+@media screen and (min-width:1151px) {
+  .observing { min-height:100%; display:flex; flex-direction:column }
+  .preference-grid { flex:1 }
+  .preference-grid > section:has(.point-choices) { display:flex; flex-direction:column }
+  .point-choices { flex:1 0 160px; height:0; max-height:none }
+}
 @container (max-width:730px) {
   .preference-grid { grid-template-columns:1fr }
   .preference-grid .preview { border-inline-start:0; border-top:1px solid var(--business-rule) }

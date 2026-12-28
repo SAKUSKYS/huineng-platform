@@ -53,6 +53,13 @@
 }
 .checks { gap: 8px; font-variant-numeric: tabular-nums; }
 .checks .channel-data { padding-block: 8px; }
+.checks .check-note { padding: 6px 16px; border-top: 1px solid var(--business-rule); }
+@media screen and (min-width:1151px) {
+  /* The last panel owns the remaining height, even when filters return no rows. */
+  .commission { display:flex; flex-direction:column; min-height:100%; }
+  .commission > section:last-of-type { flex:1; display:flex; flex-direction:column; }
+  .commission > section:last-of-type > .scroll { flex:1 0 160px; height:0; max-height:none; }
+}
 .checks .critical { color: var(--theme-danger); }
 .check-message { padding: 0 16px 8px; color: var(--theme-text-muted); }
 .check-filters input[type="search"] { width: 216px; }
