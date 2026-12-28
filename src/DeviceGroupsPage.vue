@@ -521,9 +521,18 @@ dialog.dg-inspector .dg-filter { min-width: 0; max-width: 100%; }
 .dg-member-list label { min-height: 34px; border-bottom: 1px solid var(--business-rule); padding: 4px 6px; }
 .dg-member-list span { color: var(--business-ink); }
 .dg-member-list small { color: var(--business-muted); }
+@media (min-width: 901px) {
+  .dg-page, .dg-nav, .dg-list { display: flex; flex-direction: column; }
+  .dg-layout { flex: 1; min-height: 440px; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .dg-group-list { overflow: auto; }
+  .dg-content { grid-template-rows: auto auto minmax(0, 1fr); }
+  .dg-monitor { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .dg-table thead { position: sticky; top: 0; z-index: 1; }
+}
 @media (min-width: 1481px) {
   .dg-monitor.with-inspector { grid-template-columns: minmax(0,1fr) minmax(286px,31%); }
-  .dg-monitor .dg-inspector { position: sticky; top: var(--business-page-block-space); }
+  .dg-monitor .dg-inspector { overflow: auto; }
+  .dg-monitor .dg-attributes { max-height: none; }
 }
 @media (max-width: 900px) {
   .dg-layout { grid-template-columns: minmax(0,1fr); }

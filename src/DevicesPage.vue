@@ -271,6 +271,8 @@ function setSort(key: typeof sortKey.value) {
 .device-workspace.inspecting{grid-template-columns:minmax(0,1fr) clamp(334px,26vw,510px)}
 .device-list{min-width:0;min-height:0;display:flex;flex-direction:column;align-self:start;max-height:100%;overflow:auto}
 .device-list{container:ledger / inline-size}
+.device-workspace.inspecting .device-list{align-self:stretch}
+.device-workspace.inspecting .device-list-footer{margin-block-start:auto}
 .device-table-scroll{flex-shrink:0}
 .device-table thead{position:sticky;top:0;z-index:1}
 .device-list:has(.device-table tbody tr:nth-child(2)) .device-table-scroll{flex-shrink:1;min-height:150px}

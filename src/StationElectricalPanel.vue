@@ -284,6 +284,12 @@ function snapshot() {
   .se-options { gap: 8px; }
   .se-options label { margin-left: 0; }
 }
+@container (width > 950px) {
+  .se-grid:not(.se-wide):has(.se-device) { align-items: stretch; grid-template-rows: 1fr auto; }
+  .se-grid:not(:has(.se-events)) .se-device { grid-row: 1; }
+  .se-grid:has(.se-device) .se-directory { display: flex; flex-direction: column; contain: size; min-height: 240px; }
+  .se-scroll thead { position: sticky; top: 0; z-index: 1; }
+}
 @container (max-width: 950px) {
   .se-grid { grid-template-columns: minmax(0, 1fr); }
   .se-device { grid-column: auto; grid-row: auto; }

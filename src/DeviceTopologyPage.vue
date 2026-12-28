@@ -103,7 +103,7 @@ function detailHref(record: TopologyNode) {
         <p v-if="assetsPending || assetsError" class="topology-note" role="status">{{ assetsError || '正在读取资产绑定' }}</p>
       </section>
 
-      <div v-if="selected" class="topology-content">
+      <div v-if="selected" :key="selected.key" class="topology-content">
         <section class="business-surface" aria-labelledby="topology-node-title">
           <header><div><small>{{ nodeLabels[selected.kind] }}</small><h2 id="topology-node-title"><SearchHit :text="selected.title" :query="search" /></h2></div>
             <a v-if="detailHref(selected)" class="button outline" :href="detailHref(selected)">查看详情</a>
@@ -147,7 +147,7 @@ function detailHref(record: TopologyNode) {
 .topology-search { display: flex; align-items: center; gap: 8px; margin: 8px; padding-inline: 8px; color: var(--theme-text-muted); border: 1px solid var(--theme-input-border); border-radius: var(--business-control-radius); }
 .topology-search:focus-within { outline: 2px solid var(--theme-focus); }
 .topology-search input { width: 100%; min-width: 0; min-height: 36px; border: 0; color: var(--theme-text); background: transparent; outline: none; }
-.topology-tree { max-height: min(68dvh, 650px); overflow: auto; padding: 0 8px 8px; }
+.topology-tree { overflow: auto; padding: 0 8px 8px; }
 .topology-tree ul { margin: 0; padding: 0; list-style: none; }
 .topology-tree .topology-children { margin-inline-start: 11px; padding-inline-start: 7px; border-inline-start: 1px solid var(--business-rule); }
 .topology-row { display: flex; align-items: center; min-width: 0; border-inline-start: 2px solid transparent; }
@@ -167,5 +167,15 @@ function detailHref(record: TopologyNode) {
 .topology-children-list li, .topology-wires li { border-block-start: 1px solid var(--business-rule); }
 .topology-children-list button { display: flex; justify-content: space-between; gap: 8px; width: 100%; min-height: 36px; padding: 4px 8px; border: 0; text-align: left; }
 .topology-wires li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; padding: 8px 0; overflow-wrap: anywhere; }
-@media (max-width: 760px) { .topology-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 761px) {
+  .topology-page, .topology-directory { display: flex; flex-direction: column; }
+  .topology-layout { flex: 1; min-height: 360px; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .topology-content { grid-template-rows: minmax(0, 1fr); }
+  .topology-content > section { overflow: auto; }
+  .topology-electrical { max-height: 35dvh; }
+}
+@media (max-width: 760px) {
+  .topology-layout { grid-template-columns: minmax(0, 1fr); }
+  .topology-tree { max-height: min(68dvh, 650px); }
+}
 </style>

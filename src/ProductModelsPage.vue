@@ -108,7 +108,7 @@ const from = computed(() => returnHref(query.value.get('from'), 'sites'))
       </section>
 
       <div class="inventory-content">
-        <section v-if="selected" id="inventory-model-detail" class="business-surface inventory-model-detail" :data-inventory-model="selected.id" aria-labelledby="selected-model-heading">
+        <section v-if="selected" :key="selected.id" id="inventory-model-detail" class="business-surface inventory-model-detail" :data-inventory-model="selected.id" aria-labelledby="selected-model-heading">
           <header class="inventory-section-head"><div><div class="inventory-muted"><SearchHit :text="selected.id" :query="search" /> · <SearchHit :text="selected.category" :query="search" /></div><h2 id="selected-model-heading"><SearchHit :text="selected.name" :query="search" /></h2></div></header>
           <p v-if="selected.description" class="inventory-boundary"><SearchHit :text="selected.description" :query="search" /></p>
           <dl class="inventory-device-properties inventory-model-properties">

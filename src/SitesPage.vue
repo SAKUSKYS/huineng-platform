@@ -214,7 +214,7 @@ async function inspect(id: string) {
           <p v-else class="inventory-empty">{{ selected.code ? '当前没有可显示的采集测点。' : '设备待接入，暂无采集测点。' }}</p>
         </section>
 
-        <section class="business-surface" aria-labelledby="inventory-list-title">
+        <section class="business-surface inventory-device-list" aria-labelledby="inventory-list-title">
           <header class="inventory-section-head inventory-section-head-wrap">
             <h2 id="inventory-list-title">站内设备</h2>
             <div class="inventory-actions" aria-label="站内设备筛选">

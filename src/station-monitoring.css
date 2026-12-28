@@ -27,7 +27,7 @@
 .station-monitor-toolbar :is(input, .button) { min-height: 31px; }
 .station-monitor-metrics, .station-monitor-grid { display: grid; gap: 8px; }
 .station-monitor-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.station-monitor-grid { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); align-items: start; }
+.station-monitor-grid { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); }
 .station-monitor-card { display: grid; align-content: center; gap: 4px; min-height: 73px; padding: 8px 12px; min-width: 0; }
 .station-monitor-card span, .station-monitor-card small { color: var(--theme-text-muted); font-size: 12px; }
 .station-monitor-card strong { color: var(--theme-text); font-size: clamp(18px, 2.1vw, 24px); font-weight: 650; }
@@ -83,6 +83,15 @@
 .station-monitor-empty { padding-block: 12px; font-size: 13px; }
 html[data-shape='flat'] .station-monitor-panel-head { border-color: transparent; }
 html[data-shape='flat'] :is(.station-monitor-table, .station-monitor-readings) { --business-rule: var(--theme-panel-border, var(--theme-border)); }
+@media (min-width: 901px) {
+  .station-monitor-grid:has(> :nth-child(2)) > :first-child {
+    display: flex;
+    flex-direction: column;
+    contain: size;
+    min-height: 240px;
+  }
+  .station-monitor-grid thead { position: sticky; top: 0; z-index: 1; }
+}
 @media (max-width: 900px) {
   .station-monitor-grid { grid-template-columns: 1fr; }
   .station-monitor-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
