@@ -58,7 +58,7 @@ try {
   await chooseField(main, '检查级别', { label: '关键' })
   await click('详情')
   const dialog = main.getByRole('dialog')
-  await dialog.getByText('关键项不可设为例外，处理后请重新检查。').waitFor()
+  await dialog.getByText('关键项不可设为例外', { exact: true }).waitFor()
   assert.equal(await dialog.getByLabel('例外原因').count(), 0)
   await click('关闭详情')
   await chooseField(main, '检查级别', { label: '提示' })
