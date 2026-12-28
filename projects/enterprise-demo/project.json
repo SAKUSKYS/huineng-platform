@@ -1,6 +1,6 @@
 {
   "projectId": "enterprise-demo",
-  "initialRelease": "0.21.35",
+  "initialRelease": "0.21.36",
   "name": "综合能源管理站",
   "frontendVersion": "0.21.27",
   "backendVersion": "0.21.23",
