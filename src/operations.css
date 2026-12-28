@@ -95,7 +95,7 @@
 .ops-dialog {
   width: min(660px, calc(100% - 32px)); max-height: min(90dvh, 840px); padding: 0; overflow: auto;
   overflow-wrap: anywhere;
-  background: var(--theme-surface-raised); border: 1px solid var(--theme-border); border-radius: 16px; box-shadow: 0 16px 48px rgb(0 0 0 / .28);
+  background: var(--theme-surface-raised); border: 1px solid var(--theme-border); border-radius: var(--business-card-radius, 16px); box-shadow: 0 16px 48px rgb(0 0 0 / .28);
   scrollbar-width: thin;
 }
 .ops-dialog::backdrop { background: rgb(0 0 0 / .54); }

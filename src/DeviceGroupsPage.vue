@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dismissModal } from './dialogMotion'
 import { vRowSelection } from './rowSelection'
 import SearchHit from './SearchHit.vue'
 import './business-page.css'
@@ -148,7 +149,10 @@ watch([inspector, inspectedCode], ([element, code]) => {
 
 async function closeInspector() {
   lastViewed.value = compact.value ? inspectedCode.value : ''
-  if (inspector.value instanceof HTMLDialogElement) inspector.value.close()
+  if (inspector.value instanceof HTMLDialogElement) {
+    const code = inspectedCode.value
+    if (!await dismissModal(inspector.value) || inspectedCode.value !== code) return
+  }
   inspectedCode.value = ''
   await nextTick()
   opener?.focus({ preventScroll: true })
@@ -380,7 +384,7 @@ async function submit() {
       </section>
     </div>
 
-    <OpsDialog v-if="dialog" :title="dialogTitle" :subtitle="activeGroup?.name" @close="dialog = undefined">
+    <OpsDialog v-if="dialog" v-slot="{ close: dismissDialog }" :busy="saving" :title="dialogTitle" :subtitle="activeGroup?.name" @close="dialog = undefined">
       <form class="dg-modal" @submit.prevent="submit">
         <template v-if="dialog === 'create' || dialog === 'edit'">
           <label>分组名称<input v-model="cleanName" required maxlength="32" autocomplete="off" autofocus placeholder="例如：东区设备"></label>
@@ -404,7 +408,7 @@ async function submit() {
         </template>
         <p v-else>所选 {{ selected.size }} 台设备将从当前组移除，设备及其他分组归属仍保留。</p>
         <p v-if="error" class="danger" role="alert">{{ error }}</p>
-        <footer class="dg-actions"><button type="button" class="dg-button" @click="dialog = undefined">取消</button>
+        <footer class="dg-actions"><button type="button" class="dg-button" :disabled="saving" @click="dismissDialog">取消</button>
           <button class="dg-button" :class="dialog === 'delete' ? 'dg-danger' : 'dg-primary'" type="submit"
             :disabled="saving || (dialog === 'add' && !selectedMembers.size) || (dialog === 'transfer' && !groupTarget)">{{ dialog === 'delete' ? '确认删除' : '保存' }}</button></footer>
       </form>

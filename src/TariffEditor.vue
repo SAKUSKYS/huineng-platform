@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dismissModal } from './dialogMotion'
 import { computed, onMounted, ref } from 'vue'
 import { Plus, X } from 'lucide-vue-next'
 import { defaultPlan, tariffKinds, validateTariffPlan, type TariffPlan } from './energyCalendar'
@@ -23,6 +24,10 @@ const error = ref('')
 const checkDate = ref(props.date)
 const matched = computed(() => checkDate.value ? chooseRule(rules.value, checkDate.value) : undefined)
 onMounted(() => dialog.value?.showModal())
+
+async function dismiss() {
+  if (!props.busy && await dismissModal(dialog.value)) emit('close')
+}
 
 function selectSide(key: keyof ComparisonBook) {
   side.value = key
@@ -69,11 +74,11 @@ function save() {
 </script>
 
 <template>
-  <dialog ref="dialog" class="tariff-editor business-surface" aria-labelledby="rule-title" @cancel.prevent="!busy && emit('close')">
+  <dialog ref="dialog" class="tariff-editor business-surface" aria-labelledby="rule-title" @cancel.prevent="dismiss">
     <form novalidate @submit.prevent="save">
       <header class="energy-panel-head">
         <h2 id="rule-title">{{ station ? '峰平谷基础规则' : '电价方案' }}{{ readOnly ? ' · 只读' : '' }}</h2>
-        <button type="button" class="tariff-text-button" aria-label="关闭" :disabled="busy" @click="emit('close')"><X :size="18" /></button>
+        <button type="button" class="tariff-text-button" aria-label="关闭" :disabled="busy" @click="dismiss"><X :size="18" /></button>
       </header>
       <div class="editor-content" :inert="busy">
         <p v-if="station" class="hint">{{ remote ? '本人账户' : '浏览器共用基础价' }} · 储能采用站点电价时同步使用</p>
@@ -139,7 +144,7 @@ function save() {
       <p v-if="error || failure" class="business-warning" role="alert">{{ blocked ? failure : error || failure }}</p>
       <footer class="tariff-editor-actions">
         <span v-if="!blocked">{{ station ? '' : (remote ? '本人试算' : '本机试算') + ' · 不改储能电价' }}</span>
-        <button type="button" class="energy-button" :disabled="busy" @click="emit('close')">{{ readOnly ? '返回' : '取消' }}</button>
+        <button type="button" class="energy-button" :disabled="busy" @click="dismiss">{{ readOnly ? '返回' : '取消' }}</button>
         <button v-if="blocked && !readOnly" type="button" class="energy-button energy-primary" @click="emit('reload')">放弃修改并重载</button>
         <button v-else-if="!readOnly" type="submit" class="energy-button energy-primary" :disabled="busy">{{ busy ? '正在保存…' : station ? '保存规则' : '保存方案' }}</button>
       </footer>

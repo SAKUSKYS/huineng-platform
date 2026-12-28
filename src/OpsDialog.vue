@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dismissModal } from './dialogMotion'
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { X } from 'lucide-vue-next'
 
@@ -8,10 +9,7 @@ const dialog = ref<HTMLDialogElement>()
 
 async function close() {
   const element = dialog.value
-  if (!element?.open || props.busy) return
-  element.close()
-  await Promise.allSettled(element.getAnimations().map(animation => animation.finished))
-  if (dialog.value === element) emit('close')
+  if (!props.busy && await dismissModal(element) && dialog.value === element) emit('close')
 }
 
 onMounted(() => { void nextTick(() => dialog.value?.showModal()) })
@@ -24,7 +22,7 @@ onBeforeUnmount(() => dialog.value?.close())
       <div><h2 id="ops-dialog-title">{{ title }}</h2><p v-if="subtitle">{{ subtitle }}</p></div>
       <button type="button" class="ops-button ops-icon-button" aria-label="关闭详情" :disabled="busy" @click="close"><X :size="17" /></button>
     </header>
-    <div class="ops-dialog-body"><slot /></div>
+    <div class="ops-dialog-body"><slot :close="close" /></div>
   </dialog>
 </template>
 
