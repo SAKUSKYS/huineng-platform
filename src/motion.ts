@@ -58,7 +58,9 @@ function enterContent(host: HTMLElement, entry: Entry) {
 
   // Keep the header and table geometry steady. Do not wait for a later poll to animate rows.
   const panels = visibleTargets(page, surfaces, 8).filter(panel => !panel.parentElement?.closest(surfaces)).slice(0, 4)
-  for (const panel of panels) play(entry, panel, 'route-panel', [{ opacity: .95 }, { opacity: 1 }], 160, 0)
+  for (const panel of panels) play(entry, panel, 'route-panel', [
+    { opacity: .66 }, { opacity: 1 },
+  ], 285, 0)
   const table = visibleTargets(page, dataRows, 5)
   const rows = table.length ? table : visibleTargets(page, listRows, 4)
   rows.forEach((row, index) => play(entry, row, 'route-row', [
@@ -128,6 +130,32 @@ function revealSection(entry: Entry, page: HTMLElement, backwards: boolean) {
   entry.deadline = window.setTimeout(() => endObservation(entry), waiting ? 3000 : 420)
 }
 
+function switchSettings(host: HTMLElement, from: string, to: string) {
+  const body = host.querySelector<HTMLElement>('.settings-body')
+  if (!body) return
+  cancelEntry(host)
+  const links = Array.from(host.querySelectorAll<HTMLAnchorElement>('.settings-sections a'))
+  const position = (key: string) => links.findIndex(link =>
+    (new URLSearchParams(link.hash.split('?')[1]).get('tab') || 'appearance') === key)
+  const offset = position(to) < position(from) ? '-12px' : '12px'
+  const entry: Entry = { animations: [] }
+  entries.set(host, entry)
+  const reveal = () => {
+    // Previously visited settings can stay mounted with v-show. Wait for
+    // the newly selected pane, ignoring hidden drafts and loading messages.
+    const visible = Array.from(body.children).some(child =>
+      !child.matches('.async-page-status[aria-busy="true"]') && child.getClientRects().length)
+    if (!visible) return false
+    const covered = document.documentElement.hasAttribute('data-section-transition')
+    play(entry, body, 'settings-body', [
+      { opacity: covered ? .74 : .42, translate: '0 ' + offset },
+      { opacity: 1, translate: '0 0' },
+    ], 310, 0)
+    return true
+  }
+  if (!reveal()) watchForContent(entry, body, reveal, 3000)
+}
+
 function switchSection(host: HTMLElement, previous: TabPosition) {
   const tab = host.querySelector<HTMLElement>(activeTab)
   if (!tab) return
@@ -164,7 +192,12 @@ export const pageMotion: ObjectDirective<HTMLElement, ReturnType<typeof readLoca
     const previous = previousTabs.get(element)
     previousTabs.delete(element)
     if (value.route === oldValue?.route) {
-      if (previous && !prefersReducedMotion()) switchSection(element, previous)
+      if (prefersReducedMotion()) return
+      if (value.route === 'settings') {
+        const from = oldValue.query.get('tab') || 'appearance'
+        const to = value.query.get('tab') || 'appearance'
+        if (from !== to) switchSettings(element, from, to)
+      } else if (previous) switchSection(element, previous)
       return
     }
     cancelEntry(element)
@@ -172,7 +205,7 @@ export const pageMotion: ObjectDirective<HTMLElement, ReturnType<typeof readLoca
 
     const entry: Entry = { animations: [] }
     entries.set(element, entry)
-    if (!enterContent(element, entry)) watchForContent(entry, element, () => enterContent(element, entry), 240)
+    if (!enterContent(element, entry)) watchForContent(entry, element, () => enterContent(element, entry), 3000)
   },
   beforeUnmount(element) {
     stopSectionTransition()

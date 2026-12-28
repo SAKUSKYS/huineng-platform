@@ -36,21 +36,42 @@ function clearSnapshot() {
   window.removeEventListener('wheel', stopSectionTransition, true)
 }
 
-// Only the pixels below the tabs crossfade. Never retain or clone outgoing controls.
-// Do not wait for a request in the update callback: the header stays interactive.
+// Clip the outgoing pixels to the changing pane. Never copy form controls or
+// animate the entire shell, including the live telemetry strip and sidebars.
+function changingPane(from: Location, to: Location) {
+  const host = document.querySelector('.platform-content:not([inert])')
+  if (!host?.firstElementChild) return
+  if (from.route !== to.route) {
+    const separate = ['screen', 'editor', 'example', 'account-setup', 'not-found']
+    if (separate.includes(from.route) || separate.includes(to.route)) return
+    return host.getBoundingClientRect()
+  }
+  if (to.route === 'settings' && from.query.get('tab') !== to.query.get('tab')) {
+    const body = host.querySelector('.settings-body')
+    if (!body) return
+    const rect = body.getBoundingClientRect()
+    const page = host.getBoundingClientRect()
+    return { top: Math.max(page.top, rect.top), bottom: page.bottom, left: rect.left, right: rect.right }
+  }
+  if (!switched(from, to)) return
+  const nav = host.querySelector(':scope > main > .section-tabs')
+  if (!nav) return
+  const rect = nav.getBoundingClientRect()
+  const page = nav.parentElement!.getBoundingClientRect()
+  if (rect.top < page.top || rect.bottom >= page.bottom) return
+  return { top: rect.bottom, bottom: page.bottom, left: rect.left, right: rect.right }
+}
+
 export function changeSection(from: Location, to: Location, update: () => void) {
   if (active?.hash === to.hash) return
   stopSectionTransition()
-  if (!switched(from, to) || typeof document === 'undefined' || typeof document.startViewTransition !== 'function' ||
-      document.hidden || prefersReducedMotion() || document.querySelector('dialog[open]')) return update()
-  const nav = document.querySelector('.platform-content:not([inert]) > main > .section-tabs')
-  if (!nav) return update()
-  const rect = nav.getBoundingClientRect()
-  const page = nav.parentElement!.getBoundingClientRect()
-  if (rect.top < page.top || rect.bottom >= page.bottom) return update()
+  if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function' ||
+      document.hidden || prefersReducedMotion() || document.querySelector('dialog[open], [aria-modal="true"]')) return update()
+  const rect = changingPane(from, to)
+  if (!rect || rect.bottom <= rect.top || rect.right <= rect.left) return update()
 
   const root = document.documentElement
-  const clip = [rect.bottom, innerWidth - rect.right, innerHeight - page.bottom, rect.left]
+  const clip = [rect.top, innerWidth - rect.right, innerHeight - rect.bottom, rect.left]
   root.style.setProperty('--section-clip', clip.map(n => Math.max(0, Math.round(n)) + 'px').join(' '))
   root.dataset.sectionTransition = 'switch'
   let transition: ViewTransition
@@ -59,8 +80,11 @@ export function changeSection(from: Location, to: Location, update: () => void) 
     update()
     await nextTick()
     if (active?.transition !== transition) return
-    const panel = document.querySelector('.platform-content > main')
-    if (panel?.matches('[aria-busy="true"]') ||
+    // AsyncPage can render only a comment for the first 160 ms. Keep the old
+    // image during that interval without blocking the router or awaiting I/O.
+    const panel = document.querySelector(to.route === 'settings' ? '.platform-content .settings-body' : '.platform-content > :first-child')
+    if (!panel || !Array.from(panel.children).some(child => child.getClientRects().length) ||
+        panel.matches('[aria-busy="true"]') ||
         panel?.querySelector(':scope > :is([aria-busy="true"], .energy-empty, .flow-empty, .custom-report-message, .message[role=status])')) {
       root.dataset.sectionTransition = 'loading'
     }
