@@ -276,6 +276,8 @@ function closeAlarmDetail() {
 </template>
 
 <style scoped>
+.alarms-view:has(> .archive) { display: flex; flex-direction: column; }
+.alarms-view:has(> .archive) > :is(header, nav) { flex: none; }
 .alarm-heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 8px 16px; }
 .alarm-heading-actions .ops-button { white-space: nowrap; }
 .duration { display:block; white-space:nowrap; color:var(--ops-muted); font-size:12px }

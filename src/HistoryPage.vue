@@ -192,6 +192,17 @@ watch([pointId, deviceName], () => {
 .directory-point[aria-pressed="true"] i { background: var(--business-blue); }
 .chart-title-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .chart-title-group code { color: var(--business-muted); font: inherit; font-size: 13px; }
+@media (min-width: 851px) {
+  .trend-view { display: flex; flex-direction: column; }
+  .trend-heading { flex: none; }
+  .trend-workspace { flex: 1 0 auto; align-items: stretch; }
+  .trend-directory { max-height: none; }
+  .directory-list { flex: 1 0 120px; height: 0; }
+  .trend-workspace .trend-review, .trend-workspace :deep(.review-data) { display: flex; flex-direction: column; }
+  .trend-workspace :deep(.trend-plot) { flex: 1 0 230px; }
+  .trend-workspace :deep(.review-data) { flex: 1 0 auto; }
+  .trend-workspace :deep(.details) { flex: 1 0 140px; height: 0; max-height: none; }
+}
 @media (max-width: 850px) {
   .trend-workspace { grid-template-columns: minmax(0, 1fr); }
   .trend-directory { max-height: 185px; }

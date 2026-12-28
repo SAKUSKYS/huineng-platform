@@ -149,6 +149,11 @@ th button {border:0;background:none;color:var(--theme-link);padding:0}
 thead th {position:sticky;top:0;background:var(--theme-surface-raised,var(--energy-panel));color:var(--energy-soft)}
 .low {color:var(--energy-warning)}
 footer {padding:8px 12px}
+@media(min-width:981px){
+.histogram {height:clamp(158px,calc(28dvh - 90px),270px)}
+.hours {display:flex;flex-direction:column;flex:1 0 auto}
+.hour-list {flex:1 0 150px;height:0;max-height:none}
+}
 @media(max-width:700px){.plot button:nth-of-type(6n+4) span{display:none}.ticks{min-width:28px}.histogram{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.plot button i {transition:none}}
 </style>

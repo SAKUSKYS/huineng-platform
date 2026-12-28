@@ -80,6 +80,13 @@
 .cr-locate > button svg { flex:none; color:var(--theme-link); }
 .cr-locate > button:is(:hover,[aria-pressed=true]) { color:var(--theme-link); background:var(--theme-accent-soft); }
 .cr-locate b { margin-left:auto; white-space:nowrap; color:var(--theme-text); }
+@media (min-width:851px) {
+  .calc-history { flex:1 0 auto; align-items:stretch; }
+  .calc-history aside { max-height:none; }
+  .cr-index { flex:1 0 140px; height:0; align-content:start; }
+  .calc-history .cr-detail { display:flex; flex-direction:column; }
+  .calc-history .cr-plot.comparison-plot { flex:1 0 225px; }
+}
 @media (max-width:850px) {
   .calc-history { grid-template-columns:minmax(0,1fr); }
   .calc-history aside { max-height:215px; }

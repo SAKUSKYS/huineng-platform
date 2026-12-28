@@ -185,6 +185,12 @@ watch([filter, pinnedIndex], ([f, index], [old]) => {
     if (pinned.value) updateRouteQuery({ minute: null })
   }
 })
+const tableBody = ref<HTMLDivElement>()
+watch(() => pinned.value?.time, time => {
+  const body = tableBody.value
+  if (time == null || !body || body.scrollHeight <= body.clientHeight) return
+  body.querySelector('[aria-current="time"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}, { flush: 'post' })
 function pin(at: number) {
   const report = data.value
   if (!report || report.stepMs !== 60_000 || hour.value == null || !report.buckets.some(r => r.time === at)) return
@@ -284,7 +290,7 @@ function download() {
         <ChartDataStatus :message="failure || '正在读取历史统计'" :state="failure ? 'error' : 'loading'" />
       </div>
     </div>
-    <div v-if="data" class="business-surface">
+    <div v-if="data" class="business-surface stat-table">
       <header class="stat-bar">
         <h2>{{ step }}明细 <small>无记录 {{ missing }} / {{ data.buckets.length }}</small></h2>
         <div class="business-segments" role="group" aria-label="明细筛选">
@@ -292,7 +298,7 @@ function download() {
         </div>
         <button class="action" type="button" :disabled="!records.length" @click="download"><Download :size="14" />导出 CSV</button>
       </header>
-      <div class="stat-scroll">
+      <div ref="tableBody" class="stat-scroll" :key="page + filter">
         <table>
           <thead><tr><th>时段起点（北京）</th><th>平均值</th><th>最大值</th><th>最小值</th><th>有效样本</th><th>补传</th><th>最大值时间</th><th>最小值时间</th></tr></thead>
           <tbody>
@@ -363,6 +369,12 @@ th:first-child { text-align: left; }
 tbody tr:hover { background: var(--business-hover); }
 tbody tr[aria-current=time] { background: color-mix(in srgb, var(--business-blue) 13%, transparent); }
 tbody tr[aria-current=time] th { box-shadow: inset 3px 0 var(--business-blue); font-weight: 700; }
+@media (min-width: 851px) {
+  .history-stats { grid-template-rows: auto 1fr; }
+  .stat-table { display: flex; flex-direction: column; }
+  .stat-scroll { flex: 1 0 138px; height: 0; scroll-padding-top: 36px; }
+  thead { position: sticky; top: 0; z-index: 1; }
+}
 @media (max-width: 1040px) {
   .pin-values { order: 1; flex-basis: 100%; }
 }

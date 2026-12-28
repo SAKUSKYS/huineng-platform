@@ -135,7 +135,7 @@ watch([params, refresh], async ([query], old, cleanup) => {
 </template>
 
 <style scoped>
-.archive { container-type: inline-size; min-width: 0; font-variant-numeric: tabular-nums; }
+.archive { container-type: inline-size; display: flex; flex-direction: column; flex: 1 0 auto; min-width: 0; font-variant-numeric: tabular-nums; }
 .filters, .heading, .directory footer, .heading a, .mobile-menu {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
 }
@@ -165,6 +165,13 @@ watch([params, refresh], async ([query], old, cleanup) => {
 .heading { margin: 0 0 var(--business-section-gap); padding: 10px 12px; justify-content: space-between; overflow-wrap: anywhere; }
 .heading h2 { margin: 0 0 4px; font-size: 16px; }
 .mobile-menu { display: none; font: inherit; background: transparent; border: 0; cursor: pointer; }
+@container (min-width: 871px) {
+  .workspace-grid { flex: 1 0 auto; align-items: stretch; }
+  .directory, .detail, .detail .capture { display: flex; flex-direction: column; }
+  .rows { flex: 1 0 200px; height: 0; max-height: none; }
+  .detail .capture { flex: 1 0 auto; }
+  .detail :deep(.capture .plot) { flex: 1 0 190px; }
+}
 @container (max-width: 870px) {
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
   .mobile-menu { display: flex; min-height: 34px; }

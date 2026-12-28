@@ -332,6 +332,7 @@ function download() {
             <span v-if="hasIntervals"><Timer />长间隔 ≥ {{ threshold / 1000 }} 秒</span>
             <details><summary>统计口径</summary><p>按测点统计有样本的分钟占比。从各网关首个有效样本所在分钟起，统计至上一完整分钟。补传计入原时段。无样本不一定表示离线。近 7 天可核对相邻实测间隔，按后一次采样归入当日，含补传，低频测点请结合上报周期判断。</p></details>
           </div>
+          <div class="quality-rows" :key="page">
           <div v-if="visible.length" class="row columns">
             <span>测点 / 设备</span><div class="hours"><span v-for="h in hours" :key="h">{{ pad(h) }}</span></div>
             <span>分钟覆盖</span><span>无样分钟</span><span>补传样本</span>
@@ -420,7 +421,8 @@ function download() {
             {{ rows.length ? '没有符合条件的测点' : '本站暂无可用测点' }}
             <button v-if="rows.length" class="link" @click="reset">清除筛选</button>
           </div>
-          <footer v-else>
+          </div>
+          <footer v-if="visible.length">
             <span>共 {{ filtered.length }} 个测点</span>
             <button class="icon-control" :disabled="page === 1" aria-label="上一页" @click="turn(-1)"><ChevronLeft /></button>
             {{ page }} / {{ pages }}
@@ -553,6 +555,17 @@ footer { justify-content: flex-end; }
 footer span { margin-right: auto; }
 @media (hover:hover) {
   .record:hover, .expanded { background: var(--business-hover); }
+}
+@media (min-width: 851px) {
+  .quality { flex: 1 0 auto; grid-template-rows: auto 1fr; }
+}
+@container (min-width:1161px) {
+  .workspace { align-items: stretch; }
+  .directory { position: static; max-height: none; contain: size; }
+  .content { grid-template-rows: auto 1fr; }
+  .matrix { display: flex; flex-direction: column; }
+  .quality-rows { flex: 1 0 260px; height: 0; overflow: auto; scrollbar-width: thin; scroll-padding-top: 32px; }
+  .columns { position: sticky; top: 0; z-index: 1; }
 }
 @container (max-width:1160px) {
   .workspace { grid-template-columns: minmax(0,1fr); }

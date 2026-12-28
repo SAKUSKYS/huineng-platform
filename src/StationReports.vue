@@ -250,6 +250,15 @@ function csv() {
 .station-report-settings{display:grid;gap:16px}
 .station-report-settings .energy-actions{justify-content:flex-end}
 .station-report-settings p{font-size:13px;color:var(--theme-text-muted)}
+@media(min-width:981px){
+.station-reports,.report-days,.report-preview{display:flex;flex-direction:column}
+.station-reports > :not(.station-report-grid){flex:none}
+.station-reports > .energy-toolbar{margin-top:0}
+.station-report-grid{flex:1 0 auto;align-items:stretch}
+.report-days{position:static}
+.report-dates{flex:1 0 180px;height:0;max-height:none}
+.report-preview > .energy-empty{flex:1}
+}
 @media(max-width:980px){
 .station-report-grid{grid-template-columns:minmax(0,1fr)}
 .report-days{position:static}
