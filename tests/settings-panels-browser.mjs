@@ -51,8 +51,8 @@ function fixture(path) {
   }
 }
 
-async function inspect(viewport) {
-  const page = await browser.newPage({ viewport, reducedMotion: 'reduce', serviceWorkers: 'block' })
+async function openPage(viewport, reducedMotion = 'reduce') {
+  const page = await browser.newPage({ viewport, reducedMotion, hasTouch: viewport.width < 680, serviceWorkers: 'block' })
   page.setDefaultTimeout(9000)
   page.on('pageerror', error => errors.push(error.message))
   await page.route('**/*', route => {
@@ -65,6 +65,85 @@ async function inspect(viewport) {
     return route.fulfill({ status: json ? 200 : 404, json: json ?? {} })
   })
 
+  return page
+}
+
+async function directoryScroll(viewport) {
+  const page = await openPage(viewport, 'no-preference')
+  const mobile = viewport.width < 680
+  const axis = mobile ? 'scrollLeft' : 'scrollTop'
+  const directory = page.locator('.settings-sections .sections')
+  const input = page.getByRole('searchbox', { name:'搜索设置' })
+  const settle = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  const offset = () => directory.evaluate((el, axis) => el[axis], axis)
+  const end = async () => {
+    const position = await directory.evaluate((el, axis) => {
+      el[axis] = axis === 'scrollTop' ? el.scrollHeight : el.scrollWidth
+      return el[axis]
+    }, axis)
+    assert.ok(position > 100, '需要溢出的设置目录')
+    return position
+  }
+  const visible = () => directory.evaluate(box => {
+    const row = box.querySelector('[aria-current]')?.getBoundingClientRect()
+    const area = box.getBoundingClientRect()
+    return row && row.top >= area.top - 1 && row.bottom <= area.bottom + 1 &&
+      row.left >= area.left - 1 && row.right <= area.right + 1
+  })
+  await page.goto(base + '#/settings?tab=menu')
+  await page.locator('.menu-settings-footer').waitFor()
+  await directory.locator('a[href$="tab=point-table"]').waitFor({state:'attached'})
+  const position = await end()
+  await page.waitForResponse(r => new URL(r.url()).pathname === '/api/telemetry')
+  await settle()
+  assert.equal(await offset(), position, '测点更新不能抢走目录滚动位置')
+  await input.fill('配置检查')
+  await input.press('Escape')
+  await settle()
+  assert.equal(await offset(), position, '退出搜索应恢复浏览位置')
+  await directory.evaluate((el, axis) => {
+    window.offsets = []
+    el.addEventListener('scroll', () => window.offsets.push(el[axis]))
+  }, axis)
+  const checks = directory.locator('a[href$="tab=checks"]')
+  if (mobile) await checks.tap()
+  else await checks.click()
+  await page.locator('.checks .check-scroll').waitFor()
+  await settle()
+  assert.ok(await visible())
+  assert.equal(await offset(), position)
+  assert.deepEqual(await page.evaluate(() => window.offsets), [], '不得短暂滚向上一个选项')
+  await page.goBack()
+  await page.locator('.menu-settings-footer').waitFor()
+  await settle()
+  assert.ok(await visible(), '浏览器返回应确保当前选项可见')
+  await input.fill('配置检查')
+  await input.press('Enter')
+  await page.locator('.checks .check-scroll').waitFor()
+  await settle()
+  assert.equal(await input.inputValue(), '')
+  assert.ok(await visible(), '从搜索结果进入后应定位到新选项')
+  await page.goto(base + '#/settings?tab=runtime')
+  await page.locator('.runtime .list .check').first().waitFor()
+  assert.ok(await visible(), '从深链接打开时应可看到当前选项')
+  if (mobile) {
+    const list = page.locator('.runtime .list')
+    const previous = await list.evaluate(el => {
+      el.scrollLeft = el.scrollWidth
+      return el.scrollLeft
+    })
+    assert.ok(previous > 100)
+    await page.setViewportSize({ ...viewport, height: viewport.height - 80 })
+    await settle()
+    assert.equal(await list.evaluate(el => el.scrollLeft), previous, '仅改变视口高度时保留组件列表位置')
+  }
+  await page.close()
+  console.log(viewport.width + '×' + viewport.height + ' 设置目录刷新、选择、搜索、返回与定位通过')
+}
+
+async function inspect(viewport) {
+  const page = await openPage(viewport)
   async function panel(name, selector, scroller) {
     await page.locator('.settings-sections').getByRole('link', { name, exact: true }).click()
     const root = page.locator('.settings-body ' + selector)
@@ -116,6 +195,8 @@ async function inspect(viewport) {
 }
 
 try {
+  await directoryScroll({ width: 1893, height: 910 })
+  await directoryScroll({ width: 390, height: 844 })
   await inspect({ width: 1893, height: 910 })
   await inspect({ width: 2560, height: 1440 })
   assert.deepEqual(errors, [])

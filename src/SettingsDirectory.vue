@@ -2,7 +2,8 @@
 import SearchHit from './SearchHit.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Activity, BatteryCharging, Bell, Braces, Building2, ClipboardCheck, FileText, KeyRound, List, Monitor, Palette, Radio, Router, ScanLine, Search, Send, Server, ShieldCheck, Smartphone, Sun, X, Zap } from 'lucide-vue-next'
-import { followLink } from './navigation'
+import { followLink, isPlainClick } from './navigation'
+import { revealInList } from './revealInList'
 import { useMenuTerms } from './menuSearch'
 type Link = { id: string; label: string; href: string }
 const props = defineProps<{ links: Link[]; active: string }>()
@@ -45,26 +46,43 @@ const filtered = computed(() => {
   }
   return [...groups.entries()]
 })
-function locate() {
-  nextTick(() => {
-    const link = nav.value?.querySelector<HTMLElement>('a[aria-current]')
-    if (!link || !nav.value) return
-    const parent = nav.value.getBoundingClientRect(), child = link.getBoundingClientRect()
-    if (child.bottom > parent.bottom || child.top < parent.top+42) nav.value.scrollTop += child.top-parent.top-parent.height/2
-    if (child.left < parent.left || child.right > parent.right) nav.value.scrollLeft += child.left-parent.left-parent.width/2
-  })
+const locate = () => revealInList(nav.value, 'a[aria-current]')
+let previous: { top: number; left: number } | undefined
+watch(() => !!search.value, filtering => {
+  const box = nav.value
+  if (!box) return
+  if (filtering) previous = { top: box.scrollTop, left: box.scrollLeft }
+  else if (previous) {
+    const position = previous
+    previous = undefined
+    void nextTick(() => box.scrollTo(position))
+  }
+})
+
+function open(event: MouseEvent, item: Link) {
+  if (!isPlainClick(event)) return
+  if (search.value && item.id === props.active) {
+    previous = undefined
+    search.value = ''
+    void nextTick(locate)
+  }
+  followLink(event, item.href)
 }
-function open(event: MouseEvent, href:string) {
+
+// Telemetry rebuilds the links even when membership is unchanged. Wait for
+// the actual route selection (including an initially unavailable deep link).
+watch(() => props.links.some(link => link.id === props.active) ? props.active : null, active => {
+  if (!active) return
+  previous = undefined
   search.value = ''
-  followLink(event,href)
-  locate()
-}
-watch([() => props.active, () => props.links], locate)
+  void nextTick(locate)
+})
+const compact = window.matchMedia('(max-width: 1150px)')
 onMounted(() => {
   locate()
-  window.addEventListener('resize', locate)
+  compact.addEventListener('change', locate)
 })
-onBeforeUnmount(() => window.removeEventListener('resize', locate))
+onBeforeUnmount(() => compact.removeEventListener('change', locate))
 </script>
 
 <template>
@@ -78,7 +96,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', locate))
       <div v-for="[group, items] in filtered" :key="group" class="settings-group">
         <strong>{{ group }}</strong>
         <a v-for="item in items" :key="item.id" :href="item.href" :aria-current="active === item.id ? 'page' : undefined"
-          @click="open($event,item.href)"><component :is="directory[item.id][1]" :size="16"/><span><SearchHit :text="item.label" :query="search" /></span></a>
+          @click="open($event,item)"><component :is="directory[item.id][1]" :size="16"/><span><SearchHit :text="item.label" :query="search" /></span></a>
       </div>
       <p v-if="!filtered.length" role="status">未找到匹配设置</p>
     </div>

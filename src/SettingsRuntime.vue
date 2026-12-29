@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Activity, AlertTriangle, Database, Plug, RefreshCw, Server } from 'lucide-vue-next'
 import { updateRouteQuery } from './navigation'
+import { revealInList } from './revealInList'
 import RuntimeConnection from './RuntimeConnection.vue'
 import RuntimeRecords from './RuntimeRecords.vue'
 import RuntimeStrip from './RuntimeStrip.vue'
@@ -44,15 +45,19 @@ const filtered = computed(() => checks.value.filter(c =>
 const active = computed(() => filtered.value.find(c => c.id === selected.value) ??
   filtered.value.find(c => c.id === 'gateway') ?? filtered.value[0])
 const list = ref<HTMLElement>()
-function alignList() {
-  const el = list.value
-  const current = el?.querySelector<HTMLElement>('.selected')
-  if (!el || !current || el.scrollWidth <= el.clientWidth) return
-  el.scrollLeft += current.getBoundingClientRect().left - el.getBoundingClientRect().left
-}
+const alignList = () => revealInList(list.value, '.check.selected')
 watch(() => active.value?.id, alignList, { flush: 'post' })
-onMounted(() => window.addEventListener('resize', alignList))
-onBeforeUnmount(() => window.removeEventListener('resize', alignList))
+let horizontal = false
+function checkLayout() {
+  const next = !!list.value && getComputedStyle(list.value).display === 'flex'
+  if (next !== horizontal) {
+    horizontal = next
+    alignList()
+  }
+}
+watch(list, checkLayout, { flush: 'post' })
+onMounted(() => window.addEventListener('resize', checkLayout))
+onBeforeUnmount(() => window.removeEventListener('resize', checkLayout))
 const stale = computed(() => data.value?.checkedAt && data.value.serverTime - data.value.checkedAt > 3 * data.value.intervalMs)
 const overall = computed(() => {
   if (!data.value) return
