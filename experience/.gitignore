@@ -1,0 +1,4 @@
+access.local.json
+.build-*/
+dist/
+*.zip

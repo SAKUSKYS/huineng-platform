@@ -1,0 +1,35 @@
+.ops-demo {
+  box-sizing: border-box;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 36px;
+  padding: 6px 20px;
+  color: #b7c2c6;
+  background: #17272b;
+  border-bottom: 1px solid #2b4044;
+  font: 12px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+.ops-demo b { color: #9bdce2; font-weight: 600; }
+.ops-demo > span { flex: 1; }
+.ops-demo a {
+  color: #a2e1e8;
+  background: transparent;
+  padding: 0;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ops-demo a:is(:hover, :focus-visible) { text-decoration: underline; }
+body:has(.ops-demo) .shell { min-height: calc(100vh - 36px); }
+body:has(.ops-demo) #profile span { max-width: none; }
+@media (min-width: 760px) {
+  body:has(.ops-demo) .sidebar { height: calc(100vh - 36px); top: 36px; }
+}
+@media (max-width: 600px) {
+  .ops-demo { gap: 10px; padding-inline: 12px; font-size: 11px; }
+  .ops-demo b { display: none; }
+  body:has(.ops-demo) #profile { width: auto; }
+}

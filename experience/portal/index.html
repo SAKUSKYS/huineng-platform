@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#051529">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <title>在线体验 · 汇能智能</title>
+  <link rel="icon" href="/mark.png">
+  <link rel="stylesheet" href="/center.css">
+  <script src="/guard.js"></script>
+  <script src="/center.mjs" type="module"></script>
+</head>
+<body>
+  <svg class="sprites" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+    <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></symbol>
+    <symbol id="out" viewBox="0 0 24 24"><path d="M11 3H4v18h7m-2-9h12m-5-5 5 5-5 5"/></symbol>
+    <symbol id="rack" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="1"/><rect x="3" y="14" width="18" height="7" rx="1"/><path d="M7 6.5h.5M7 17.5h.5"/></symbol>
+    <symbol id="key" viewBox="0 0 24 24"><path d="M12 2 3 5v6c0 5 4 9 9 11 5-2 9-6 9-11V5zM8 12l3 3 5-6"/></symbol>
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M1 12h5l4-9 4 18 4-9h5"/></symbol>
+  </svg>
+  <header>
+    <a class="brand" href="/"><img src="/mark.png" width="50" height="50" alt="">汇能智能</a>
+    <span class="product">在线体验</span>
+    <a class="home" href="https://www.huinengkj.com/" target="_blank" rel="noopener">企业官网 <svg><use href="#arrow"/></svg></a>
+    <nav id="actions" hidden>
+      <button id="reset-button"><svg><use href="#reset"/></svg>恢复初始环境</button>
+      <span>演示账号</span>
+      <button id="logout"><svg><use href="#out"/></svg>退出</button>
+    </nav>
+  </header>
+  <main id="access" hidden>
+    <div class="title">
+      <h1>综合能源管理平台</h1>
+      <p>配电监测<span></span>光伏运营<span></span>储能管理</p>
+    </div>
+    <form id="login" method="post">
+      <h2>登录体验</h2>
+      <label for="username">账号</label>
+      <div class="input"><svg><use href="#user"/></svg><input id="username" maxlength="32" value="演示账号" autocomplete="off" required></div>
+      <label for="password">密码</label>
+      <div class="input">
+        <svg><use href="#lock"/></svg>
+        <input id="password" type="password" autocomplete="off" maxlength="128" placeholder="请输入演示密码" required>
+        <button type="button" id="show" aria-label="显示密码" aria-pressed="false"><svg><use href="#eye"/></svg></button>
+      </div>
+      <div role="alert" id="error"></div>
+      <button type="submit" class="primary">登录 <svg><use href="#arrow"/></svg></button>
+      <p class="note">使用网关回放数据，操作仅在本次体验中生效。</p>
+    </form>
+  </main>
+  <main id="center" hidden>
+    <div class="heading"><h1>项目中心</h1><span id="clock"></span></div>
+    <section class="campus">
+      <div class="illustration"><img src="/twin-preview/campus.webp" alt="光储工业园区"></div>
+      <div class="content">
+        <h2>综合能源管理平台</h2>
+        <div class="metrics">
+          <div>接入子站<strong id="count">—</strong></div>
+          <div>园区负荷<strong id="load">—</strong></div>
+          <div>储能 SOC<strong id="soc">—</strong></div>
+        </div>
+        <div class="enter"><a class="primary" href="/enterprise/">进入综合站 <svg><use href="#arrow"/></svg></a><a href="/enterprise/#/screen">监控大屏 <svg><use href="#arrow"/></svg></a></div>
+      </div>
+    </section>
+    <section class="archive" aria-label="综合站历史档案">
+      <a href="/enterprise/#/history?view=statistics&amp;point=in1.p&amp;days=365">功率统计<b>365 天</b></a>
+      <a href="/enterprise/#/reports?view=station&amp;point=in1.p">站级日报<b id="reports">—</b></a>
+      <a href="/enterprise/#/tariffs?view=year&amp;point=in1.p">电费台账<b>12 个月</b></a>
+      <a href="/enterprise/#/alarms">告警记录<b id="alarms">—</b></a>
+      <a href="/enterprise/#/workorders">运维工单<b id="workorders">—</b></a>
+      <a href="/enterprise/#/inspection-records">巡检记录<b id="visits">—</b></a>
+    </section>
+    <h2 class="section">专项站点</h2>
+    <div class="grid" id="projects"></div>
+    <h2 class="section">平台运维</h2>
+    <div class="grid services">
+      <a href="/manage/"><svg><use href="#rack"/></svg>服务管理平台<svg><use href="#arrow"/></svg></a>
+      <a href="/control/"><svg><use href="#key"/></svg>控制中心<svg><use href="#arrow"/></svg></a>
+      <a href="/status/"><svg><use href="#pulse"/></svg>服务运行监测<svg><use href="#arrow"/></svg></a>
+    </div>
+    <p id="failure" role="alert"></p>
+  </main>
+  <dialog id="confirm">
+    <h2>恢复初始环境</h2>
+    <p>将清除本次体验中的设置和操作记录，重新载入四个站点的初始数据。</p>
+    <div><button id="cancel">取消</button><button class="primary" id="restore">确认恢复</button></div>
+  </dialog>
+  <footer>
+    <span>汇能智能（温州）有限公司</span>
+    <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">浙ICP备2026111753号-2</a>
+    <a href="https://beian.mps.gov.cn/#/query/webSearch?code=33038202005207" target="_blank" rel="noopener"><img src="/gongan.png" width="15" height="15" alt="">浙公网安备33038202005207号</a>
+  </footer>
+  <noscript>请启用 JavaScript 后再打开在线体验。</noscript>
+</body>
+</html>
