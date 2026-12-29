@@ -8,6 +8,7 @@ import {
 } from 'lucide-vue-next'
 import type { Delivery, Point } from '../model'
 import { deviceCode } from '../deviceData'
+import { revealInList } from '../revealInList'
 import { returnHref, routeHref, updateRouteQuery, useMonitorQuery } from '../navigation'
 import { canOpen } from '../permissions'
 import { readingReason } from '../readingEvidence'
@@ -150,7 +151,7 @@ watch(auto,running => {
 })
 watch(pageCount,total=> { if(total<2) auto.value=false })
 watch([() => camera.value?.id, browseDevices], () => {
-  directory.value?.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  revealInList(directory.value, '[aria-pressed=true]')
 }, {flush:'post'})
 onMounted(() => {
   window.addEventListener('resize',resize)

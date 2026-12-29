@@ -87,6 +87,27 @@ try {
   await waitCount('.camera-tile',4)
   await waitFrame()
   await checkLayout('mosaic')
+  // Switching camera groups must only move the channel directory. Dispatch
+  // without focusing the pager, as happens during an automatic rotation.
+  await resize(390,655)
+  await waitCount('.camera-tile',1)
+  const cameraList=p.locator('.camera-directory .watch-scroll')
+  const initialCamera=await p.locator('.camera-tile').getAttribute('data-camera')
+  await cameraList.evaluate(el=>{el.scrollLeft=el.scrollWidth})
+  const pageTop=await main.evaluate(el=>{ el.scrollTop=320; return el.scrollTop })
+  assert.ok(pageTop>200)
+  await btn('下一组画面').evaluate(el=>el.click())
+  await p.waitForFunction(id=>document.querySelector('.camera-tile')?.dataset.camera!==id,initialCamera)
+  assert.equal(await main.evaluate(el=>el.scrollTop),pageTop,'切换画面不能滚动外层监控页')
+  assert.ok(await cameraList.evaluate(el=>{
+    const item=el.querySelector('[aria-pressed=true]').getBoundingClientRect()
+    const bounds=el.getBoundingClientRect()
+    return item.left>=bounds.left-1 && item.right<=bounds.right+1
+  }))
+  await resize(1680,930)
+  await go('equipment-monitoring')
+  await waitCount('.camera-tile',4)
+  await waitFrame()
   await btn('9 画面').click()
   await waitCount('.camera-tile',9)
   await p.waitForFunction(()=>Array.from(document.querySelectorAll('.camera-tile video')).every(v=>v.readyState>=2&&!v.paused))
