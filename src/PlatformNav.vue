@@ -6,7 +6,7 @@ import { followLink, isPlainClick, readNavPreference, routeHref, saveNavPreferen
 import { canOpen } from './permissions'
 import { platformRouteRestriction } from './platformAuthorization'
 import { isEnterpriseHome, menuEntries, type MenuEntry } from './platformMenu'
-import { menuMatches } from './menuSearch'
+import { menuMatches, useMenuTerms } from './menuSearch'
 import { displayMenuGroups, displayMenuHome as menuHome, menuVisible } from './menuPreferences'
 
 const props = defineProps<{ route: Route; currentHref: string; inert?: boolean }>()
@@ -18,7 +18,8 @@ const scrollbox = ref<HTMLDivElement>()
 const searchInput = ref<HTMLInputElement>()
 const query = ref('')
 const needle = computed(() => query.value.trim().toLowerCase())
-const matches = computed(() => menuMatches(needle.value))
+const termsFor = useMenuTerms()
+const matches = computed(() => menuMatches(needle.value, termsFor))
 function clearSearch() {
   query.value = ''
   searchInput.value?.focus({ preventScroll: true })
@@ -29,7 +30,7 @@ function onSearchEscape(event: KeyboardEvent) {
   clearSearch()
 }
 function matchesLink(item: MenuEntry & { originalLabel: string }, group?: { label: string; originalLabel: string }) {
-  return [group?.label, group?.originalLabel, item.label, item.originalLabel, item.route].join(' ').toLowerCase().includes(needle.value)
+  return !needle.value || termsFor(group?.label ?? '', group?.originalLabel ?? '', item.label, item.originalLabel, item.route).toLowerCase().includes(needle.value)
 }
 const showHome = computed(() => canOpen(menuHome.value.route) && menuVisible(menuHome.value.route) && matchesLink(menuHome.value))
 const groups = computed(() => !needle.value ? allGroups.value : allGroups.value.map(group => ({

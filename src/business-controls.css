@@ -105,6 +105,32 @@
   }
 }
 
+/* Available on first load, including pages that do not mount a scoped energy view. */
+.energy-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  appearance: none;
+  border: 1px solid var(--energy-border, var(--theme-border));
+  border-radius: var(--business-control-radius);
+  background: var(--energy-panel, var(--theme-surface));
+  color: var(--energy-text, var(--theme-text));
+  white-space: nowrap;
+  font-size: 13px;
+}
+.energy-button > svg { flex: none; }
+.energy-button:hover:not(:disabled) {
+  border-color: var(--energy-accent-border, var(--theme-accent-border));
+  background: var(--energy-hover, var(--theme-accent-soft));
+}
+.energy-button:focus-visible { outline: 2px solid var(--theme-link); outline-offset: 2px; }
+.energy-button:disabled { opacity: .48; cursor: not-allowed; }
+.energy-button.energy-primary { color: var(--theme-on-accent); background: var(--theme-accent); border-color: var(--theme-accent); }
+.energy-button.energy-primary:hover:not(:disabled) { color: var(--theme-on-accent); background: color-mix(in srgb, var(--theme-accent) 87%, var(--theme-text)); }
+
 :where(.workbench.is-business .platform-content) :is(.trend-button, .compare-action, .energy-button) {
   align-items: center;
   justify-content: center;

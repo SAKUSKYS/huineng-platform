@@ -402,6 +402,7 @@ onBeforeUnmount(() => {
         </div>
         <span v-if="route !== 'project-hub' && canReadTelemetry()" class="topbar-health" :class="telemetryClass" :title="unavailablePoints ? telemetryState + ' · ' + unavailablePoints + ' 个测点失效' : telemetryState" role="status"><i aria-hidden="true" /><span>{{ telemetryState }}</span></span>
         <MessageInbox v-if="route !== 'project-hub' && hasCurrentStationAccess() && allows('alarms.view', 'workorders.view', 'inspections.view')" />
+        <span data-hn-language></span>
         <div v-if="session?.user" class="session-tools">
           <a :href="routeHref('settings', { tab: 'security' })" :title="accountDisplayName(session.user)" aria-label="个人账号">{{ accountDisplayName(session.user) }}</a>
           <button type="button" :disabled="signingOut" @click="signOut">退出</button>

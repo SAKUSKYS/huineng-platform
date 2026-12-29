@@ -39,12 +39,6 @@
 .energy-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--energy-success); }
 .energy-status.warn { color: var(--energy-warning); }
 .energy-status.warn i { background: var(--energy-warning); }
-.energy-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--energy-border); border-radius: var(--business-control-radius); background: var(--energy-panel); color: var(--energy-text); white-space: nowrap; font-size: 13px; }
-.energy-button:hover:not(:disabled) { border-color: var(--energy-accent-border); background: var(--energy-hover); }
-.energy-button:disabled { opacity: .48; }
-.energy-button.energy-primary { color: var(--theme-on-accent); background: var(--theme-accent); border-color: var(--theme-accent); }
-.energy-button.energy-primary:hover:not(:disabled) { color: var(--theme-on-accent); background: color-mix(in srgb, var(--theme-accent) 87%, var(--theme-text)); }
-
 .energy-toolbar { gap: 8px 12px; margin: var(--business-section-gap) 0; min-height: 36px; min-width: 0; }
 .energy-filters { flex-wrap: wrap; }
 .energy-ranges { background: var(--theme-surface-muted); }

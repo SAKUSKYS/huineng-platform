@@ -57,6 +57,7 @@ async function submit() {
     <header v-if="!embedded" class="access-masthead">
       <span class="access-brand">汇能智能</span>
       <span class="access-platform">{{ platformTitle }}</span>
+      <span class="access-language" data-hn-language></span>
     </header>
     <header v-if="embedded && !sectionOnly" class="account-access-heading">
       <h1 id="account-access-title">{{ heading }}</h1>

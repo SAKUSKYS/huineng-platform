@@ -3,6 +3,7 @@ import SearchHit from './SearchHit.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Activity, BatteryCharging, Bell, Braces, Building2, ClipboardCheck, FileText, KeyRound, List, Monitor, Palette, Radio, Router, ScanLine, Search, Send, Server, ShieldCheck, Smartphone, Sun, X, Zap } from 'lucide-vue-next'
 import { followLink } from './navigation'
+import { useMenuTerms } from './menuSearch'
 type Link = { id: string; label: string; href: string }
 const props = defineProps<{ links: Link[]; active: string }>()
 const directory: Record<string,[string, typeof Palette, string]> = {
@@ -29,13 +30,14 @@ const directory: Record<string,[string, typeof Palette, string]> = {
   security: ['站点维护', KeyRound, '账号 安全 个人 修改密码 登录设备 登录会话 注销'],
 }
 const search = ref('')
+const termsFor = useMenuTerms()
 const nav = ref<HTMLElement>()
 const filtered = computed(() => {
   const terms = search.value.trim().toLowerCase().split(/\s+/)
   const groups = new Map<string, Link[]>()
   for (const item of props.links) {
     const [group, , words] = directory[item.id]
-    const target = (group + item.label + words).toLowerCase().replaceAll(' ', '')
+    const target = termsFor(group, item.label, words).toLowerCase().replaceAll(' ', '')
     if (!terms.every(term => target.includes(term))) continue
     const entries = groups.get(group) ?? []
     entries.push(item)

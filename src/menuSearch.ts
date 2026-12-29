@@ -3,6 +3,21 @@ import { allows, canOpen, canReadTelemetry } from './permissions'
 import { platformRouteRestriction } from './platformAuthorization'
 import { hasCurrentStationAccess } from './siteScope'
 import { menuVisible } from './menuPreferences'
+import { onScopeDispose, ref } from 'vue'
+
+// The displayed language is independent of route IDs and saved menu names.
+export function useMenuTerms() {
+  const api = (window as Window & { HNI18n?: { t(value: string): string; getLanguage(): string } }).HNI18n
+  const language = ref(api?.getLanguage())
+  const update = () => { language.value = api?.getLanguage() }
+  window.addEventListener('hn-language-change', update)
+  onScopeDispose(() => window.removeEventListener('hn-language-change', update))
+  return (...values: string[]) => {
+    const terms = values.join(' ')
+    return language.value && language.value !== 'zh-CN' && api
+      ? terms + ' ' + values.map(value => api.t(value)).join(' ') : terms
+  }
+}
 
 type Target = [PageRoute, string, string, string, string?]
 // Subviews are searchable without duplicating them in the persistent sidebar.
@@ -39,12 +54,12 @@ const targets: Target[] = [
   ['settings', 'tab', 'checks', '配置检查', '智能检查'],
 ]
 
-export function menuMatches(needle: string) {
+export function menuMatches(needle: string, termsFor: (...names: string[]) => string) {
   if (!needle) return []
-  const range = '数值区间统计 套餐配置'.includes(needle) && canOpen('data-query') && menuVisible('data-query') && !platformRouteRestriction('data-query')
+  const range = termsFor('数值区间统计', '套餐配置').toLowerCase().includes(needle) && canOpen('data-query') && menuVisible('data-query') && !platformRouteRestriction('data-query')
     ? [{ href: routeHref('data-query', { tab: 'statistics', group: 'range' }), label: '数值区间统计' }] : []
   return range.concat(targets.flatMap(([route, key, value, label, terms]) => {
-    if (!(label + ' ' + (terms || '')).toLowerCase().includes(needle)) return []
+    if (!termsFor(label, terms || '').toLowerCase().includes(needle)) return []
     if (!canOpen(route) || (route !== 'settings' && !menuVisible(route)) || platformRouteRestriction(route)) return []
     if (route === 'settings') {
       if (['station', 'commissioning', 'checks'].includes(value) && (!canOpen('points') || platformRouteRestriction('points'))) return []
