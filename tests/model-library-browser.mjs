@@ -86,6 +86,25 @@ try {
   await preview('agv').waitFor()
   await section('full')
   await preview('campus').waitFor()
+  const grid = page.locator('.ml-grid')
+  const afterLayout = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  const desktop = page.viewportSize()
+  for (const [axis, width, height] of [['scrollTop', 1250, 715], ['scrollLeft', 390, 655]]) {
+    await page.setViewportSize({ width, height })
+    await afterLayout()
+    const before = await grid.evaluate((el, key) => {
+      el[key] = 750
+      return el[key]
+    }, axis)
+    assert.ok(before > 500, axis + ' should be away from the selected model')
+    await page.setViewportSize(axis === 'scrollTop' ? { width, height: 655 } : { width: 405, height })
+    await afterLayout()
+    const after = await grid.evaluate((el, key) => el[key], axis)
+    // Mobile scroll snapping can recenter a tile by half the width change.
+    assert.ok(Math.abs(after - before) < 16, `${axis} changed from ${before} to ${after} on resize`)
+  }
+  await page.setViewportSize(desktop)
+  await afterLayout()
   await choose('out1')
   await page.locator('[data-model-point="out1.rpm"]').waitFor()
   const expand = page.locator('.ml-all')

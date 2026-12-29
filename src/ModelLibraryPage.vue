@@ -150,7 +150,15 @@ watch(visible, () => {
 watch(selected, revealSelection, { flush: 'post' })
 watch(grid, (list, _, cleanup) => {
   if (!list) return
-  const observer = new ResizeObserver(revealSelection)
+  // Only reorient the selection when the grid switches between rows and a horizontal strip.
+  let flow = ''
+  const observer = new ResizeObserver(() => {
+    if (!list.clientWidth || !list.clientHeight) return
+    const next = getComputedStyle(list).gridAutoFlow
+    if (next === flow) return
+    flow = next
+    revealSelection()
+  })
   observer.observe(list)
   cleanup(() => observer.disconnect())
 })
