@@ -2,7 +2,7 @@
   "id": "central-cooling",
   "name": "中央空调监测",
   "sourceProject": "enterprise-demo",
-  "sourceRelease": "0.21.38",
+  "sourceRelease": "0.21.39",
   "home": "overview",
   "modules": [
     "twin",
