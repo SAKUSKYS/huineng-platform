@@ -694,6 +694,8 @@ Object.assign(window.HNTranslations ||= Object.create(null), {
   "配置检查": ["Config checks","設定確認"],
   "账号与安全": ["Account & security","アカウントとセキュリティ"],
   "界面风格": ["Interface style","表示スタイル"],
+  "电气 V2": ["Electrical V2","電気設備 V2"],
+  "澄境": ["Clarity","クリア"],
   "电气": ["Electrical","電気設備"],
   "直角": ["Square","角形"],
   "圆角": ["Rounded","角丸"],

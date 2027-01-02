@@ -158,6 +158,16 @@ try {
   assert.equal(await first.page.locator('meta[name="theme-color"]').getAttribute('content'), '#071b35')
   assert.equal(await storedAppearance(first.page), null)
   assert.equal(await input(first.page, 'appearance-shape', 'electric-v1').isChecked(), true)
+  for (const [shape, surface] of [['electric-v2', '#06172a'], ['clarity', '#111624']]) {
+    await first.page.locator('.shape-' + shape + ' .choice-label').click()
+    assert.equal(JSON.parse(await storedAppearance(first.page)).shape, shape)
+    await first.page.reload()
+    await first.page.locator('html[data-shape="' + shape + '"] .settings-appearance').waitFor()
+    assert.equal(await input(first.page, 'appearance-shape', shape).isChecked(), true)
+    assert.equal(await first.page.locator('meta[name="theme-color"]').getAttribute('content'), surface)
+    assert.equal(await first.page.locator('.appearance-colors').count(), 0)
+    await layout(first.page, 390)
+  }
   await input(first.page, 'appearance-shape', 'square').check()
   await first.page.reload()
   await first.page.locator('html[data-shape="square"] .settings-appearance').waitFor()
@@ -182,7 +192,7 @@ try {
   await page.locator('html[data-shape="round"]').waitFor()
   await readout(page).filter({ hasText: '123.45 kW' }).waitFor()
   const openedAt = await page.evaluate(() => performance.timeOrigin)
-  for (const shape of ['square', 'glass', 'glass-v2', 'glass-v3', 'electric-v1']) {
+  for (const shape of ['square', 'glass', 'glass-v2', 'glass-v3', 'electric-v2', 'clarity', 'electric-v1']) {
     await input(page, 'appearance-shape', shape).check()
     await page.locator('html[data-shape="' + shape + '"]').waitFor()
     await readout(page).filter({ hasText: '123.45 kW' }).waitFor()

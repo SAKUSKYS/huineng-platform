@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Activity } from 'lucide-vue-next'
+import MetricValue from './MetricValue.vue'
 import type { Point } from './model'
 import { formatTime, formatValue } from './useWorkbench'
 import { isValidPoint } from './pointDisplay'
@@ -26,7 +27,7 @@ const devices = computed(() => equipmentSummary(props.points))
     <div v-if="flow" class="power">
       <Activity :size="16" aria-hidden="true"/>
       {{ isSolarProject ? '光伏出力' : isStorageProject ? '充放电功率' : '进线功率' }}
-      <b :title="powerValue">{{ powerValue }}</b>
+      <b :title="powerValue"><MetricValue :value="powerValue" /></b>
     </div>
     <div class="devices">设备在线<b :class="{warn: !interrupted && devices.online < devices.total}">{{ interrupted ? '—' : devices.online }}<small> / {{ devices.total }}</small></b></div>
     <div class="valid">有效测点<b :class="{warn: !interrupted && validCount < points.length}">{{ interrupted ? '—' : validCount }}<small> / {{ points.length }}</small></b></div>

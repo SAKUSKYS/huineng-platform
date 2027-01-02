@@ -11,14 +11,17 @@ const feedback = ref('')
 const wallpaperField = ref<HTMLInputElement>()
 const shapes = [
   { value: 'electric-v1', label: '电气V1' },
+  { value: 'electric-v2', label: '电气 V2' },
+  { value: 'clarity', label: '澄境' },
+  { value: 'industrial', label: '工业风' },
+  { value: 'flat', label: '无框直角' },
   { value: 'square', label: '直角' },
   { value: 'round', label: '圆角' },
-  { value: 'flat', label: '无框直角' },
   { value: 'glass', label: '毛玻璃' },
   { value: 'glass-v2', label: '毛玻璃 V2' },
   { value: 'glass-v3', label: '毛玻璃 V3' },
-  { value: 'industrial', label: '工业风' },
 ] as const
+const customPalette = computed(() => !['industrial', 'electric-v1', 'electric-v2', 'clarity'].includes(preference.value.shape))
 const frostLevels = [
   { value: 'low', label: '低' }, { value: 'balanced', label: '中' }, { value: 'high', label: '高' },
 ] as const
@@ -148,6 +151,36 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
                   <span class="electric-preview-header" />
                   <span class="electric-preview-rail"><i /><i /><i /></span>
                 </span>
+                <svg v-else-if="shape.value === 'electric-v2'" class="instrument-preview" viewBox="0 0 168 68"
+                  preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                  <path fill="var(--mini-panel)" d="M0 0H168V11H0ZM0 12H27V68H0Z" />
+                  <path stroke="var(--mini-accent)" stroke-width="2" d="M5 6H21M36 6H47M53 6H64M70 6H81M0 24H22" />
+                  <path stroke="var(--mini-ink)" stroke-width="2" d="M6 17H22M6 31H22M6 38H22M6 45H18M6 52H22" />
+                  <path fill="var(--mini-panel)" stroke="var(--mini-edge)" d="M32 17H115V62H32ZM120 17H163V62H120Z" />
+                  <path stroke="var(--mini-edge)" d="M32 29H115M32 40H115M32 51H115M53 29V61M74 29V61M95 29V61M120 29H163" />
+                  <path stroke="var(--mini-accent)" stroke-width="2" d="M36 23H56M124 23H144" />
+                  <path class="sample-trace" fill="none" stroke="var(--mini-accent)" stroke-width="1.8" stroke-linejoin="round"
+                    d="M36 51L46 45 54 49 68 36 76 40 82 38 90 46 95 43 99 46 105 38 111 36" />
+                  <path stroke="var(--mini-accent)" stroke-width="4" d="M127 56V47M134 56V40M141 56V45M148 56V35M155 56V42" />
+                </svg>
+                <svg v-else-if="shape.value === 'clarity'" class="clarity-preview" viewBox="0 0 168 68"
+                  preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                  <g fill="var(--mini-panel)">
+                    <rect x="4" y="4" width="29" height="60" rx="5" />
+                    <rect x="38" y="15" width="76" height="49" rx="6" />
+                    <rect x="119" y="15" width="45" height="49" rx="6" />
+                  </g>
+                  <g fill="var(--mini-accent)">
+                    <circle cx="12" cy="12" r="3.5" />
+                    <rect x="7" y="20" width="23" height="7" rx="3.5" />
+                    <path opacity=".16" d="M44 48C52 50 57 35 65 43S75 49 83 40 96 46 108 33V57H44Z" />
+                  </g>
+                  <path stroke="var(--mini-ink)" stroke-width="2.5" stroke-linecap="round" d="M11 34H26M11 42H26M11 50H22M40 8H64M46 23H64M126 23H141" />
+                  <path class="sample-trace" fill="none" stroke="var(--mini-accent)" stroke-width="2"
+                    d="M44 48C52 50 57 35 65 43S75 49 83 40 96 46 108 33" />
+                  <circle cx="141" cy="43" r="12" stroke="var(--mini-accent)" fill="none" stroke-width="5" />
+                  <circle cx="141" cy="43" r="12" stroke="#22c6a1" stroke-dasharray="29 47" fill="none" stroke-width="5" />
+                </svg>
                 <span v-else class="shape-preview" aria-hidden="true">
                   <span class="shape-preview-header" />
                   <span class="shape-preview-sidebar" />
@@ -158,7 +191,7 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
             </label>
           </div>
         </fieldset>
-        <fieldset>
+        <fieldset class="appearance-display">
           <legend>显示模式</legend>
           <div class="appearance-options appearance-modes">
             <label v-for="mode in modes" :key="mode.value" :class="'mode-' + mode.value">
@@ -223,7 +256,7 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
             <p class="glass-background-status" role="status">{{ wallpaper.pending ? '正在处理本机图片…' : wallpaper.message }}</p>
           </div>
         </fieldset>
-        <fieldset v-if="!industrialPreview && preference.shape !== 'industrial' && preference.shape !== 'electric-v1'" class="appearance-colors">
+        <fieldset v-if="!industrialPreview && customPalette" class="appearance-colors">
           <legend>主题色</legend>
           <div class="appearance-options appearance-palettes">
             <label v-for="palette in palettes" :key="palette.value">
@@ -270,14 +303,14 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
 .industrial-preview-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .settings-appearance { container: appearance-options / inline-size; display: grid; gap: 16px; min-width: 0; }
 .settings-appearance-surface { min-width: 0; padding: 16px; }
-.appearance-visuals { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 3fr); gap: 24px; }
+.appearance-visuals { display: grid; grid-template-columns: minmax(0, 4fr) minmax(194px, 1fr); gap: 20px; }
 .appearance-visuals fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .appearance-visuals legend, .appearance-setting > span { color: var(--theme-text); font-size: 14px; font-weight: 650; }
 .appearance-visuals legend { margin-bottom: 8px; padding: 0; }
 .appearance-colors, .appearance-glass { grid-column: 1 / -1; }
 .appearance-glass { container: glass-material / inline-size; }
 .appearance-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.appearance-shapes { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.appearance-shapes { --sample-height: clamp(58px, 6cqw, 84px); grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .appearance-shapes .appearance-choice { height: 100%; }
 .appearance-options label { position: relative; min-width: 0; cursor: pointer; }
 .appearance-options input { position: absolute; z-index: 1; inset-inline-start: 50%; inset-block-start: 50%; width: 1px; height: 1px; opacity: 0; }
@@ -296,27 +329,130 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
 .appearance-options label:hover .appearance-choice { color: var(--theme-text); border-color: var(--theme-accent-border); }
 .appearance-options input:checked + .appearance-choice { border-color: var(--theme-accent-border); background: var(--theme-accent-soft); color: var(--theme-link); }
 .appearance-options input:focus-visible + .appearance-choice { outline: 2px solid var(--theme-focus); outline-offset: 1px; }
-.choice-label { display: flex; align-items: center; justify-content: space-between; min-height: 20px; }
+.choice-label { display: flex; align-items: center; justify-content: space-between; min-height: 20px; gap: 4px; overflow-wrap: anywhere; }
 .appearance-choice svg { flex: none; }
 .choice-label svg, .appearance-palettes svg { visibility: hidden; }
 .appearance-options input:checked + .appearance-choice svg { visibility: visible; }
+.appearance-shapes input:checked + .appearance-choice { border-color: var(--theme-accent); font-weight: 650; }
+.appearance-shapes .choice-label svg {
+  border-radius: 50%;
+  padding: 2px;
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+  background: var(--theme-accent);
+  color: var(--theme-on-accent);
+}
+.instrument-preview, .clarity-preview {
+  display: block;
+  width: 100%;
+  height: var(--sample-height);
+  border: 1px solid var(--mini-edge);
+}
+.instrument-preview {
+  --mini-edge: #27527b;
+  --mini-panel: #0c2e4e;
+  --mini-ink: #8ab4da;
+  --mini-accent: #52e4ff;
+  background: #06172a;
+}
+.clarity-preview {
+  --mini-edge: #35394e;
+  --mini-panel: #24293b;
+  --mini-ink: #9fa6c1;
+  --mini-accent: #9e99ff;
+  background: #111624;
+  border-radius: 7px;
+}
+html[data-theme="light"] .instrument-preview {
+  --mini-edge: #9dc9e7;
+  --mini-panel: #fafdff;
+  --mini-ink: #6989ac;
+  --mini-accent: #037fc9;
+  background: #eaf3fc;
+}
+html[data-theme="light"] .clarity-preview {
+  --mini-edge: #cdd6ec;
+  --mini-panel: #fff;
+  --mini-ink: #69789e;
+  --mini-accent: #6258dc;
+  background: #ebeffa;
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  html[data-motion="full"] .appearance-shapes .appearance-choice {
+    transition: var(--motion-colors), transform .2s var(--motion-ease);
+  }
+  html[data-motion="full"] .appearance-shapes label:hover .appearance-choice { transform: translateY(-2px); }
+  html[data-motion="full"] .appearance-shapes label:active .appearance-choice { transform: scale(.98); }
+  html[data-motion="full"] label:hover .sample-trace {
+    stroke-dasharray: 100;
+    animation: trace-in .42s ease-out;
+  }
+}
+@keyframes trace-in { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 .shape-round { --choice-round: 5px; }
 .shape-preview {
+  --theme-bg: #101216;
+  --theme-surface-raised: #222834;
+  --theme-accent: #71b7ff;
+  --theme-input-border: #374252;
   display: grid;
   grid-template: 6px 1fr / 21% minmax(0, 1fr);
   gap: 4px;
-  height: 48px;
+  height: var(--sample-height);
   padding: 4px;
   border: 1px solid var(--theme-input-border);
   border-radius: var(--choice-round, 0);
   background: var(--theme-bg);
 }
-.shape-flat .shape-preview { border-color: transparent; }
+html[data-theme="light"] .shape-preview {
+  --theme-bg: #edf2f7;
+  --theme-surface-raised: #fff;
+  --theme-accent: #2162a4;
+  --theme-input-border: #c7d0dc;
+}
+.shape-flat .shape-preview { gap: 1px; padding: 0; grid-template-rows: 14% 1fr; }
+.shape-flat .shape-preview-panels { gap: 1px; }
+.shape-flat .shape-preview-sidebar { background: #16212d; }
+html[data-theme="light"] .shape-flat .shape-preview-sidebar { background: #dce8f3; }
 .shape-preview-header, .shape-preview-sidebar, .shape-preview-panels i { border-radius: var(--choice-round, 0); background: var(--theme-surface-raised); }
 .shape-preview-header, .shape-preview-panels i:first-child { grid-column: 1 / -1; }
 .shape-preview-sidebar { padding-block-start: 6px; }
-.shape-preview-sidebar::before { display: block; height: 4px; margin-inline: 3px; background: var(--theme-accent); content: ''; }
+.shape-preview-sidebar::before {
+  display: block;
+  height: 4px;
+  margin-inline: 3px;
+  background: var(--theme-accent);
+  box-shadow: 0 8px color-mix(in srgb, var(--theme-accent) 34%, transparent), 0 16px color-mix(in srgb, var(--theme-accent) 34%, transparent);
+  content: '';
+}
 .shape-preview-panels { display: grid; grid-template: 8px 1fr / minmax(0, 2fr) minmax(0, 1fr); gap: 4px; }
+.shape-preview-panels i:first-child::before {
+  content: '';
+  display: block;
+  height: 2px;
+  width: 54%;
+  margin: 3px 5px;
+  background: repeating-linear-gradient(90deg, var(--theme-accent) 0 22%, transparent 22% 39%);
+}
+.shape-preview-panels i:nth-child(2), .glass-v2-preview-panel i:nth-child(2) { position: relative; }
+.shape-preview-panels i:nth-child(2)::after, .glass-v2-preview-panel i:nth-child(2)::after {
+  content: '';
+  position: absolute;
+  inset: 20% 10%;
+  background: var(--theme-accent);
+  opacity: .76;
+  clip-path: polygon(0 86%, 0 48%, 9% 48%, 9% 86%, 15% 86%, 15% 18%, 24% 18%, 24% 86%, 30% 86%, 30% 37%, 39% 37%, 39% 86%, 45% 86%, 45% 56%, 54% 56%, 54% 86%, 60% 86%, 60% 35%, 69% 35%, 69% 86%, 75% 86%, 75% 5%, 84% 5%, 84% 86%, 90% 86%, 90% 20%, 99% 20%, 99% 86%);
+}
+.shape-preview-panels i:last-child, .glass-v2-preview-panel i:last-child { display: grid; place-items: center; }
+.shape-preview-panels i:last-child::after, .glass-v2-preview-panel i:last-child::after {
+  content: '';
+  width: min(60%, calc(var(--sample-height) * .3));
+  aspect-ratio: 1;
+  border: 3px solid var(--theme-accent);
+  border-inline-start-color: color-mix(in srgb, var(--theme-accent) 25%, transparent);
+  border-radius: 50%;
+}
 .shape-industrial .shape-preview {
   --theme-bg: #091a2a;
   --theme-input-border: #456579;
@@ -325,10 +461,15 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
 }
 .shape-industrial .shape-preview-header { border-bottom: 2px solid #288f99; }
 .shape-industrial .shape-preview-panels i:first-child { border-left: 3px solid var(--theme-accent); }
+html[data-theme="light"] .shape-industrial .shape-preview {
+  --theme-bg: #d9e6ee;
+  --theme-surface-raised: #f6fbfc;
+  --theme-accent: #06888e;
+}
 .electric-preview {
   display: grid;
   grid-template: 7px 1fr / 23% 1fr;
-  height: 48px;
+  height: var(--sample-height);
   border: 1px solid #4779ac;
   background: #071b35 url('/grid-valley.webp') 68% 26% / cover;
 }
@@ -355,7 +496,7 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
   position: relative;
   isolation: isolate;
   display: block;
-  height: 48px;
+  height: var(--sample-height);
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--theme-accent) 28%, var(--theme-input-border));
   border-radius: 6px;
@@ -369,7 +510,7 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
   background: linear-gradient(115deg, #6fb5c0b0, #314b6b72 45%, #99c8dc87 72%, #d4dce466);
   content: '';
 }
-:global(html[data-theme="light"]) .glass-shape-preview {
+html[data-theme="light"] .glass-shape-preview {
   --preview-fill: #ecf8ff;
   --preview-ink: #254c69;
   background: linear-gradient(150deg, #b8d8e6, #91b8d1 64%, #d9ebf0);
@@ -394,6 +535,7 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
 .glass-preview-window b { grid-column: 1 / -1; border-radius: 2px; background: color-mix(in srgb, var(--preview-ink) 32%, transparent); }
 .glass-preview-window span { border-radius: 2px; background: color-mix(in srgb, var(--preview-ink) 22%, transparent); }
 .glass-v2-shape-preview {
+  --theme-accent: #f3f8ff;
   --preview-v2-frost: 2px;
   --preview-v2-opacity: 34%;
   --preview-v2-base: #0e131b;
@@ -403,7 +545,7 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
   position: relative;
   grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
   gap: 3px;
-  height: 48px;
+  height: var(--sample-height);
   padding: 5px;
   overflow: hidden;
   border-radius: 5px;
@@ -414,7 +556,8 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
 .glass-v2-shape-preview[data-frost="high"] { --preview-v2-frost: 5px; }
 .glass-v2-shape-preview[data-opacity="clear"] { --preview-v2-opacity: 20%; }
 .glass-v2-shape-preview[data-opacity="solid"] { --preview-v2-opacity: 74%; }
-:global(html[data-theme="light"]) .glass-v2-shape-preview {
+html[data-theme="light"] .glass-v2-shape-preview {
+  --theme-accent: #265383;
   --preview-v2-base: #fff;
   --preview-v2-edge: #1d35535c;
   --preview-v2-ink: #24395868;
@@ -432,9 +575,11 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
   backdrop-filter: blur(var(--preview-v2-frost));
 }
 .glass-v2-preview-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.shape-glass-v3 .glass-v2-preview-panel { grid-template-columns: 3fr 2fr; }
+.shape-glass-v3 .glass-v2-preview-panel i:first-of-type { order: 1; }
 .glass-v2-preview-rail b, .glass-v2-preview-panel b { height: 3px; border-radius: 1px; background: var(--preview-v2-ink); }
 .glass-v2-preview-panel b { grid-column: 1 / -1; }
-.glass-v2-preview-panel i { height: 16px; border: 1px solid var(--preview-v2-edge); border-radius: 2px; background: var(--preview-v2-ink); }
+.glass-v2-preview-panel i { height: calc(var(--sample-height) - 32px); border: 1px solid var(--preview-v2-edge); border-radius: 2px; background: var(--preview-v2-ink); }
 .glass-v2-shape-preview[data-corners="square"], .glass-v2-shape-preview[data-corners="square"] * { border-radius: 0; }
 @media (prefers-reduced-transparency: reduce) {
   .glass-preview-window { background: var(--preview-fill); backdrop-filter: none; }
@@ -471,7 +616,11 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
 .glass-background-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .glass-background-status { grid-column: 1 / -1; margin: 0; }
 .glass-background-status:empty { margin-block-start: -8px; }
-.mode-preview { display: grid; place-items: center; height: 48px; border-radius: var(--shape-component-radius); }
+.appearance-display { display: grid; grid-template-rows: 1fr; }
+.appearance-modes { grid-template-columns: minmax(0,1fr); grid-template-rows: repeat(3, 1fr); }
+.appearance-modes .appearance-choice { flex-direction: row; align-items: center; height: 100%; gap: 12px; }
+.appearance-modes .choice-label { flex: 1; }
+.mode-preview { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--shape-component-radius); }
 .mode-dark .mode-preview { background: #151a21; color: #c9d1de; }
 .mode-light .mode-preview { background: #e8edf2; color: #374758; }
 .mode-system .mode-preview { background: var(--theme-bg); color: var(--theme-text-muted); }
@@ -498,25 +647,23 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
 @container glass-material (max-width: 530px) {
   .glass-v3-tuning { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 }
-@container appearance-options (max-width: 1170px) {
+@container appearance-options (max-width: 960px) {
   .appearance-visuals { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .appearance-modes { max-width: none; }
-}
-@container appearance-options (max-width: 860px) {
-  .appearance-shapes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .appearance-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto; height: auto; }
 }
 @container appearance-options (max-width: 695px) {
+  .appearance-shapes { grid-template-columns: repeat(2, minmax(0, 1fr)); --sample-height: 56px; }
   .appearance-palettes { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@container appearance-options (max-width: 510px) {
+  .appearance-modes .appearance-choice { flex-direction: column; gap: 4px; padding: 6px; }
+  .appearance-modes .mode-preview { width: 100%; height: 30px; }
+  .appearance-modes .choice-label { width: 100%; font-size: 12px; }
 }
 @container appearance-options (max-width: 420px) {
   .appearance-shapes .appearance-choice { padding-inline: 4px; font-size: 12px; }
-  .appearance-shapes .choice-label svg { width: 12px; }
-}
-@container appearance-options (max-width: 376px) {
-  .appearance-shapes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 1220px) {
-  .appearance-visuals { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .appearance-shapes .choice-label svg { width: 14px; height: 14px; }
+  .appearance-setting { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
 @media (max-width: 820px) {
   .appearance-palettes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -531,6 +678,5 @@ onUnmounted(() => window.removeEventListener('huineng-appearance', sync))
 @media (max-width: 360px) {
   .appearance-choice { gap: 4px; padding-inline: 4px; }
   .appearance-palettes svg, .choice-label svg { width: 12px; }
-  .appearance-setting { grid-template-columns: minmax(0, 1fr) minmax(110px, 1fr); }
 }
 </style>

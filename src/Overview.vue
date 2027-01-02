@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import './workspace-reveal.css'
+import MetricValue from './MetricValue.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { OverviewEnergyStrip } from './asyncPages'
 import {
@@ -463,17 +464,17 @@ watch([dailyHistory.pending, alarmUpdatedAt], () => { todayStart.value = localMi
       <section class="run-kpis" :class="{ 'run-kpis-with-alarms': allows('alarms.view'), 'run-kpis-live': !historyAllowed }" aria-label="站点统计">
         <div class="run-kpi run-kpi-load">
           <span class="run-kpi-label">总进线负荷</span>
-          <span class="run-value"><strong v-reveal="{ kind: 'number', key: entryKey('incomer'), ready: loadStats[0]?.value != null }">{{ numberText(loadStats[0]?.value) }}</strong><small>kW</small></span>
+          <span class="run-value"><strong v-reveal="{ kind: 'number', key: entryKey('incomer'), ready: loadStats[0]?.value != null }"><MetricValue :value="numberText(loadStats[0]?.value)" /></strong><small>kW</small></span>
           <span class="run-kpi-note">{{ isDistributionProject ? 'T1 主变负载率 ' + transformerLoad : incomerDevice + '有功功率' }}</span>
         </div>
         <div v-if="historyAllowed" class="run-kpi">
           <span class="run-kpi-label">今日用电量</span>
-          <span class="run-value"><strong v-reveal="{ kind: 'number', key: entryKey('energy'), ready: dayReadings?.energy != null, order: 1 }">{{ numberText(dayReadings?.energy) }}</strong><small>kWh</small></span>
+          <span class="run-value"><strong v-reveal="{ kind: 'number', key: entryKey('energy'), ready: dayReadings?.energy != null, order: 1 }"><MetricValue :value="numberText(dayReadings?.energy)" /></strong><small>kWh</small></span>
           <span class="run-kpi-note">{{ dailyEnergyDescription }}</span>
         </div>
         <div v-if="historyAllowed" class="run-kpi">
           <span class="run-kpi-label">今日峰值</span>
-          <span class="run-value"><strong v-reveal="{ kind: 'number', key: entryKey('peak'), ready: dayReadings?.peak != null, order: 2 }">{{ numberText(dayReadings?.peak?.value) }}</strong><small>kW</small></span>
+          <span class="run-value"><strong v-reveal="{ kind: 'number', key: entryKey('peak'), ready: dayReadings?.peak != null, order: 2 }"><MetricValue :value="numberText(dayReadings?.peak?.value)" /></strong><small>kW</small></span>
           <span class="run-kpi-note">{{ dayReadings?.peak ? `发生于 ${clockTime(dayReadings.peak.time)}${dayReadingsError ? ' · 上次记录' : ''}` : '进线最大采样值' }}</span>
         </div>
         <div class="run-kpi">

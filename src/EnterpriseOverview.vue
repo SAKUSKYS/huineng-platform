@@ -3,7 +3,9 @@ import { vRowSelection } from './rowSelection'
 import './business-page.css'
 import { useMonitorQuery } from './navigation'
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import { ArrowUpRight, Building2, Download, Pause, Play, RefreshCw } from 'lucide-vue-next'
+import { ArrowUpRight, BatteryCharging, BellRing, Building2, Download, Pause, Play, RadioTower, RefreshCw, Sun, Zap } from 'lucide-vue-next'
+import MetricValue from './MetricValue.vue'
+import StationSparkline from './StationSparkline.vue'
 import { customerRequest } from './customerAccess'
 import { activeScenes, sceneNames } from './projectScenes'
 import { canOpen, allows } from './permissions'
@@ -36,6 +38,12 @@ const canAnalyze = computed(() => canOpen('reports') && !platformRouteRestrictio
 const analysis = computed(() => query.value.get('view') === 'analysis' && canAnalyze.value)
 const filteredSnapshot = computed(() => snapshot.value && { ...snapshot.value, sites: sites.value })
 const focus = computed(() => sites.value.find(s => s.id === selected.value) ?? sites.value[0])
+const profileIcons = { distribution: Zap, solar: Sun, storage: BatteryCharging }
+const shape = ref(document.documentElement.dataset.shape)
+const clarity = computed(() => shape.value === 'clarity')
+function syncAppearance() { shape.value = document.documentElement.dataset.shape }
+onMounted(() => window.addEventListener('huineng-appearance', syncAppearance))
+onUnmounted(() => window.removeEventListener('huineng-appearance', syncAppearance))
 const available = computed(() => sites.value.filter(s => s.status === 'online'))
 const events = computed(() => sites.value.flatMap(incidents).sort((a,b) => b.priority - a.priority || b.time - a.time))
 const last = computed(() => clock(snapshot.value?.timestamp, true))
@@ -167,19 +175,20 @@ onUnmounted(() => {
     <template v-else-if="focus">
       <div class="business-surface enterprise-trends">
         <div class="enterprise-metrics" :style="{ '--count': sites.length }">
-          <button v-for="site in sites" :key="site.id" :aria-pressed="site.id === focus.id"
+          <button v-for="(site, index) in sites" :key="site.id" :data-profile="site.profile" :aria-pressed="site.id === focus.id"
             :style="{ '--tone': meta[site.profile].tone }" :title="siteName(site)" @click="selectSite(site)">
-            <span>{{ meta[site.profile].title }}</span>
-            <strong>{{ fmt(site.powerKw) }}<small>kW</small></strong>
+            <span><component v-if="clarity" :is="profileIcons[site.profile]" :size="17" aria-hidden="true" />{{ meta[site.profile].title }}</span>
+            <strong><MetricValue :value="fmt(site.powerKw)" /><small>kW</small></strong>
+            <StationSparkline v-if="clarity && series[index]" :series="series[index]" />
             <span class="metric-caption abnormal" v-if="monitoringState(site) !== '正常'">{{ monitoringState(site) }}</span>
             <span class="metric-caption" v-else-if="site.profile === 'storage'">SOC {{ site.soc == null ? '—' : fmt(site.soc) + '%' }} · {{ site.powerKw! < 0 ? '充电' : site.powerKw! > 0 ? '放电' : '待机' }}</span>
             <span class="metric-caption" v-else>今日{{ meta[site.profile].energy }} {{ quantity(site, 'today') }} kWh</span>
           </button>
         </div>
         <div class="online-metric" title="仅统计已返回设备数据的子站">
-          <div><span>设备在线率</span><strong>{{ devices.rate }}</strong>
+          <div><span><RadioTower v-if="clarity" :size="17" aria-hidden="true" />设备在线率</span><strong>{{ devices.rate }}</strong>
             <span class="metric-caption">{{ devices.total ? devices.online + ' / ' + devices.total + ' 台在线' : '无设备数据' }}</span></div>
-          <button :class="{ abnormal:events.length }" @click="openEvents()"><span>异常跟踪</span><strong>{{ events.length }}</strong>
+          <button :class="{ abnormal:events.length }" @click="openEvents()"><span><BellRing v-if="clarity" :size="17" aria-hidden="true" />异常跟踪</span><strong>{{ events.length }}</strong>
             <span class="metric-caption">{{ events.length ? '涉及 ' + sites.filter(s => incidents(s).length).length + ' 站' : '无未恢复告警' }}</span></button>
         </div>
         <EnterpriseTrend ref="trend" v-model:hours="hours" :series="series" :sites="sites" :timestamp="snapshot.timestamp" :focus="focus" :can-view-history="canViewHistory"
@@ -194,7 +203,9 @@ onUnmounted(() => {
             </div>
           </header>
           <div class="scene-viewport">
-            <img :key="focus.id" :src="'/twin-preview/' + meta[focus.profile].image + '.webp'" :alt="sceneNames[focus.profile] + '场景示意图'" />
+            <Transition name="patrol" :css="clarity || shape === 'electric-v2'">
+              <img :key="focus.id" :src="'/twin-preview/' + meta[focus.profile].image + '.webp'" :alt="sceneNames[focus.profile] + '场景示意图'" />
+            </Transition>
           </div>
           <div class="scene-desc">
             <div><b>{{ siteName(focus) }}</b><a v-if="siteUrl(focus)" :href="siteUrl(focus)" target="_blank" rel="noopener noreferrer">进入子站<ArrowUpRight :size="15"/></a></div>

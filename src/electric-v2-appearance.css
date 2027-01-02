@@ -1,0 +1,451 @@
+/* 电气 V2 — distribution bus, illuminated branch and instrument faces. */
+@media screen {
+  :root[data-shape="electric-v2"] {
+    --shape-component-radius: 5px;
+    --shape-panel-radius: 8px;
+    --theme-bg: #06172a;
+    --theme-surface: #0b223b;
+    --theme-surface-muted: #102e4a;
+    --theme-surface-raised: #163a57;
+    --theme-row: #0e2944;
+    --theme-border: #20415d;
+    --theme-panel-border: #315675;
+    --theme-input-border: #385f7e;
+    --theme-text: #f1f9ff;
+    --theme-text-muted: #b0cce1;
+    --theme-text-subtle: #93b7d0;
+    --theme-link: #58e3ff;
+    --theme-detail-link: #87d7ff;
+    --theme-detail-link-hover: #c5f8ff;
+    --theme-accent: #44d6ff;
+    --theme-on-accent: #03223b;
+    --theme-accent-soft: #0a4565;
+    --theme-accent-border: #2289bb;
+    --theme-chart-primary: #46dfff;
+    --theme-chart-blue: #669dff;
+    --theme-chart-grid: #2d516b;
+    --theme-chart-axis: #9ebfd6;
+    --theme-chart-2: #4de6ba;
+    --theme-chart-3: #ffbd59;
+    --theme-chart-4: #baabff;
+    --theme-chart-5: #ff8190;
+    --theme-success: #52e5b4;
+    --theme-success-soft: #0b4144;
+    --theme-warning: #ffca73;
+    --theme-warning-soft: #493419;
+    --theme-danger: #ff919b;
+    --theme-danger-soft: #522437;
+    --theme-info: #89ceff;
+    --theme-info-soft: #123f61;
+
+    --theme-topbar-bg: #061a30;
+    --theme-topbar-border: #235173;
+    --theme-topbar-hover: #103b60;
+    --theme-nav-bg: #051a2e;
+    --theme-nav-surface: #122f4d;
+    --theme-nav-border: #214260;
+    --theme-nav-divider: #15334e;
+    --theme-nav-heading: #e2f4ff;
+    --theme-nav-text: #bad0e3;
+    --theme-nav-muted: #8daec9;
+    --theme-nav-active-bg: #0c5082;
+    --theme-nav-active: #f2fcff;
+    --theme-scrollbar: #375f7a;
+
+    --ev-wash: linear-gradient(155deg, #051627f5, #0723439c 48%, #03162cb5 78%, #031830ec);
+    --ev-grid: #64b6ee0b;
+    --ev-panel: #071d34d9;
+    --ev-cap: #17518657;
+    --ev-line: #55d6fa82;
+    --ev-highlight: #1eaaff2b;
+    --ev-shadow: 0 4px 14px #020f2029;
+    --ev-control: #0c2944;
+    --ev-glow: #4acaee63;
+    --ev-rail: #175176;
+    --ev-stroke: #76ceff60;
+    --ev-viewport: #143655;
+  }
+
+  :root[data-shape="electric-v2"][data-theme="light"] {
+    --theme-bg: #eaf3fc;
+    --theme-surface: #f9fcff;
+    --theme-surface-muted: #e1effc;
+    --theme-surface-raised: #ffffff;
+    --theme-row: #eff7ff;
+    --theme-border: #c3dbef;
+    --theme-panel-border: #a6c8e2;
+    --theme-input-border: #98b9d3;
+    --theme-text: #0b2745;
+    --theme-text-muted: #385a78;
+    --theme-text-subtle: #496c87;
+    --theme-link: #005e9c;
+    --theme-detail-link: #00619d;
+    --theme-detail-link-hover: #023461;
+    --theme-accent: #006bb6;
+    --theme-on-accent: #fff;
+    --theme-accent-soft: #d7edff;
+    --theme-accent-border: #64a9d8;
+    --theme-chart-primary: #0272bc;
+    --theme-chart-blue: #245bc0;
+    --theme-chart-grid: #bed9ed;
+    --theme-chart-axis: #476783;
+    --theme-chart-2: #007e66;
+    --theme-chart-3: #a25500;
+    --theme-chart-4: #6948ae;
+    --theme-chart-5: #af3651;
+    --theme-success: #006d50;
+    --theme-success-soft: #ddf5ef;
+    --theme-warning: #914b00;
+    --theme-warning-soft: #fff3db;
+    --theme-danger: #ae1b37;
+    --theme-danger-soft: #ffe8eb;
+    --theme-info: #175f99;
+    --theme-info-soft: #dbedff;
+    --theme-topbar-bg: #f9fdff;
+    --theme-topbar-border: #b0d1ea;
+    --theme-topbar-hover: #dfedfc;
+    --theme-nav-bg: #eff7ff;
+    --theme-nav-surface: #dfedfa;
+    --theme-nav-border: #bad7ea;
+    --theme-nav-divider: #cfe1f1;
+    --theme-nav-heading: #113455;
+    --theme-nav-text: #254a69;
+    --theme-nav-muted: #4c6986;
+    --theme-nav-active-bg: #b7dfff;
+    --theme-nav-active: #003966;
+    --theme-scrollbar: #98b9d1;
+    --ev-wash: linear-gradient(152deg,#f2f9fffa,#dbeeffc7 58%,#d2ebffe6);
+    --ev-grid: #2675b409;
+    --ev-panel: #fbfdfff0;
+    --ev-cap: #bee1ff75;
+    --ev-line: #3fa1e391;
+    --ev-highlight: #229bfa20;
+    --ev-shadow: 0 3px 12px #14375b0d;
+    --ev-control: #f7fcff;
+    --ev-glow: transparent;
+    --ev-rail: #add1ea;
+    --ev-stroke: #479ad575;
+    --ev-viewport: #b7dcfa;
+  }
+
+  /* Keep the scene on one static plane. No filters or layers per table row. */
+  :root[data-shape="electric-v2"] .workbench.is-business:not(.is-screen,.is-display,.is-fullscreen) {
+    --workspace-gap: 12px;
+    background:
+      linear-gradient(90deg,var(--ev-grid) 1px,transparent 1px) 0 0/48px 48px,
+      linear-gradient(var(--ev-grid) 1px,transparent 1px) 0 0/48px 48px,
+      var(--ev-wash),url('/grid-valley.webp') 70% center/cover no-repeat,var(--theme-bg);
+  }
+
+  :root[data-shape="electric-v2"] .topbar {
+    background:
+      linear-gradient(90deg,transparent,var(--ev-line) 28%,transparent 60%,var(--ev-rail) 90%,transparent) left bottom/100% 1px no-repeat,
+      linear-gradient(110deg,var(--ev-cap),transparent 24%),var(--theme-topbar-bg);
+    box-shadow: 0 3px 15px #02142614;
+  }
+  :root[data-shape="electric-v2"] .brand-titles strong {
+    letter-spacing: .055em;
+    text-shadow: 0 0 16px var(--ev-glow);
+  }
+  :root[data-shape="electric-v2"] .topbar-toggle { color: var(--theme-topbar-muted); }
+  :root[data-shape="electric-v2"] .topbar-toggle:hover { color: var(--theme-link); }
+  :root[data-shape="electric-v2"] .topbar .readout .power {
+    min-height: 36px;
+    border-left: 0;
+    border-radius: var(--shape-component-radius);
+    background: linear-gradient(105deg,var(--ev-highlight),transparent);
+    box-shadow: inset 2px 0 var(--theme-link);
+  }
+  :root[data-shape="electric-v2"] .topbar .readout .power b { font-size: 16px; }
+  :root[data-shape="electric-v2"] .topbar-health i {
+    box-shadow: 0 0 0 4px color-mix(in srgb,currentColor 11%,transparent);
+  }
+
+  :root[data-shape="electric-v2"] .platform-nav {
+    --nav-row-padding: 14px;
+    background-image: linear-gradient(150deg,var(--ev-cap),transparent 24%);
+    box-shadow: 5px 0 20px #0219350c;
+  }
+  :root[data-shape="electric-v2"] .platform-nav .nav-lookup {
+    margin-inline: 12px;
+    border-color: var(--theme-nav-border);
+    background: color-mix(in srgb,var(--theme-nav-surface) 62%,transparent);
+  }
+  :root[data-shape="electric-v2"] .nav-group + .nav-group {
+    margin-block-start: 4px;
+    padding-block-start: 4px;
+  }
+  :root[data-shape="electric-v2"] .platform-nav :is(.nav-home,.nav-group-toggle,.nav-settings) > svg:first-child {
+    color: var(--theme-chart-primary);
+  }
+  :root[data-shape="electric-v2"] .nav-group-links:not(.nav-matches) a {
+    background-image: linear-gradient(var(--theme-nav-border),var(--theme-nav-border));
+    background-position: calc(var(--nav-row-padding) + 10px) center;
+    background-size: 1px 100%;
+    background-repeat: no-repeat;
+  }
+  :root[data-shape="electric-v2"] .nav-group-links:not(.nav-matches) a::before {
+    inset: 50% auto auto calc(var(--nav-row-padding) + 7px);
+    width: 7px;
+    height: 7px;
+    translate: 0 -50%;
+    border-radius: 50%;
+    border: 1px solid var(--theme-input-border);
+    background: var(--theme-nav-bg);
+    opacity: 1;
+    scale: 1;
+  }
+  :root[data-shape="electric-v2"] .nav-group-links:not(.nav-matches) a:is([aria-current],:hover)::before {
+    background: var(--theme-link);
+    border-color: var(--theme-link);
+    box-shadow: 0 0 10px var(--ev-glow);
+  }
+  :root[data-shape="electric-v2"] :is(.platform-nav,.settings-group) a[aria-current] {
+    color: var(--theme-nav-active);
+    background-color: var(--theme-nav-active-bg);
+    background-image: linear-gradient(102deg,transparent 50%,color-mix(in srgb,var(--theme-nav-bg) 68%,transparent));
+    box-shadow: inset 0 0 0 1px var(--ev-stroke),inset 3px 0 var(--theme-accent);
+    border-radius: var(--shape-component-radius);
+  }
+  :root[data-shape="electric-v2"] .platform-nav .nav-group-links:not(.nav-matches) a[aria-current] {
+    background-size: 100% 100%;
+    background-position: center;
+    background-image: linear-gradient(102deg,transparent 35%,color-mix(in srgb,var(--theme-nav-bg) 77%,transparent));
+  }
+  :root[data-shape="electric-v2"] .platform-nav .nav-group-links a[aria-current]::after {
+    content: "";
+    width: 18px;
+    height: 11px;
+    margin-inline-start: auto;
+    transform: skewX(-28deg);
+    background: repeating-linear-gradient(90deg,var(--theme-link) 0 2px,transparent 2px 5px);
+    mask-image: linear-gradient(90deg,#000,transparent);
+    pointer-events: none;
+  }
+  :root[data-shape="electric-v2"] .settings-group strong {
+    letter-spacing: .055em; color: var(--theme-text-subtle);
+  }
+  :root[data-shape="electric-v2"] .settings-group a[aria-current] svg { color: var(--theme-link); }
+
+  /* Separate chart and table materials from the surrounding grid. */
+  :root[data-shape="electric-v2"] .workbench :is(.business-page,.run-overview):not(.renewable-wall *) {
+    --business-card-radius: var(--shape-panel-radius);
+    --business-control-radius: var(--shape-component-radius);
+    --business-bg: transparent;
+    --business-paper: var(--ev-panel);
+    --business-rule: color-mix(in srgb,var(--theme-border) 82%,transparent);
+    --business-row: color-mix(in srgb,var(--theme-row) 72%,transparent);
+    --business-hover: color-mix(in srgb,var(--theme-accent-soft) 75%,transparent);
+    background: transparent;
+  }
+  :root[data-shape="electric-v2"] :is(.business-page > header,.points-header,.twin-header,.run-overview) h1 {
+    color: var(--theme-text);
+    letter-spacing: .025em;
+    text-shadow: 0 1px 12px var(--ev-glow);
+  }
+  :root[data-shape="electric-v2"] .workbench :is(
+    .business-surface,.run-paper,.run-kpis,.solar-surface,.solar-metrics,.metering-metrics,
+    .benchmark-metrics,.alarm-analysis-metrics,.enterprise-trends > .power-curves,.enterprise-trends > .patrol-column
+  ):not(.renewable-wall *,.business-surface *:not(.power-curves,.patrol-column),.enterprise-trends) {
+    background:
+      linear-gradient(90deg,var(--ev-line),transparent) no-repeat 8px 0 / min(48%,300px) 1px,
+      linear-gradient(156deg,var(--ev-cap),transparent 36%) no-repeat left top / 100% 180px,
+      var(--ev-panel);
+    border: 1px solid var(--theme-panel-border);
+    border-radius: var(--shape-panel-radius);
+    box-shadow: var(--ev-shadow);
+  }
+  :root[data-shape="electric-v2"] .business-page .business-surface > :is(
+    header,.detail-card-head,.energy-panel-head,.trend-chart-heading,.compare-panel-title,
+    .series-title,.directory-title,.solar-card-head,.asset-workspace-navigation,.group-row
+  ):not(.renewable-wall *),
+  :root[data-shape="electric-v2"] .enterprise-trends .group-row {
+    background: linear-gradient(92deg,var(--ev-cap),transparent 80%);
+    border-bottom-color: var(--business-rule);
+    box-shadow: inset 0 -1px var(--business-rule);
+    border-radius: var(--shape-panel-radius) var(--shape-panel-radius) 0 0;
+  }
+  :root[data-shape="electric-v2"] .workbench :is(.business-page,.run-overview) thead th:not(.renewable-wall *) {
+    background-color: var(--theme-surface-muted);
+    border-color: var(--theme-border);
+    color: var(--theme-text-muted);
+    font-weight: 600;
+  }
+  :root[data-shape="electric-v2"] :is(.run-kpi,.run-tabs,.run-control,.business-page .business-segments,.business-page .ops-button,
+    .business-page .alarm-button,.business-page .ops-field input,.ops-field textarea,.business-option) {
+    border-radius: var(--shape-component-radius);
+  }
+  :root[data-shape="electric-v2"] :is(.run-tabs,.business-page .business-segments) {
+    background: color-mix(in srgb,var(--theme-bg) 74%,var(--theme-surface));
+    box-shadow: inset 0 0 0 1px var(--theme-border);
+  }
+  :root[data-shape="electric-v2"] :is(.run-tabs,.business-page .business-segments) button[aria-pressed="true"] {
+    background: var(--theme-accent-soft);
+    color: var(--theme-link);
+    box-shadow: inset 0 0 0 1px var(--ev-stroke);
+    border-radius: calc(var(--shape-component-radius) - 1px);
+  }
+  :root[data-shape="electric-v2"] .business-page > .section-tabs > [aria-current] {
+    background: linear-gradient(transparent,var(--ev-highlight));
+  }
+  :root[data-shape="electric-v2"] .section-tabs > [aria-current]::after {
+    box-shadow: 0 0 10px var(--ev-glow);
+  }
+  :root[data-shape="electric-v2"] .business-page :is(
+    .button.outline,.ops-button:not(.ops-primary,.ops-icon-button),.alarm-button
+  ):not(.danger,.automation-delete,[aria-pressed=true],:disabled) {
+    background-color: var(--ev-control);
+    border-color: var(--theme-input-border);
+    color: var(--theme-text);
+    border-radius: var(--shape-component-radius);
+  }
+  :root[data-shape="electric-v2"] .business-page :is(
+    .button.outline,.ops-button:not(.ops-primary,.ops-icon-button),.alarm-button
+  ):not(.danger,.automation-delete,[aria-pressed=true],:disabled):hover {
+    background-color: var(--theme-accent-soft);
+    border-color: var(--theme-accent-border);
+    color: var(--theme-link);
+  }
+  :root[data-shape="electric-v2"] :is(.nav-lookup,.find,.directory-search,.alarm-search,.work-search):focus-within {
+    border-color: var(--theme-accent);
+    box-shadow: 0 0 0 3px var(--ev-highlight);
+  }
+  :root[data-shape="electric-v2"] :is(dialog,.ops-dialog,[role="dialog"],[role="listbox"]) {
+    --business-paper: var(--theme-surface);
+    --business-bg: var(--theme-bg);
+    --ev-panel: var(--theme-surface);
+    --ev-shadow: none;
+  }
+  :root[data-shape="electric-v2"] :is(dialog,.ops-dialog)[open]:not(.renewable-wall *) {
+    border-color: var(--theme-panel-border);
+    box-shadow: 0 20px 80px #0013295c,inset 0 1px var(--ev-stroke);
+  }
+
+  /* The overview keeps the existing data and column rules, but gives each
+     circuit its own instrument, using the same tone as the associated curve. */
+  :root[data-shape="electric-v2"] .enterprise-overview .enterprise-trends,
+  :root[data-shape="electric-v2"] .enterprise-trends > :is(.enterprise-metrics,.online-metric) {
+    gap: var(--workspace-gap);
+    background: transparent;
+    border: 0;
+  }
+  :root[data-shape="electric-v2"] .enterprise-overview .enterprise-trends {
+    overflow: visible;
+  }
+  :root[data-shape="electric-v2"] .enterprise-trends > .patrol-column { overflow: hidden; }
+  :root[data-shape="electric-v2"] .enterprise-trends .scene-viewport {
+    background:
+      linear-gradient(30deg,transparent 49%,var(--ev-grid) 50%,transparent 51%) 0 0 / 56px 32px,
+      linear-gradient(-30deg,transparent 49%,var(--ev-grid) 50%,transparent 51%) 0 0 / 56px 32px,
+      radial-gradient(ellipse,var(--ev-viewport),var(--theme-surface) 82%);
+  }
+  :root[data-shape="electric-v2"] .enterprise-trends > :is(.enterprise-metrics,.online-metric) > * {
+    background: linear-gradient(110deg,color-mix(in srgb,var(--tone) 8%,transparent),transparent 96%),var(--ev-panel);
+    border-radius: var(--shape-panel-radius);
+    border: 1px solid var(--theme-panel-border);
+    box-shadow: var(--ev-shadow);
+  }
+  :root[data-shape="electric-v2"] .enterprise-trends > .online-metric > div { --tone: var(--theme-success); }
+  :root[data-shape="electric-v2"] .enterprise-trends > .online-metric > button { --tone: var(--theme-chart-blue); }
+  :root[data-shape="electric-v2"] .enterprise-trends > .online-metric > button.abnormal { --tone: var(--theme-danger); }
+  :root[data-shape="electric-v2"] .enterprise-trends > :is(.enterprise-metrics,.online-metric) > button:is([aria-pressed="true"],:hover) {
+    background-color: color-mix(in srgb,var(--tone) 7%,var(--theme-surface));
+    border-color: color-mix(in srgb,var(--tone) 66%,var(--theme-border));
+    box-shadow: inset 0 2px var(--tone),var(--ev-shadow);
+  }
+  :root[data-shape="electric-v2"] .enterprise-trends > :is(.enterprise-metrics,.online-metric) strong {
+    color: var(--tone);
+    font-variant-numeric: tabular-nums;
+  }
+  :root[data-shape="electric-v2"] .enterprise-overview .enterprise-metrics > button > span:first-child::before {
+    width: 6px;
+    height: 6px;
+    border-radius: 1px;
+    transform: rotate(45deg);
+    box-shadow: 0 0 10px color-mix(in srgb,var(--tone) 40%,transparent);
+  }
+  /* Decorative single-line drawings are identified by profile, not site order.
+     Narrow cards use just the associated curve colour. */
+  @container enterprise (min-width: 1030px) {
+    :root[data-shape="electric-v2"] .enterprise-metrics > button[data-profile="distribution"] {
+      --ev-drawing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 84' fill='none' stroke='black' stroke-linejoin='round' stroke-linecap='round' stroke-width='1.5'%3E%3Cpath d='M6 78H90M25 78L40 38L44 18L48 5L52 18L56 38L71 78M40 38L16 33L39 27H57L80 33L56 38M42 25L23 21L42 16H54L73 21L54 25M23 21V26M73 21V26M16 33V41M80 33V41M12 40H20M76 40H84M39 38H57L33 56H63L25 78M40 38L63 56H33L71 78M44 18L56 38M52 18L40 38M36 78H60M21 75H32M64 75H75'/%3E%3Cpath opacity='.5' d='M2 30Q9 33 23 26M73 26Q81 32 94 30M2 45Q10 45 16 41M80 41Q88 45 94 45'/%3E%3C/svg%3E");
+    }
+    :root[data-shape="electric-v2"] .enterprise-metrics > button[data-profile="solar"] {
+      --ev-drawing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 84' fill='none' stroke='black' stroke-linejoin='round' stroke-linecap='round' stroke-width='1.5'%3E%3Cpath d='M10 61L21 31H75L86 61H10V65H86V61M18 40H78M14 50H82M34 31L29 61M48 31V61M62 31L67 61M44 65V75M52 65V75M34 75H62M18 78H78'/%3E%3Ccircle cx='64' cy='17' r='7'/%3E%3Cpath d='M64 3V6M50 17H53M75 17H78M54 7L56 9M72 25L74 27M54 27L56 25M72 9L74 7M18 18H39M6 23H29M41 23H44'/%3E%3C/svg%3E");
+    }
+    :root[data-shape="electric-v2"] .enterprise-metrics > button[data-profile="storage"] {
+      --ev-drawing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 84' fill='none' stroke='black' stroke-linejoin='round' stroke-linecap='round' stroke-width='1.5'%3E%3Cpath d='M6 78H90M22 73V78M74 73V78M16 73V13H80V73ZM16 19H80M36 19V73M60 19V73M21 26H31M21 30H31M21 34H31M65 26H75M65 30H75M65 34H75M21 60H31M21 64H31M65 60H75M65 64H75M41 61H55M41 65H55M50 28L40 44H47L45 55L56 38H49ZM23 13V8H35V13M61 13V8H73V13M7 50H16M80 50H89'/%3E%3Ccircle cx='5' cy='50' r='2'/%3E%3Ccircle cx='91' cy='50' r='2'/%3E%3C/svg%3E");
+    }
+    :root[data-shape="electric-v2"] .enterprise-metrics > button[data-profile]::after {
+      content: '';
+      position: absolute;
+      inset: 0 5% 0 auto;
+      margin-block: auto;
+      width: min(28%,112px);
+      height: 75%;
+      pointer-events: none;
+      mask: var(--ev-drawing,linear-gradient(transparent,transparent)) right center / contain no-repeat;
+      background: linear-gradient(150deg,var(--tone) 24%,color-mix(in srgb,var(--tone) 30%,transparent));
+      opacity: .38;
+    }
+    :root[data-shape="electric-v2"] .enterprise-metrics > button[data-profile]:is([aria-pressed="true"],:hover)::after {
+      opacity: .72;
+    }
+  }
+  :root[data-shape="electric-v2"] .enterprise-trends .group-row h2::before {
+    content: '';
+    width: 4px;
+    height: 15px;
+    background: linear-gradient(var(--theme-link),var(--theme-chart-blue));
+    border-radius: 2px;
+  }
+  :root[data-shape="electric-v2"] .enterprise-trends .curve-labels { padding-block-start: 6px; }
+  :root[data-shape="electric-v2"] .enterprise-trends .trace-summary {
+    background: linear-gradient(90deg,var(--ev-cap),transparent);
+    border-radius: 0 0 var(--shape-panel-radius) var(--shape-panel-radius);
+  }
+  :root[data-shape="electric-v2"] .enterprise-trends .power-tip {
+    border-radius: var(--shape-component-radius);
+    border-color: var(--theme-accent-border);
+    box-shadow: var(--ev-shadow);
+  }
+  :root[data-shape="electric-v2"] .enterprise-trends .curves path[stroke-width="2.5"] {
+    filter: drop-shadow(0 2px 4px var(--ev-glow));
+  }
+}
+
+@media screen and (min-width: 1150px) {
+  :root[data-shape="electric-v2"] .topbar .identity:not(.station-identity) { gap: 6px; }
+  :root[data-shape="electric-v2"] .topbar .identity:not(.station-identity) .brand::before {
+    content: '';
+    flex: none;
+    width: 32px;
+    height: 32px;
+    margin-inline-end: 9px;
+    background: url('/brand.svg') center / contain no-repeat;
+  }
+}
+@media screen and (max-width: 1200px), screen and (max-height: 800px) {
+  :root[data-shape="electric-v2"] .workbench.is-business:not(.is-screen,.is-display,.is-fullscreen) { --workspace-gap: 8px; }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  :root[data-shape="electric-v2"][data-motion="full"] .enterprise-trends :is(.enterprise-metrics,.online-metric) > button,
+  :root[data-shape="electric-v2"][data-motion="full"] .platform-nav :is(.nav-group-links a,.nav-home,.nav-settings) {
+    transition: var(--motion-colors),box-shadow var(--motion-highlight) var(--motion-ease);
+  }
+  :root[data-shape="electric-v2"][data-motion="full"] .enterprise-metrics > button[data-profile]::after {
+    transition: opacity 240ms ease-out,translate 300ms var(--motion-ease);
+  }
+  :root[data-shape="electric-v2"][data-motion="full"] .enterprise-metrics > button[data-profile]:hover::after {
+    translate: -3px 0;
+  }
+  :root[data-shape="electric-v2"][data-motion="full"] .nav-group-links a > span {
+    transition: translate 240ms var(--motion-ease);
+  }
+  :root[data-shape="electric-v2"][data-motion="full"] .nav-group-links a:is([aria-current],:hover) > span {
+    translate: 3px 0;
+  }
+  :root[data-shape="electric-v2"][data-motion="full"] .nav-group-links:not(.nav-matches) a::before {
+    transition: var(--motion-colors), box-shadow var(--motion-highlight) ease-out;
+  }
+}

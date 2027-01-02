@@ -1,0 +1,397 @@
+/* 澄境 · a quiet work surface, with a contrasting accent for each energy source. */
+@media screen {
+  :root[data-shape="clarity"] {
+    --shape-component-radius: 9px;
+    --shape-panel-radius: 16px;
+    --theme-bg: #111624;
+    --theme-surface: #1a2031;
+    --theme-surface-muted: #222a3e;
+    --theme-surface-raised: #2a3249;
+    --theme-row: #1e2538;
+    --theme-border: #30384e;
+    --theme-panel-border: #2c344a;
+    --theme-input-border: #424d68;
+    --theme-text: #f2f5ff;
+    --theme-text-muted: #b1bed6;
+    --theme-text-subtle: #99a8c5;
+    --theme-link: #afb6ff;
+    --theme-detail-link: #b3c8ff;
+    --theme-detail-link-hover: #e7eeff;
+    --theme-accent: #a5abff;
+    --theme-on-accent: #161a35;
+    --theme-chart-primary: #a1a7ff;
+    --theme-chart-blue: #7bbcff;
+    --theme-chart-grid: #343e56;
+    --theme-chart-axis: #a6b4d0;
+    --theme-chart-2: #4ddac4;
+    --theme-chart-3: #ffba67;
+    --theme-chart-4: #db9cf7;
+    --theme-chart-5: #f480a4;
+    --theme-success: #5ae0b3;
+    --theme-warning: #ffbd6c;
+    --theme-danger: #ff879d;
+    --theme-info: #7bbbfc;
+    --clarity-shadow: 0 3px 6px #0001, 0 6px 22px #04071826;
+    --clarity-selected: linear-gradient(115deg,#525ede,#6a59d1);
+    --clarity-scene: #252e4a;
+    --clarity-nav: #141a2a;
+    --clarity-nav-copy: #c4cce0;
+    --clarity-glow: #6855ef17;
+  }
+  :root[data-shape="clarity"][data-theme="light"] {
+    --theme-bg: #f1f4fa;
+    --theme-surface: #fff;
+    --theme-surface-muted: #f3f5fb;
+    --theme-surface-raised: #fff;
+    --theme-row: #f8f9fd;
+    --theme-border: #e5e9f3;
+    --theme-panel-border: #e6eaf4;
+    --theme-input-border: #cdd5e6;
+    --theme-text: #172141;
+    --theme-text-muted: #53617c;
+    --theme-text-subtle: #606e88;
+    --theme-link: #4f4fcb;
+    --theme-detail-link: #334cbc;
+    --theme-detail-link-hover: #1a2b95;
+    --theme-accent: #5556d8;
+    --theme-on-accent: #fff;
+    --theme-chart-primary: #565adc;
+    --theme-chart-blue: #206ecc;
+    --theme-chart-grid: #e0e6f1;
+    --theme-chart-axis: #5e6b84;
+    --theme-chart-2: #008678;
+    --theme-chart-3: #bd6506;
+    --theme-chart-4: #9141bd;
+    --theme-chart-5: #c83c6a;
+    --theme-success: #00765d;
+    --theme-warning: #9a5209;
+    --theme-danger: #bf2e50;
+    --theme-info: #2d5dbb;
+    --clarity-shadow: 0 2px 5px #34407a05, 0 6px 22px #34407a09;
+    --clarity-scene: #eaf0ff;
+    --clarity-nav: #fcfdff;
+    --clarity-nav-copy: #4b5874;
+    --clarity-glow: #7665ef0e;
+  }
+  :root[data-shape="clarity"] {
+    --theme-focus: var(--theme-link);
+    --theme-accent-soft: color-mix(in srgb, var(--theme-accent) 11%, var(--theme-surface));
+    --theme-accent-border: color-mix(in srgb, var(--theme-accent) 40%, var(--theme-surface));
+    --theme-accent-hover: color-mix(in srgb, var(--theme-accent) 85%, var(--theme-text));
+    --theme-success-soft: color-mix(in srgb, var(--theme-success) 12%, var(--theme-surface));
+    --theme-warning-soft: color-mix(in srgb, var(--theme-warning) 12%, var(--theme-surface));
+    --theme-danger-soft: color-mix(in srgb, var(--theme-danger) 12%, var(--theme-surface));
+    --theme-info-soft: color-mix(in srgb, var(--theme-info) 12%, var(--theme-surface));
+    --theme-topbar-bg: var(--clarity-nav);
+    --theme-topbar-border: var(--theme-border);
+    --theme-topbar-hover: var(--theme-accent-soft);
+    --theme-topbar-text: var(--theme-text);
+    --theme-topbar-muted: var(--theme-text-muted);
+    --theme-nav-bg: var(--clarity-nav);
+    --theme-nav-surface: var(--theme-surface-muted);
+    --theme-nav-border: var(--theme-border);
+    --theme-nav-divider: var(--theme-border);
+    --theme-nav-heading: var(--theme-text);
+    --theme-nav-active-bg: var(--theme-accent-soft);
+    --theme-nav-text: var(--clarity-nav-copy);
+    --theme-nav-muted: var(--theme-text-subtle);
+    --theme-nav-active: var(--theme-link);
+    --theme-nav-accent: var(--theme-link);
+    --theme-nav-focus: var(--theme-link);
+    --theme-scrollbar: color-mix(in srgb, var(--theme-text-muted) 30%, var(--theme-surface));
+  }
+
+  /* Keep the platform grid and its single scroll owner intact. */
+  :root[data-shape="clarity"] .workbench.is-business {
+    background: radial-gradient(ellipse at 72% 0, var(--clarity-glow), transparent 52%), var(--theme-bg);
+  }
+  @media (min-width: 1150px) {
+    :root[data-shape="clarity"] .workbench {
+      --workspace-padding-inline: clamp(16px, 1.3vw, 26px);
+      --workspace-padding-block: clamp(10px, 1.5vh, 18px);
+      --workspace-gap: clamp(10px, 1.45vh, 16px);
+    }
+    :root[data-shape="clarity"] .topbar { padding-inline: 20px 24px; }
+    :root[data-shape="clarity"] .identity:not(.station-identity) { gap: 6px; }
+    :root[data-shape="clarity"] .identity:not(.station-identity) .brand::before {
+      content: '';
+      width: 37px;
+      height: 37px;
+      margin-inline-end: 10px;
+      flex: none;
+      border-radius: 11px;
+      background: var(--clarity-selected);
+      box-shadow: 0 4px 10px #5746ca29;
+    }
+    :root[data-shape="clarity"] .identity:not(.station-identity) .brand::after {
+      content: '';
+      position: absolute;
+      width: 37px;
+      height: 37px;
+      background: white;
+      clip-path: polygon(56% 18%, 29% 55%, 47% 55%, 42% 83%, 72% 44%, 53% 44%, 65% 18%);
+    }
+    :root[data-shape="clarity"] .brand-titles strong { font-size: 20px; }
+    :root[data-shape="clarity"] .brand-titles small { letter-spacing: .01em; }
+  }
+  :root[data-shape="clarity"] .topbar :is(.topbar-toggle, .project-hub-switch) {
+    background-color: var(--theme-surface-muted);
+    border-color: var(--theme-border);
+    border-radius: 9px;
+  }
+  :root[data-shape="clarity"] .topbar .topbar-toggle { width: 32px; height: 32px; }
+  :root[data-shape="clarity"] .topbar :is(.topbar-toggle, .project-hub-switch):hover {
+    background-color: var(--theme-accent-soft); color: var(--theme-link);
+  }
+  :root[data-shape="clarity"] .platform-nav .nav-lookup {
+    margin: 16px 14px 0; border-radius: 10px;
+  }
+  :root[data-shape="clarity"] .platform-nav :is(.nav-home, .nav-settings, .nav-group-toggle, .nav-group-links a) {
+    border-radius: 10px;
+  }
+  :root[data-shape="clarity"] .platform-nav :is(.nav-home, .nav-group-toggle) { font-size: 15px; }
+  :root[data-shape="clarity"] .nav-group { border-color: transparent; padding-block: 3px; }
+  :root[data-shape="clarity"] .nav-group-toggle.has-current { color: var(--theme-link); }
+  :root[data-shape="clarity"] .platform-nav :is(.nav-home, .nav-settings, .nav-group-links a)[aria-current] {
+    background: var(--clarity-selected); color: white;
+  }
+  :root[data-shape="clarity"] .platform-nav a[aria-current] > svg { color: currentColor; }
+  :root[data-shape="clarity"] .platform-nav :is(.nav-home, .nav-group-links a)::before { content: none; }
+  :root[data-shape="clarity"] .platform-nav .nav-group-links a::after {
+    content: ''; border-radius: 50%; position: absolute; inset-inline-start: 23px;
+    width: 5px; height: 5px; background: currentColor; opacity: .35;
+  }
+  :root[data-shape="clarity"] .platform-nav .nav-group-links a[aria-current]::after { opacity: 1; }
+
+  /* Cards, toolbars and tab groups used across the operational pages. */
+  :root[data-shape="clarity"] .business-page {
+    --business-card-radius: var(--shape-panel-radius);
+    --business-control-radius: var(--shape-component-radius);
+    --business-title-size: 25px;
+  }
+  :root[data-shape="clarity"] :is(.business-surface, .run-paper, .settings-sections, .run-kpis) {
+    border-color: var(--theme-panel-border);
+    border-radius: var(--shape-panel-radius);
+    box-shadow: var(--clarity-shadow);
+  }
+  :root[data-shape="clarity"] .business-surface .business-surface { box-shadow: none; }
+  :root[data-shape="clarity"] .run-overview .run-kpis {
+    background: none; border: none; box-shadow: none;
+    gap: var(--workspace-gap);
+  }
+  :root[data-shape="clarity"] .run-kpis .run-kpi {
+    border-radius: var(--shape-panel-radius);
+    border: 1px solid var(--theme-panel-border);
+    background: var(--theme-surface);
+    box-shadow: var(--clarity-shadow);
+  }
+  :root[data-shape="clarity"] .run-kpis .run-kpi-load {
+    background: var(--clarity-selected);
+    border-color: transparent;
+  }
+  :root[data-shape="clarity"] .run-kpi-load :is(.run-kpi-label,.run-kpi-note,strong,small) { color: white; }
+  :root[data-shape="clarity"] .run-kpis .run-kpi::before { content: none; }
+  :root[data-shape="clarity"] .run-branch [data-color="1"] { --run-branch-color: var(--theme-chart-2); }
+  :root[data-shape="clarity"] .run-branch [data-color="2"] { --run-branch-color: var(--theme-chart-3); }
+  @container run-dashboard (min-width: 960px) and (max-width: 1350px) {
+    :root[data-shape="clarity"] .run-kpis .run-kpi { padding-inline: 12px; }
+    :root[data-shape="clarity"] .run-kpi .run-value strong { font-size: clamp(26px, 2.6cqi, 34px); }
+  }
+  :root[data-shape="clarity"] :is(.business-segments, .run-tabs) {
+    background: var(--theme-surface-muted); border-radius: 10px;
+  }
+  :root[data-shape="clarity"] :is(.business-segments, .run-tabs) button { border-radius: 7px; }
+  :root[data-shape="clarity"] :is(.business-segments, .run-tabs) button[aria-pressed="true"] {
+    background: var(--theme-surface-raised);
+    color: var(--theme-link);
+    box-shadow: 0 1px 4px #1423551c, 0 0 0 1px var(--theme-border);
+    font-weight: 650;
+  }
+  :root[data-shape="clarity"] .business-page :is(.button,select,textarea,.search-input,input[type="search"]) {
+    border-radius: var(--shape-component-radius);
+  }
+  :root[data-shape="clarity"] .business-page .section-tabs > [aria-current] {
+    background: linear-gradient(transparent, var(--theme-accent-soft)); border-radius: 9px 9px 0 0;
+  }
+  :root[data-shape="clarity"] :is(.business-page, .settings-body) thead th {
+    color: var(--theme-text-muted);
+    background-color: var(--theme-surface-muted);
+    font-weight: 580;
+  }
+  :root[data-shape="clarity"] .enterprise-heading .button {
+    background: var(--theme-surface);
+    border-color: var(--theme-panel-border);
+    box-shadow: var(--clarity-shadow);
+  }
+  :root[data-shape="clarity"] .enterprise-heading .button:hover {
+    background: var(--theme-accent-soft);
+    color: var(--theme-link);
+    text-decoration: none;
+  }
+  :root[data-shape="clarity"] .enterprise-heading a.button:not(.compact-projects) {
+    color: white;
+    background: var(--clarity-selected);
+    border-color: transparent;
+  }
+
+  /* Power, history and patrol stay in source order on narrow screens. */
+  :root[data-shape="clarity"] .enterprise-trends {
+    gap: var(--business-section-gap);
+    border: 0;
+    overflow: visible;
+    background: none;
+    box-shadow: none;
+    grid-template-columns: minmax(0, 1.65fr) minmax(348px, 1fr);
+  }
+  :root[data-shape="clarity"] .enterprise-trends > :is(.enterprise-metrics, .online-metric) {
+    gap: var(--business-section-gap);
+    background: none; border: 0;
+  }
+  :root[data-shape="clarity"] .enterprise-trends :is(.enterprise-metrics > *, .online-metric > *, .power-curves, .patrol-column) {
+    background: var(--theme-surface);
+    border: 1px solid var(--theme-panel-border);
+    border-radius: var(--shape-panel-radius);
+    box-shadow: var(--clarity-shadow);
+    overflow: hidden;
+  }
+  :root[data-shape="clarity"] .enterprise-trends :is(.enterprise-metrics, .online-metric) > * {
+    padding: clamp(10px, 1.4vh, 18px) clamp(12px, 1.1vw, 24px);
+  }
+  :root[data-shape="clarity"] .enterprise-metrics > button {
+    display: grid;
+    align-content: center;
+    grid-template-columns: max-content minmax(0,1fr);
+    align-items: center;
+  }
+  :root[data-shape="clarity"] .enterprise-metrics > button > span { grid-column: 1 / -1; }
+  :root[data-shape="clarity"] .enterprise-metrics > button > span:first-child::before { content: none; }
+  :root[data-shape="clarity"] .online-metric > div { --tone: var(--theme-success); }
+  :root[data-shape="clarity"] .online-metric > button { --tone: var(--theme-danger); }
+  :root[data-shape="clarity"] :is(.enterprise-metrics, .online-metric) > * > span:first-child {
+    display: flex; align-items: center; gap: 8px; font-size: 15px;
+  }
+  :root[data-shape="clarity"] :is(.enterprise-metrics, .online-metric) > * > span:first-child svg {
+    color: var(--tone); stroke-width: 2.1;
+    padding: 5px; width: 28px; height: 28px;
+    background: color-mix(in srgb, var(--tone) 12%, transparent); border-radius: 9px;
+  }
+  :root[data-shape="clarity"] .enterprise-trends .enterprise-metrics > button[aria-pressed="true"] {
+    background: linear-gradient(125deg, color-mix(in srgb, var(--tone) 12%, var(--theme-surface)), var(--theme-surface));
+    border-color: color-mix(in srgb, var(--tone) 60%, var(--theme-surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 12%, transparent), var(--clarity-shadow);
+  }
+  :root[data-shape="clarity"] .enterprise-trends :is(.enterprise-metrics, .online-metric) strong {
+    margin-block: 8px 6px; font-size: clamp(27px, 2vw, 40px);
+    font-weight: 700;
+  }
+  :root[data-shape="clarity"] .enterprise-metrics strong small { font-size: 14px; margin-left: 5px; }
+  :root[data-shape="clarity"] .station-sparkline {
+    justify-self: end;
+    width: calc(100% - 10px); max-width: 118px; height: 40px;
+    color: var(--tone);
+  }
+  :root[data-shape="clarity"] .scene-viewport {
+    margin-inline: 14px; border-radius: 10px; overflow: hidden;
+    background: radial-gradient(ellipse at 50% 75%, var(--theme-surface-raised) 0, transparent 80%), var(--clarity-scene);
+  }
+  :root[data-shape="clarity"] .scene-viewport::before {
+    content: ''; position: absolute; inset: 0;
+    --rule: color-mix(in srgb, var(--theme-link) 9%, transparent);
+    background:
+      repeating-linear-gradient(27deg, var(--rule) 0 1px, transparent 1px 23px),
+      repeating-linear-gradient(-27deg, var(--rule) 0 1px, transparent 1px 23px);
+    mask-image: linear-gradient(transparent, black);
+  }
+  :root[data-shape="clarity"] .scene-viewport img { padding-block: 4px; }
+  :root[data-shape="clarity"] .enterprise-trends :is(.scene-shortcuts,.trace-summary) {
+    background: var(--theme-row);
+  }
+  :root[data-shape="clarity"] .enterprise-table tbody td { font-size: 14px; }
+  :root[data-shape="clarity"] .enterprise-tabs button { font-size: 15px; }
+
+  /* Wide screens put all three sources next to the full-height comparison curve. */
+  @container enterprise (min-width: 1310px) {
+    :root[data-shape="clarity"] .enterprise-trends:has(.enterprise-metrics > :nth-child(3):last-child) {
+      grid-template-columns: minmax(260px, .9fr) minmax(0, 2.55fr) minmax(380px, 1.48fr);
+      grid-template-areas: "sources history fleet" "sources history patrol";
+      min-height: max(444px, 50vh);
+    }
+    :root[data-shape="clarity"] .enterprise-trends:has(.enterprise-metrics > :nth-child(3):last-child) > .enterprise-metrics {
+      grid-area: sources; grid-template: repeat(3, 1fr) / minmax(0,1fr);
+    }
+    :root[data-shape="clarity"] .enterprise-trends:has(.enterprise-metrics > :nth-child(3):last-child) > .power-curves {
+      grid-area: history;
+    }
+    :root[data-shape="clarity"] .enterprise-trends:has(.enterprise-metrics > :nth-child(3):last-child) > .online-metric {
+      grid-area: fleet;
+    }
+    :root[data-shape="clarity"] .enterprise-trends:has(.enterprise-metrics > :nth-child(3):last-child) > .patrol-column {
+      grid-area: patrol;
+    }
+    :root[data-shape="clarity"] .enterprise-trends .online-metric strong { font-size: clamp(26px, 1.75vw, 36px); }
+  }
+  @container enterprise (max-width: 1309px) {
+    :root[data-shape="clarity"] .enterprise-trends :is(.enterprise-metrics, .online-metric) > * {
+      padding: 10px 12px;
+    }
+    :root[data-shape="clarity"] .enterprise-trends :is(.enterprise-metrics, .online-metric) strong {
+      font-size: 26px; margin-block: 4px;
+    }
+    :root[data-shape="clarity"] .metric-caption { font-size: 12px; }
+    :root[data-shape="clarity"] .station-sparkline { height: 30px; }
+  }
+  @container enterprise (max-width: 1050px) {
+    :root[data-shape="clarity"] .station-sparkline { display: none; }
+    :root[data-shape="clarity"] .enterprise-trends :is(.enterprise-metrics, .online-metric) > * { padding: 9px; }
+    :root[data-shape="clarity"] :is(.enterprise-metrics, .online-metric) > * > span:first-child {
+      font-size: 14px; gap: 5px;
+    }
+  }
+  @container enterprise (max-width: 720px) {
+    :root[data-shape="clarity"] .enterprise-trends { --shape-panel-radius: 12px; }
+    :root[data-shape="clarity"] .enterprise-metrics > button { display: block; }
+    :root[data-shape="clarity"] .enterprise-trends :is(.enterprise-metrics, .online-metric) strong {
+      font-size: clamp(17px, 5.2cqw, 23px); white-space: normal; overflow-wrap: anywhere;
+    }
+    :root[data-shape="clarity"] .online-metric > * { justify-content: space-between; gap: 3px; }
+    :root[data-shape="clarity"] .enterprise-metrics strong small { font-size: 11px; margin-left: 2px; }
+    :root[data-shape="clarity"] :is(.enterprise-metrics, .online-metric) > * > span:first-child svg { display: none; }
+    :root[data-shape="clarity"] .enterprise-tabs button { font-size: 14px; }
+    :root[data-shape="clarity"] .scene-viewport { margin-inline: 8px; }
+  }
+  @media (hover: hover) {
+    :root[data-shape="clarity"] .enterprise-trends :is(.enterprise-metrics, .online-metric) > button:hover {
+      border-color: var(--tone);
+      box-shadow: 0 6px 16px color-mix(in srgb, var(--tone) 12%, transparent);
+    }
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  :root[data-shape="clarity"][data-motion="full"] .enterprise-trends :is(.enterprise-metrics, .online-metric) > button {
+    transition: var(--motion-colors), translate .26s var(--motion-ease), box-shadow .26s ease-out;
+  }
+  :root[data-shape="clarity"][data-motion="full"] .enterprise-trends :is(.enterprise-metrics, .online-metric) > button > span:first-child svg {
+    transition: scale .32s var(--motion-ease);
+  }
+  :root[data-shape="clarity"][data-motion="full"] .station-sparkline {
+    animation: clarity-trace .65s var(--motion-ease) backwards;
+  }
+  :root[data-shape="clarity"][data-motion="full"] .platform-nav :is(.nav-home, .nav-settings, .nav-group-links a)[aria-current] {
+    animation: clarity-select .26s var(--motion-ease);
+  }
+  :root[data-shape="clarity"][data-motion="full"] .nav-group-links a > span {
+    transition: translate .22s var(--motion-ease);
+  }
+  @media (hover: hover) {
+    :root[data-shape="clarity"][data-motion="full"] .nav-group-links a:hover > span { translate: 3px 0; }
+    :root[data-shape="clarity"][data-motion="full"] .enterprise-trends :is(.enterprise-metrics, .online-metric) > button:hover {
+      translate: 0 -2px;
+    }
+    :root[data-shape="clarity"][data-motion="full"] .enterprise-trends :is(.enterprise-metrics, .online-metric) > button:hover > span:first-child svg {
+      scale: 1.1;
+    }
+  }
+}
+@keyframes clarity-trace { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes clarity-select { from { scale: .965; } to { scale: 1; } }

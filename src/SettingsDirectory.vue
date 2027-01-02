@@ -8,7 +8,7 @@ import { useMenuTerms } from './menuSearch'
 type Link = { id: string; label: string; href: string }
 const props = defineProps<{ links: Link[]; active: string }>()
 const directory: Record<string,[string, typeof Palette, string]> = {
-  appearance: ['个人偏好', Palette, '外观 界面风格 主题 工业风 工业UI industrial 电气V1 electric-v1 直角 圆角 无框 毛玻璃 颜色 动效 深色 浅色 启动 首页'],
+  appearance: ['个人偏好', Palette, '外观 界面风格 主题 工业风 工业UI industrial 电气V1 electric-v1 电气V2 电气 V2 electric-v2 澄境 clarity 直角 圆角 无框 毛玻璃 颜色 动效 深色 浅色 启动 首页'],
   menu: ['个人偏好', List, '菜单 显示 隐藏 目录 导航'],
   mobile: ['站点维护', Smartphone, '安卓 Android App 手机 平板 二维码 站点码 扫码 接入 地址 绑定 版本'],
   'operation-security': ['个人偏好', ShieldCheck, '操作 二次验证 密码 短信 手机号 模板 同步 分合闸 开关'],

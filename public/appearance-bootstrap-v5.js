@@ -8,7 +8,8 @@
   }
   const modes = ['light', 'dark', 'system']
   const accents = ['blue', 'teal', 'emerald', 'purple', 'amber', 'rose']
-  const shapes = ['square', 'round', 'flat', 'glass', 'glass-v2', 'glass-v3', 'industrial', 'electric-v1']
+  const fixedPalettes = ['electric-v1', 'electric-v2', 'clarity']
+  const shapes = ['square', 'round', 'flat', 'glass', 'glass-v2', 'glass-v3', 'industrial', ...fixedPalettes]
   const glassFrost = ['low', 'balanced', 'high']
   const glassOpacity = ['clear', 'balanced', 'solid']
   const glassBackgrounds = ['wind', 'plain', 'local']
@@ -59,7 +60,7 @@
     if (industrial) root.dataset.ui = 'industrial'
     else root.removeAttribute('data-ui')
     root.dataset.theme = dark ? 'dark' : 'light'
-    root.dataset.accent = industrial || preference.shape === 'electric-v1' ? 'blue' : preference.accent
+    root.dataset.accent = industrial || fixedPalettes.includes(preference.shape) ? 'blue' : preference.accent
     root.dataset.shape = industrial ? 'square' : preference.shape
     root.dataset.glassFrost = preference.glassFrost
     root.dataset.glassOpacity = preference.glassOpacity
@@ -75,6 +76,8 @@
         'glass': ['#0f1c2b', '#e0eaf1'], 'glass-v2': ['#181d26', '#e9edf2'], 'glass-v3': ['#181d26', '#e9edf2'],
         'flat': ['#111820', '#edf1f5'], 'square': ['#101216', '#f3f5f7'], 'round': ['#101216', '#f3f5f7'],
         'electric-v1': ['#071b35', '#e8f2ff'],
+        'electric-v2': ['#06172a', '#eaf3fc'],
+        'clarity': ['#111624', '#f1f4fa'],
       }
       meta.content = industrial ? '#0b2034' : surfaces[preference.shape][dark ? 0 : 1]
     }
