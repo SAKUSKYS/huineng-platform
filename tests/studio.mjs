@@ -302,7 +302,7 @@ async function testRouteMotionAndScrollbars(browser, url) {
     assert.equal(initial.filter(entry => entry.id === 'route-heading').length, 0)
     assert.ok(initial.filter(entry => entry.id === 'route-panel').length >= 2)
     const rows = initial.filter(entry => entry.id === 'route-row')
-    assert.equal(rows.length, 5)
+    assert.ok(rows.length > 5 && rows.length <= 32, '为首屏可见行分配错峰动效，长列表限制动画数')
     assert.ok(rows.every((entry, index) => index === 0 || entry.delay > rows[index - 1].delay))
     assert.ok(initial.every(entry => entry.duration + entry.delay <= 360))
     await page.waitForFunction(() => window.routeEntries.some(({ animation, target }) =>

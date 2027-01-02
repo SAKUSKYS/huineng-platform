@@ -113,30 +113,31 @@
   .business-page > .section-tabs.bill-nav { grid-template-columns: 1fr 1.2fr 1fr 1fr 1fr; }
 }
 
-/* Keep the live root at full brightness. Composite only the old section over it. */
+/* Only old layers fade. The live root, header, menu and telemetry never move. */
 @media screen and (prefers-reduced-motion: no-preference) {
   :root[data-section-transition]::view-transition { pointer-events: none; }
-  :root[data-section-transition]::view-transition-group(root),
+  :root[data-section-transition]::view-transition-group(*),
   :root[data-section-transition]::view-transition-new(root) {
     animation: none;
     mix-blend-mode: normal;
   }
+  :root[data-section-transition]::view-transition-old(*) {
+    mix-blend-mode: normal;
+    animation: panel-out 112ms cubic-bezier(.36,0,.5,1) both;
+  }
+  :root[data-section-transition]::view-transition-old(hn-leave-0),
+  :root[data-section-transition]::view-transition-old(hn-leave-1) { animation-duration: 140ms; }
+  :root[data-section-transition]::view-transition-old(hn-leave-2),
+  :root[data-section-transition]::view-transition-old(hn-leave-3) { animation-duration: 126ms; }
   :root[data-section-transition]::view-transition-old(root) {
     clip-path: inset(var(--section-clip));
     z-index: 1;
-    mix-blend-mode: normal;
-    /* Limit the overlap to a soft edge. Two full screens of superimposed
-       labels are hard to follow, especially on a transparent theme. */
-    mask-image: linear-gradient(transparent 47%, black 53%);
-    mask-size: 100% 215%;
-    mask-repeat: no-repeat;
-    animation: section-out 285ms cubic-bezier(.25, 0, .22, 1) both;
+    animation: section-out 132ms cubic-bezier(.32,0,.48,1) both;
   }
-  :root[data-section-back]::view-transition-old(root) {
-    mask-image: linear-gradient(to top, transparent 47%, black 53%);
-    animation-direction: reverse;
-    animation-timing-function: cubic-bezier(.78, 0, .75, 1);
+  :root[data-section-transition="loading"]::view-transition-old(*) { animation-play-state: paused; }
+  @keyframes section-out { from { opacity: 1 } to { opacity: 0 } }
+  @keyframes panel-out {
+    from { opacity: 1; scale: 1 }
+    to { opacity: 0; scale: .99 }
   }
-  :root[data-section-transition="loading"]::view-transition-old(root) { animation-delay: 160ms; }
-  @keyframes section-out { from { mask-position: 0 100%; } to { mask-position: 0 0; } }
 }

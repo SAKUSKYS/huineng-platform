@@ -26,6 +26,10 @@ try {
     if (path === '/api/telemetry') return send({ timestamp: now, scenario: 'normal', points: [
       { id: 'in1.p', device: '进线', name: '有功功率', unit: 'kW', time: now, value: 75, quality: 'good' },
     ] })
+    if (path === '/api/history-statistics') {
+      await new Promise(resolve => setTimeout(resolve, 210))
+      return route.fulfill({ status: 404, json: {} })
+    }
     if (path === '/api/history' || path.startsWith('/api/analysis/')) await new Promise(resolve => setTimeout(resolve, latency))
     if (path === '/api/history') {
       const stepMs = url.searchParams.get('resolution') === '5m' ? 300000 : 240000
@@ -48,7 +52,7 @@ try {
     document.addEventListener('animationstart', e => {
       if (e.animationName !== 'section-out') return
       const root = document.documentElement
-      const bottom = document.querySelector('.bill-nav').getBoundingClientRect().bottom
+      const bottom = document.querySelector('.bill-nav')?.getBoundingClientRect().bottom
       window.fades.push({ bottom, clip: getComputedStyle(root, e.pseudoElement).clipPath })
     })
   })
@@ -90,6 +94,17 @@ try {
   await tabs.nth(1).click()
   await page.locator('.exchange').waitFor()
   assert.equal(await page.evaluate(() => window.moves.length), 0)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.setViewportSize({ width: 1893, height: 910 })
+  await page.evaluate(() => { location.hash = '#/history' })
+  const directory = page.locator('.trend-directory')
+  await directory.waitFor()
+  await page.locator('.workbench').evaluate(el => Promise.allSettled(el.getAnimations().map(a => a.finished)))
+  const before = await directory.boundingBox()
+  await page.evaluate(() => { window.moves = []; location.hash = '#/history?view=statistics' })
+  await page.waitForFunction(() => window.moves.includes(document.querySelector('.history-stats')))
+  assert.deepEqual(await directory.boundingBox(), before)
+  assert.equal(await page.evaluate(() => window.moves.some(el => el.matches('.trend-workspace, .trend-directory'))), false)
   assert.deepEqual(errors, [])
   console.log('Passed clipped section fades, delayed content, interruptions, fallback and reduced motion.')
 } finally {

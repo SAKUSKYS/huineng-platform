@@ -26,17 +26,22 @@ try {
   await page.addInitScript(() => {
     window.fades = []
     window.moves = []
+    window.departures = []
     window.gaps = []
     const animate = Element.prototype.animate
     Element.prototype.animate = function (frames, options) {
       const result = animate.call(this, frames, options)
-      if (result.id === 'settings-body') window.moves.push({ frames, duration: options.duration })
+      if (result.id === 'component-out') window.departures.push(result.id)
+      if (['settings-body','component-in','route-row'].includes(result.id))
+        window.moves.push({ id:result.id, frames, duration: options.duration, delay: options.delay,
+          target:this.className, visible:!!this.getClientRects().length, inDirectory:!!this.closest('.settings-sections') })
       return result
     }
     document.addEventListener('animationstart', e => {
+      if (e.animationName === 'panel-out') window.departures.push(e.pseudoElement)
       if (e.animationName !== 'section-out') return
       const style = getComputedStyle(document.documentElement, e.pseudoElement)
-      window.fades.push({ clip: style.clipPath, mask: style.maskImage, direction: style.animationDirection })
+      window.fades.push({ clip: style.clipPath, mask: style.maskImage })
     })
     function inspect() {
       const body = document.querySelector('.settings-body')
@@ -52,35 +57,40 @@ try {
   const directory = page.locator('.settings-sections')
   const rect = await directory.boundingBox()
   const click = id => directory.locator('a[href$="tab=' + id + '"]').click()
-  const clear = () => page.evaluate(() => { window.fades = []; window.moves = []; window.watching = true })
+  const clear = () => page.evaluate(() => { window.fades = []; window.moves = []; window.departures = []; window.watching = true })
   const idle = () => page.waitForFunction(() => !document.documentElement.dataset.sectionTransition &&
-    !document.getAnimations().some(a => a.id === 'settings-body'))
-  async function verify(title, direction, captured = true) {
+    !document.getAnimations().some(a => ['settings-body','component-in','route-row'].includes(a.id)))
+  async function verify(title, captured = true) {
     await page.locator('.observing h2').filter({ hasText: title }).waitFor()
     await idle()
-    const { fades, moves, gaps } = await page.evaluate(() => ({ fades: window.fades, moves: window.moves, gaps: window.gaps }))
+    const { fades, moves, gaps, departures } = await page.evaluate(() => ({
+      fades: window.fades, moves: window.moves, gaps: window.gaps, departures: window.departures }))
     assert.deepEqual(gaps, [])
     assert.equal(fades.length, captured ? 1 : 0, title)
     if (captured) {
       assert.ok(parseFloat(fades[0].clip.split(' ').at(-1)) >= rect.x + rect.width, fades[0].clip)
-      assert.match(fades[0].mask, /linear-gradient/)
-      assert.equal(fades[0].direction, direction < 0 ? 'reverse' : 'normal')
-      assert.ok(await page.evaluate(() => !document.documentElement.hasAttribute('data-section-back')))
-    }
-    assert.equal(moves.length, 1)
-    assert.ok(moves[0].duration >= 200 && moves[0].duration <= 360)
-    assert.equal(Math.sign(parseFloat(moves[0].frames[0].translate.split(' ')[1])), direction)
+      assert.equal(fades[0].mask, 'none')
+      assert.ok(departures.some(name => name.includes('hn-leave-')), JSON.stringify(departures))
+    } else assert.ok(departures.includes('component-out'))
+    const panels = moves.filter(m => m.id === 'settings-body')
+    assert.equal(panels.length, 1)
+    assert.match(panels[0].target, /observing/)
+    const groups = moves.filter(m => m.id === 'component-in')
+    assert.ok(groups.length >= 2 && groups[0].delay < groups[1].delay)
+    assert.ok(moves.every(m => m.visible && !m.inDirectory && m.duration + m.delay <= 360))
+    assert.ok(moves.every(m => m.frames.every(frame => !frame.translate)))
+    assert.ok(await page.evaluate(() => !document.querySelector('[style*="view-transition-name"]')))
     assert.deepEqual(await directory.boundingBox(), rect)
   }
   await clear()
   await click('monitoring')
-  await verify('实时测点', 1)
+  await verify('实时测点')
   await clear()
   await click('distribution')
-  await verify('配电监测', 1)
+  await verify('配电监测')
   await clear()
   await page.goBack()
-  await verify('实时测点', -1)
+  await verify('实时测点')
   await clear()
   await page.evaluate(() => {
     for (const key of ['patrol', 'menu', 'distribution']) document.querySelector('.settings-sections a[href$="tab=' + key + '"]').click()
@@ -117,13 +127,14 @@ try {
   await page.evaluate(() => { document.startViewTransition = undefined })
   await clear()
   await click('monitoring')
-  await verify('实时测点', -1, false)
+  await verify('实时测点', false)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.locator('html[data-motion="reduce"]').waitFor()
   await clear()
   await click('distribution')
   await page.locator('.observing h2').filter({ hasText: '配电监测' }).waitFor()
   assert.deepEqual(await page.evaluate(() => window.moves), [])
+  assert.deepEqual(await page.evaluate(() => window.departures), [])
   assert.deepEqual(errors, [])
   console.log('Passed electric workspace transitions, cold/warm settings, history, interruption, fallback and reduced motion.')
 } finally {

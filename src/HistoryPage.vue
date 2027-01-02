@@ -157,7 +157,7 @@ watch([pointId, deviceName], () => {
 <style scoped>
 .trend-view { min-width: 0; min-height: 0; overflow: auto; color: var(--business-ink); background: var(--business-bg); }
 .trend-heading, .trend-actions { display: flex; align-items: center; gap: 10px; }
-.trend-heading { flex-wrap: wrap; margin-bottom: var(--business-section-gap); }
+.trend-heading { flex-wrap: wrap; min-height: 36px; margin-bottom: var(--business-section-gap); }
 .trend-heading .business-segments { flex-wrap: wrap; }
 .trend-actions { margin-left: auto; flex-wrap: wrap; }
 .trend-sync { color: var(--business-muted); font-size: 13px; }
