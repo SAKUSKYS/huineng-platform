@@ -2,8 +2,18 @@
 // animate a live feed, a hidden settings draft or the surrounding navigation.
 export type Scope = 'route' | 'settings' | 'section'
 export type Bounds = Pick<DOMRect, 'top' | 'right' | 'bottom' | 'left'>
-const fixed = 'nav, dialog, script, style, iframe, [hidden], [inert], [aria-modal=true], [role=tablist], .settings-sections, .microgrid-workspace-tabs, .station-monitor-tabs, .carbon-tabs, [data-route-motion=off]'
+const fixed = 'nav, dialog, script, style, iframe, [hidden], [inert], [aria-modal=true], [role=tablist], .settings-sections, .trend-directory, .microgrid-workspace-tabs, .station-monitor-tabs, .carbon-tabs, [data-route-motion=off]'
 const waiting = '[aria-busy=true], [role=status], [role=alert], .async-page-status'
+// These workspaces run their own render loops. Move only the surrounding
+// cards once on navigation, never individual values, charts or the 3D scene.
+export const independentPages = '.run-overview, .my-dashboard, .twin-page'
+const independentCards = [
+  '.run-overview > .run-content > :is(.run-kpis, .run-circuit, .run-delivery)',
+  '.run-overview .run-grid > .run-paper', '.run-overview .run-energy-strip',
+  '.my-dashboard > .board-grid > .board-card', '.my-dashboard > .board-empty',
+  '.twin-page > .twin-layout > .twin-rack',
+  '.twin-readings > .readings-body > :is(.primary-reading, .metrics, .distribution, .phases)',
+].join(', ')
 const structure = [
   '.business-surface', '[data-route-motion=panel]', 'section', 'article', 'aside', 'fieldset',
   '.enterprise-metrics > button', '.power-curves', '.patrol-column', '.online-metric',
@@ -19,7 +29,8 @@ export function inFrame(el: HTMLElement, frame: Bounds) {
 
 // These pages keep a directory or live indicators above/beside a nested
 // workspace. Restrict both the snapshot and the reveal to the active pane.
-export function nestedPane(page: HTMLElement) {
+export function nestedPane(page: HTMLElement, scope: Scope = 'section') {
+  if (scope !== 'section' && !page.matches('.trend-view')) return
   const candidates = page.querySelectorAll<HTMLElement>(
     ':scope > :is(.asset-workspace-surface, .pq-workspace) > [role=tabpanel], :scope > .trend-workspace > :not(.trend-directory)')
   return Array.from(candidates).find(el => el.getClientRects().length)
@@ -29,10 +40,28 @@ export function contentParts(page: HTMLElement, scope: Scope) {
   const frame = page.getBoundingClientRect()
   const roots: HTMLElement[] = []
   const parts: HTMLElement[] = []
+  if (scope === 'route' && page.matches(independentPages)) {
+    for (const card of page.querySelectorAll<HTMLElement>(independentCards)) {
+      if (!roots.some(root => root.contains(card)) && inFrame(card, frame)) roots.push(card)
+      if (roots.length >= 12) break
+    }
+    return { roots, parts, frame }
+  }
   if (page.matches(fixed + ', ' + waiting)) return { roots, parts, frame }
   // A layout wrapper can own several independently arriving panels. Its
   // background stays in place, only the visible groups inside get depth.
-  const pane = scope === 'section' && nestedPane(page)
+  const pane = nestedPane(page, scope)
+  // The curve draws itself. Only its legend and data blocks move after
+  // loading, keeping the pointer coordinates and the directory stable.
+  if (pane?.matches('.trend-review')) {
+    if (!pane.matches(waiting) && inFrame(pane, frame)) {
+      roots.push(pane)
+      for (const block of pane.querySelectorAll<HTMLElement>(':scope > :is(.review-legend, .review-stats, .review-data)')) {
+        if (inFrame(block, frame)) parts.push(block)
+      }
+    }
+    return { roots, parts, frame }
+  }
   for (const child of pane ? [pane] : page.children) {
     if (!(child instanceof HTMLElement) || child.matches(fixed + ', ' + waiting + ', header, h1') ||
       (scope === 'section' && child.matches('.energy-toolbar, .carbon-controls, .metering-controls')) || !inFrame(child, frame)) continue

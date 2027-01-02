@@ -36,8 +36,8 @@ export function stopSectionTransition() {
 // panels briefly, without cloning live inputs or keeping two Vue pages mounted.
 function leaveInPlace(parts: HTMLElement[], hash: string, update: () => void) {
   if (!parts.length || typeof parts[0].animate !== 'function') return update()
-  const animations = parts.map(part => part.animate([{ opacity: 1 }, { opacity: .48 }], {
-    id: 'component-out', duration: 90, easing: 'cubic-bezier(.4,0,.64,1)', fill: 'forwards',
+  const animations = parts.map(part => part.animate([{ opacity: 1, scale: '1' }, { opacity: .32, scale: '.95' }], {
+    id: 'component-out', duration: 130, easing: 'cubic-bezier(.4,0,.64,1)', fill: 'forwards',
   }))
   function finish() {
     if (fallback?.finish !== finish) return
@@ -47,7 +47,7 @@ function leaveInPlace(parts: HTMLElement[], hash: string, update: () => void) {
     if (window.location.hash === hash) update()
   }
   // The animation timeline can stop if the tab goes into the background.
-  const deadline = window.setTimeout(finish, 110)
+  const deadline = window.setTimeout(finish, 155)
   fallback = { hash, finish }
   Promise.all(animations.map(a => a.finished)).then(finish, finish)
 }
@@ -57,6 +57,7 @@ function clearSnapshot() {
   const root = document.documentElement
   root.removeAttribute('data-section-transition')
   root.style.removeProperty('--section-clip')
+  root.style.removeProperty('--section-exit-x')
   window.removeEventListener('pointerdown', stopSectionTransition, true)
   window.removeEventListener('keydown', stopSectionTransition, true)
   window.removeEventListener('wheel', stopSectionTransition, true)

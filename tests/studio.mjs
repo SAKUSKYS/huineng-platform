@@ -304,12 +304,13 @@ async function testRouteMotionAndScrollbars(browser, url) {
     const rows = initial.filter(entry => entry.id === 'route-row')
     assert.ok(rows.length > 5 && rows.length <= 32, '为首屏可见行分配错峰动效，长列表限制动画数')
     assert.ok(rows.every((entry, index) => index === 0 || entry.delay > rows[index - 1].delay))
-    assert.ok(initial.every(entry => entry.duration + entry.delay <= 360))
+    assert.ok(initial.every(entry => entry.duration + entry.delay <= 700))
+    assert.ok(rows.at(-1).duration + rows.at(-1).delay >= 500, '列表分批进入，避免切换时一闪而过')
     await page.waitForFunction(() => window.routeEntries.some(({ animation, target }) =>
       animation.id === 'route-row' && Number(animation.currentTime) >= 100 && Number(getComputedStyle(target).opacity) < .98))
     await page.evaluate(() => window.routeEntries.forEach(({ animation }) => {
       animation.pause()
-      animation.currentTime = 100
+      animation.currentTime = 260
     }))
     await screenshot(page, 'route-motion-mid-1366.png', 'allow')
     assert.deepEqual(await page.locator('.topbar').boundingBox(), shellBefore, '入场过程中顶栏几何位置稳定')

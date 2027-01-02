@@ -123,21 +123,21 @@
   }
   :root[data-section-transition]::view-transition-old(*) {
     mix-blend-mode: normal;
-    animation: panel-out 112ms cubic-bezier(.36,0,.5,1) both;
+    animation: panel-out 175ms cubic-bezier(.42,0,.56,1) both;
   }
   :root[data-section-transition]::view-transition-old(hn-leave-0),
-  :root[data-section-transition]::view-transition-old(hn-leave-1) { animation-duration: 140ms; }
+  :root[data-section-transition]::view-transition-old(hn-leave-1) { animation-duration: 220ms; }
   :root[data-section-transition]::view-transition-old(hn-leave-2),
-  :root[data-section-transition]::view-transition-old(hn-leave-3) { animation-duration: 126ms; }
+  :root[data-section-transition]::view-transition-old(hn-leave-3) { animation-duration: 195ms; }
   :root[data-section-transition]::view-transition-old(root) {
     clip-path: inset(var(--section-clip));
     z-index: 1;
-    animation: section-out 132ms cubic-bezier(.32,0,.48,1) both;
+    animation: section-out 190ms cubic-bezier(.32,0,.48,1) both;
   }
   :root[data-section-transition="loading"]::view-transition-old(*) { animation-play-state: paused; }
   @keyframes section-out { from { opacity: 1 } to { opacity: 0 } }
   @keyframes panel-out {
-    from { opacity: 1; scale: 1 }
-    to { opacity: 0; scale: .99 }
+    from { opacity: 1; scale: 1; translate: 0 0 }
+    to { opacity: 0; scale: .925; translate: var(--section-exit-x, -3.5%) 0 }
   }
 }

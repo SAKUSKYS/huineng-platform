@@ -28,6 +28,7 @@ try {
     window.moves = []
     window.departures = []
     window.gaps = []
+    window.travel = []
     const animate = Element.prototype.animate
     Element.prototype.animate = function (frames, options) {
       const result = animate.call(this, frames, options)
@@ -48,6 +49,10 @@ try {
       if (body && window.watching && !body.innerText.trim() && !document.documentElement.dataset.sectionTransition) {
         window.gaps.push(location.hash)
       }
+      const panel = body?.querySelector('.observing .preference-grid > section')
+      if (window.watching && panel && panel.offsetWidth && Number(getComputedStyle(panel).opacity) > .55) {
+        window.travel.push(panel.offsetWidth - panel.getBoundingClientRect().width)
+      }
       requestAnimationFrame(inspect)
     }
     requestAnimationFrame(inspect)
@@ -57,10 +62,12 @@ try {
   const directory = page.locator('.settings-sections')
   const rect = await directory.boundingBox()
   const click = id => directory.locator('a[href$="tab=' + id + '"]').click()
-  const clear = () => page.evaluate(() => { window.fades = []; window.moves = []; window.departures = []; window.watching = true })
+  const clear = () => page.evaluate(() => {
+    window.fades = []; window.moves = []; window.departures = []; window.travel = []; window.watching = true
+  })
   const idle = () => page.waitForFunction(() => !document.documentElement.dataset.sectionTransition &&
     !document.getAnimations().some(a => ['settings-body','component-in','route-row'].includes(a.id)))
-  async function verify(title, captured = true) {
+  async function verify(title, sign = 1, captured = true) {
     await page.locator('.observing h2').filter({ hasText: title }).waitFor()
     await idle()
     const { fades, moves, gaps, departures } = await page.evaluate(() => ({
@@ -77,8 +84,14 @@ try {
     assert.match(panels[0].target, /observing/)
     const groups = moves.filter(m => m.id === 'component-in')
     assert.ok(groups.length >= 2 && groups[0].delay < groups[1].delay)
-    assert.ok(moves.every(m => m.visible && !m.inDirectory && m.duration + m.delay <= 360))
-    assert.ok(moves.every(m => m.frames.every(frame => !frame.translate)))
+    assert.ok(moves.every(m => m.visible && !m.inDirectory && m.duration + m.delay <= 700))
+    assert.ok(groups.every(m => parseFloat(m.frames[0].translate) * sign >= 3))
+    assert.ok(groups.every(m => m.frames.at(-1).translate === '0% 0'))
+    const rows = moves.filter(m => m.id === 'route-row')
+    assert.ok(rows.length >= 3 && rows.at(-1).delay - rows[0].delay >= 50)
+    const travel = await page.evaluate(() => window.travel)
+    assert.ok(Math.max(...travel) > 15, '可见时仍有明显位移，避免只有淡入')
+    assert.ok(Math.abs(travel.at(-1)) < 1, '结束后恢复实际宽度')
     assert.ok(await page.evaluate(() => !document.querySelector('[style*="view-transition-name"]')))
     assert.deepEqual(await directory.boundingBox(), rect)
   }
@@ -90,7 +103,7 @@ try {
   await verify('配电监测')
   await clear()
   await page.goBack()
-  await verify('实时测点')
+  await verify('实时测点', -1)
   await clear()
   await page.evaluate(() => {
     for (const key of ['patrol', 'menu', 'distribution']) document.querySelector('.settings-sections a[href$="tab=' + key + '"]').click()
@@ -127,7 +140,7 @@ try {
   await page.evaluate(() => { document.startViewTransition = undefined })
   await clear()
   await click('monitoring')
-  await verify('实时测点', false)
+  await verify('实时测点', -1, false)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.locator('html[data-motion="reduce"]').waitFor()
   await clear()

@@ -43,9 +43,11 @@ try {
   await page.addInitScript(() => {
     const animate = Element.prototype.animate
     window.moves = []
+    window.parts = []
     Element.prototype.animate = function (frames, options) {
       const result = animate.call(this, frames, options)
       if (result.id === 'section-body') window.moves.push(this)
+      if (result.id === 'component-in') window.parts.push(this)
       return result
     }
     window.fades = []
@@ -105,6 +107,12 @@ try {
   await page.waitForFunction(() => window.moves.includes(document.querySelector('.history-stats')))
   assert.deepEqual(await directory.boundingBox(), before)
   assert.equal(await page.evaluate(() => window.moves.some(el => el.matches('.trend-workspace, .trend-directory'))), false)
+  await page.evaluate(() => { window.moves = []; window.parts = []; location.hash = '#/history' })
+  await page.waitForFunction(() => window.moves.includes(document.querySelector('.trend-review')))
+  assert.deepEqual(await directory.boundingBox(), before)
+  assert.equal(await page.evaluate(() => window.moves.length), 1)
+  assert.ok(await page.evaluate(() => window.parts.some(el => el.matches('.review-stats'))))
+  assert.equal(await page.evaluate(() => window.parts.some(el => el.matches('.trend-plot, .trend-directory'))), false)
   assert.deepEqual(errors, [])
   console.log('Passed clipped section fades, delayed content, interruptions, fallback and reduced motion.')
 } finally {
